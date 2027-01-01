@@ -13,6 +13,7 @@ import PiraticUI
 #if !os(tvOS)
 struct EpisodeScoresChart: View {
   let board: EpisodeScoreBoard
+  var noun: EpisodeNoun = .episode
   /// The title page's card: the line alone, without axes, and in a long series averages of
   /// neighbouring episodes (`EpisodeScoreBoard.overview`).
   var isPlain = false
@@ -126,7 +127,8 @@ struct EpisodeScoresChart: View {
 
   private func lineMark(_ point: Point, tint: LinearGradient) -> some ChartContent {
     scoreLine(x: Double(point.id), y: point.score, tint: tint)
-      .accessibilityLabel(Text(verbatim: EpisodeText(season: point.position.season, number: point.position.episode)
+      .accessibilityLabel(Text(verbatim: EpisodeText(season: point.position.season, number: point.position.episode,
+                                                        noun: noun)
         .accessibilityLabel()))
       .accessibilityValue(Text(verbatim: EpisodeScoreLabel.text(point.score)))
   }

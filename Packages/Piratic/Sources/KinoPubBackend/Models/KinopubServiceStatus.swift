@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import PiraticLogging
 import Synchronization
 
 /// What kinopub.online says right now.
@@ -94,7 +95,7 @@ public final class KinopubStatusMonitor: Sendable {
     request.timeoutInterval = 10
     let status: KinopubServiceStatus?
     do {
-      let (data, response) = try await session.data(for: request)
+      let (data, response) = try await session.resolvedData(for: request)
       let ok = (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
       status = ok ? try KinopubServiceStatus.decode(data) : nil
     } catch {

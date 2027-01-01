@@ -2013,6 +2013,7 @@ final class MediaItemModel: PlaybackTitle {
       subscribed: row.subscribed, ac3: row.ac3, bookmarks: row.bookmarks,
       seasons: row.seasons, videos: row.videos, tracklist: row.tracklist)
     item.otherCopies = row.otherCopies
+    item.plotExtras = row.plotExtras ?? card.plotExtras
     return item
   }
 
@@ -2677,10 +2678,11 @@ final class MediaItemModel: PlaybackTitle {
     if hero.externalMetadata.scoreStates != states { hero.externalMetadata.scoreStates = states }
   }
 
-  /// The pass is over: nobody is asked any more.
+  /// The pass is over: nobody is asked any more. A site still waited for never answered, so
+  /// its card says «Нет ответа», not «Оценок нет».
   private func stopAwaitingScores() {
     guard hero.externalMetadata.scoreStates.values.contains(.awaited) else { return }
-    hero.externalMetadata.scoreStates = hero.externalMetadata.scoreStates.filter { $0.value != .awaited }
+    hero.externalMetadata.scoreStates = hero.externalMetadata.scoreStates.mapValues { $0 == .awaited ? .unanswered : $0 }
   }
 
   /// A reload's partial step with what the page already showed under it, so scores and
@@ -3188,8 +3190,11 @@ final class MediaItemModel: PlaybackTitle {
         if asking.imdb == nil, let linked = await metadataService.linkedIdentity(for: asking) {
           asking = linked
         }
-        guard asking.imdb != nil || asking.linkedTMDB != nil else {
-          Logger.metadata.info("TMDB skip kinopub=\(self.mediaItemId): no imdb id, nothing linked")
+        // A Kinopoisk id is enough: a Russian film with no IMDb or TMDB page was asked of
+        // nobody, and its Kinopoisk card said «Оценок нет» over 7.2 from 821 votes
+        // («Ну, Новый год, погоди!», Sasha 2027-01-01).
+        guard asking.canFindTMDB || (asking.kinopoisk ?? 0) > 0 else {
+          Logger.metadata.info("metadata skip kinopub=\(self.mediaItemId): no imdb or kinopoisk id, nothing linked")
           return
         }
         Logger.metadata.info(
@@ -3317,8 +3322,9 @@ final class MediaItemModel: PlaybackTitle {
 
   private func showEarlyMetadata(_ early: TitleMetadata, asking: MediaIdentity, generation: Int,
                                  drawnMilliseconds: Int) {
-    // Without TMDB the caller asks again by the worker's ids; nothing to draw yet.
-    guard generation == metadataLoadGeneration, early.tmdbId != nil else { return }
+    // Without TMDB the caller asks again by the worker's ids; nothing to draw yet. A title
+    // TMDB cannot be asked about is drawn from the others.
+    guard generation == metadataLoadGeneration, early.tmdbId != nil || !asking.canFindTMDB else { return }
     earlyDrawnMilliseconds = drawnMilliseconds
     var early = early
     identity = asking
@@ -3342,7 +3348,8 @@ final class MediaItemModel: PlaybackTitle {
   /// result redoes what the late sources changed.
   private func showProgressMetadata(_ progress: TitleMetadata, asking: MediaIdentity, generation: Int) {
     // Nothing drawn early (no TMDB yet): the caller may ask again by the worker's ids.
-    guard generation == metadataLoadGeneration, earlyMetadata != nil, progress.tmdbId != nil else { return }
+    guard generation == metadataLoadGeneration, earlyMetadata != nil,
+          progress.tmdbId != nil || !asking.canFindTMDB else { return }
     var progress = progress
     if (mediaItem.imdb ?? 0) <= 0 { progress.linkedIMDb = asking.imdb }
     externalMetadata = withConcertRatings(interim(progress))
@@ -3426,9 +3433,10 @@ final class MediaItemModel: PlaybackTitle {
     let original = identity.originalTitle.isEmpty ? nil : identity.originalTitle
     let year = identity.year > 0 ? identity.year : nil
     let runtime = identity.runtimeMinutes ?? externalMetadata.runtime
+    let noun = mediaItem.episodeNoun
     trackPageTask { [weak self] in
       let states = await OnlineSearch.states(series: identity.isSeries, title: title, original: original,
-                                             year: year, runtime: runtime)
+                                             year: year, runtime: runtime, noun: noun)
       guard let self, self.onlineSearchKey == key else { return }
       self.whereToWatchFeed.online = states
     }
@@ -3584,7 +3592,11 @@ final class MediaItemModel: PlaybackTitle {
       sourceTrailers = extra
       checkTitlePageVideos(meta, generation: generation)
     }
-    let list = found.isEmpty ? TitleCharacter.fromVoiceCast(meta.cast) : TitleCharacter.matched(found, cast: meta.cast)
+    // Off the main actor: an anime of hundreds of voices is compared with a cast as long.
+    let list = await Task.detached(priority: .userInitiated) { [found] in
+      found.isEmpty ? TitleCharacter.fromVoiceCast(meta.cast) : TitleCharacter.matched(found, cast: meta.cast)
+    }.value
+    guard generation == metadataLoadGeneration else { return }
     if list != characters { characters = list }
   }
 
@@ -3770,6 +3782,10 @@ final class MediaItemModel: PlaybackTitle {
   /// when nobody wrote one in Russian, the runtime and the countries; the metadata goes out
   /// once per step. Nothing is written when nothing changed, so the page draws once a step.
   private func showExternalTitle(_ meta: TitleMetadata, external: ExternalTitle, imdb: String?) {
+    // TMDB's own kind, where the genres (`MediaItem.noteShow`) do not say it.
+    if external.isSeries, let type = meta.seriesType?.lowercased(), ["reality", "talk show", "news"].contains(type) {
+      ShowTitles.shared.insert(mediaItem.id)
+    }
     let plot = meta.overview ?? meta.overviewEnglish ?? mediaItem.plot
     // The opener's names stand; TMDB's fill what it did not know — a page opened by a bare
     // name lost the original under the logo (Sasha, 2026-12-04: «Whalefall · США» → «США»).

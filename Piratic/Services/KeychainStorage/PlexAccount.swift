@@ -12,6 +12,7 @@
 //
 
 import Foundation
+import PiraticLogging
 import Observation
 import PiraticMetadata
 
@@ -175,7 +176,7 @@ final class PlexAccount: AccountSigningIn, NamedAccount {
     request.setValue("iOS", forHTTPHeaderField: "X-Plex-Platform")
 #endif
     if let token { request.setValue(token, forHTTPHeaderField: "X-Plex-Token") }
-    let (data, response) = try await URLSession.shared.data(for: request)
+    let (data, response) = try await URLSession.shared.resolvedData(for: request)
     return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
   }
 }

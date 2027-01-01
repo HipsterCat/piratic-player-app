@@ -256,7 +256,9 @@ enum TopicFollowCheck {
   private static func releases(of topic: TopicFollow) async -> [Release]? {
     let metadata = AppContext.shared.metadataService
     guard let hub = topic.hub else {
-      let person = await metadata.person(id: topic.tmdbID)
+      var person = await metadata.person(id: topic.tmdbID)
+      // A new anime is on MyAnimeList before TMDB files the voice under it.
+      if let voiced = await metadata.addingVoiceRoles(to: person, id: topic.tmdbID) { person = voiced.person }
       return person.name == nil && person.credits.isEmpty ? nil : releases(in: person.credits)
     }
     guard let client = metadata.catalogTitles else { return nil }

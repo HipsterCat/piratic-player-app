@@ -58,8 +58,10 @@ struct ShortcutItemsView: View {
                       onRetry: {
         catalog.refresh()
       })
+      .pageStateScrollRoot()
     } else if catalog.items.isEmpty && catalog.hasLoaded {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack", takesFocus: true)
+        .pageStateScrollRoot()
     } else {
       grid
     }
@@ -212,8 +214,10 @@ struct FilteredShelfView: View {
                       message: catalog.loadError?.userFacingMessage ?? "Check your connection and try again.".localized,
                       retryTitle: "Try Again",
                       onRetry: { catalog.refresh() })
+        .pageStateScrollRoot()
     } else if catalog.items.isEmpty && catalog.hasLoaded {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack", takesFocus: true)
+        .pageStateScrollRoot()
     } else {
       ContentItemsListView(
         items: $catalog.items,
@@ -480,6 +484,15 @@ struct UnfinishedListView: View {
     }
   }
 
+  /// How many the page lists; while it loads, the menu's number of the same titles.
+  private var titleCount: String? {
+    guard isLoading else {
+      return TitleCountText.titles(cards.count, kind: kind.wrappedValue, onlyIsSeries: cards.first?.isSeries)
+    }
+    guard kind.wrappedValue == .all else { return nil }
+    return WatchingListCache.shared.unfinishedTotal.map { TitleCountText.titles($0) }
+  }
+
   /// Followed series live in Subscriptions, so Series here is only the abandoned ones,
   /// and each half speaks for itself (Sasha, 2026-12-25).
   private var emptyTitle: LocalizedStringKey {
@@ -502,6 +515,7 @@ struct UnfinishedListView: View {
     content
       .pullToRefresh { await reloadFromServer() }
       .platformNavigationTitle("Library_Unfinished".localized)
+      .titleCount(titleCount)
       .background(Color.Piratic.background)
       .toolbar {
         // Only where the sidebar has no Series / Films rows (iPad, iPhone): on the Mac the
@@ -741,14 +755,17 @@ struct ContinueWatchingListView: View {
   private var content: some View {
     if cards.isEmpty && isLoading {
       LoadingIndicatorView()
+        .pageStateScrollRoot()
     } else if cards.isEmpty && loadFailed {
       UnavailableView(title: "Couldn't Load",
                       systemImage: "wifi.exclamationmark",
                       message: loadError?.userFacingMessage ?? "Check your connection and try again.".localized,
                       retryTitle: "Try Again",
                       onRetry: { Task { await load() } })
+        .pageStateScrollRoot()
     } else if cards.isEmpty {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack", takesFocus: true)
+        .pageStateScrollRoot()
     } else {
       MediaCardsListView(
         cards: cards,
@@ -1101,8 +1118,10 @@ struct GuestListView: View {
                       message: "Check your connection and try again.".localized,
                       retryTitle: "Try Again",
                       onRetry: { Task { await loadNext() } })
+        .pageStateScrollRoot()
     } else if cards.isEmpty {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack")
+        .pageStateScrollRoot()
     } else if MediaGridLayout.resolved(from: layoutRaw) == .list {
       let shown = shownCards
       let cardsByID = Dictionary(shown.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -1320,8 +1339,10 @@ struct TrailersListView: View {
                       message: "Check your connection and try again.".localized,
                       retryTitle: "Try Again",
                       onRetry: { Task { await load() } })
+        .pageStateScrollRoot()
     } else if hasLoaded {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack")
+        .pageStateScrollRoot()
     } else {
       MediaCardsListView(cards: [], onLoadMoreContent: { _ in }, navigationLinkProvider: { $0.id },
                          skeleton: .landscape)

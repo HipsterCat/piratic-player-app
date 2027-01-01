@@ -14,6 +14,7 @@
 //
 
 import Foundation
+import PiraticLogging
 import Observation
 import PiraticKit
 import Trackers
@@ -59,7 +60,7 @@ final class MyShowsAccount {
     let check = latestCheck
     var request = URLRequest(url: MyShowsTracker.apiURL.appending(path: "check"), timeoutInterval: 15)
     MyShowsTracker.headers(token: token).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
-    let answer = try? await URLSession.shared.data(for: request)
+    let answer = try? await URLSession.shared.resolvedData(for: request)
     guard check == latestCheck else { return nil }
     guard let status = (answer?.1 as? HTTPURLResponse)?.statusCode else {
       return String(format: "Account_Error_Network".localized, "MyShows")

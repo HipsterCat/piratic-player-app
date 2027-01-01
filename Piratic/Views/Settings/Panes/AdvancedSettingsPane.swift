@@ -546,6 +546,15 @@ enum APIHostStatusText {
   }
 }
 
+/// Shared by the iOS / macOS section and the tvOS row.
+enum EncryptedDNSText {
+  static func footer(_ active: EncryptedDNS.Resolver?) -> String {
+    let rule = String(localized: "EncryptedDNS_Footer")
+    guard let active else { return rule }
+    return rule + "\n" + String(format: String(localized: "EncryptedDNS_Active %@"), active.id)
+  }
+}
+
 /// One timed request to each API host, side by side: any HTTP answer, even 401 without a
 /// token, means the host is up. Nothing is recorded in `APIHostPool` — a check is not a
 /// failure of real traffic, and it must not move the app to another host.

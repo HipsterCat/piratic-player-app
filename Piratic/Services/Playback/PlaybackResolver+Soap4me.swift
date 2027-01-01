@@ -524,7 +524,7 @@ struct Soap4mePlaybackSource: PlaybackSource {
   }
 
   @MainActor func extent(season: Int, in resolver: PlaybackResolver) -> SourceExtent? {
-    SourceExtent(resolver.soap4meExtent(season: season))
+    SourceExtent(resolver.soap4meExtent(season: season), resolver.episodeNoun)
   }
 
   @MainActor func lead(next: EpisodeNumbers?, in resolver: PlaybackResolver) -> SourceLead? {
@@ -550,7 +550,7 @@ struct Soap4mePlaybackSource: PlaybackSource {
       return .failed(playFailedText)
     }
     guard resolver.soap4meDefaultFile(season: season, episode: episode) != nil else {
-      return .failed(String(format: String(localized: "MediaItem_Soap4meNoEpisode"), season, episode))
+      return .failed(String(format: "MediaItem_Soap4meNoEpisode".localized(resolver.episodeNoun), season, episode))
     }
     return await open(season: season, episode: episode, in: resolver)
   }

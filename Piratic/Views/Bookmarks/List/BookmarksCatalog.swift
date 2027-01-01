@@ -137,7 +137,9 @@ class BookmarksCatalog: ObservableObject {
     let older = LocalBookmarkHome.importedItems.map(MediaCard.init)
     let home = LocalBookmarkHome.folder(in: BookmarkFoldersStore.shared.folders)?.id
     var assembled: [MediaRow] = folders.compactMap { folder in
-      let cards = folder.id == home ? local + store.cards(.folder(folder.id)) + older : store.cards(.folder(folder.id))
+      let cards = LocalBookmarkHome.byDateAdded(store.cards(.folder(folder.id)), folder: folder.id, isWhole: false,
+                                                id: \.itemID, device: MediaCard.init)
+        + (folder.id == home ? older : [])
       guard !cards.isEmpty else { return nil }
       return Self.row(for: folder, cards: cards)
     }

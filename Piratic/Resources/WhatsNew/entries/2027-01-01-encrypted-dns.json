@@ -1,0 +1,6 @@
+{
+  "date": "2027-01-01",
+  "kind": "new",
+  "ru": ["Если DNS молчит или даёт неверный адрес, приложение само находит верный через шифрованный DNS"],
+  "en": ["When DNS is silent or wrong, the app finds the right address through encrypted DNS"]
+}

@@ -448,4 +448,22 @@ final class HomeCatalogListsTests: XCTestCase {
     XCTAssertTrue(SidebarPlace.unfinished.worksWithoutSource)
     XCTAssertFalse(SidebarPlace.trakt.defaultVisible)
   }
+
+#if os(tvOS)
+  /// The screen saver shows titles once each, the banner's and the unfinished ones first, and
+  /// never a collection, a channel, a trailer or a card with no title behind it.
+  func testScreenSaverTakesTitlesOnce() {
+    func card(_ id: Int, opensCollection: Bool = false) -> MediaCard {
+      MediaCard(id: id, posterURL: "", title: "\(id)", opensCollection: opensCollection)
+    }
+    let cards = HomeCatalog.screenSaverCards(
+      banner: [card(1), card(2)],
+      rows: [MediaRow(id: "shelf", title: "", cards: [card(2), card(20), card(21), card(22)]),
+             MediaRow(id: HomeCatalog.continueWatchingRowID, title: "", cards: [card(10), card(1)]),
+             MediaRow(id: HomeCatalog.trailersRowID, title: "", cards: [card(30)]),
+             MediaRow(id: HomeCatalog.collectionsRowID, title: "", cards: [card(40, opensCollection: true)]),
+             MediaRow(id: "other", title: "", cards: [card(0), card(41, opensCollection: true), card(50)])])
+    XCTAssertEqual(cards.map(\.itemID), [1, 2, 10, 20, 21, 50])
+  }
+#endif
 }

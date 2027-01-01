@@ -1,6 +1,6 @@
 //
 //  HTMLText.swift
-//  PiraticMetadata
+//  PiraticMedia
 //
 //  Plain text out of the HTML some sources send in their text fields: Kinopoisk facts
 //  and reviews (`<a href=…>`, `&#171;`, `&laquo;`, `<br />`), MyShows comments

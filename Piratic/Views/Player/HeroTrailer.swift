@@ -193,8 +193,11 @@ final class HomeHeroTrailer: HeroVideoSource {
 
   private(set) var playing: HeroVideoPlayback?
   /// The loaded title's video, wanted or paused: on the Mac `playing` is nil while the banner
-  /// is out of sight, and its view waits for it to come back.
+  /// is scrolled half out, and its view stays on the frame it was paused at.
   private(set) var mounted: HeroVideoPlayback?
+  /// The player whose frame the banner has shown: only a trailer already seen stays up paused,
+  /// one that became ready meanwhile waits behind the still.
+  @ObservationIgnored private weak var seenPlayer: AVPlayer?
   /// `playing` has a frame on screen: the bar's buttons are for a trailer someone sees.
   private(set) var isShowing = false
   /// The wanted title's trailer stopped while it was watched (`TrailerPreviewModel.isReloading`).
@@ -258,7 +261,7 @@ final class HomeHeroTrailer: HeroVideoSource {
     if playing != shown { playing = shown }
 #if os(macOS)
     var kept = shown
-    if kept == nil, let loadedID, let player = model.player, model.isReady {
+    if kept == nil, let loadedID, let player = model.player, model.isReady, player === seenPlayer {
       kept = HeroVideoPlayback(cardID: loadedID, player: player)
     }
 #else
@@ -268,7 +271,7 @@ final class HomeHeroTrailer: HeroVideoSource {
     let isReloading = loadedID != nil && loadedID == wantedID && model.isReloading
     if self.isReloading != isReloading { self.isReloading = isReloading }
     // Taken back live from the title's page: the buttons do not wait for this layer's frame.
-    let isShowing = shown != nil && (model.isShowing || model.arrivedShowing)
+    let isShowing = kept != nil && (model.isShowing || model.arrivedShowing)
     if self.isShowing != isShowing { self.isShowing = isShowing }
     // A trailer that came in after the patience ran out still keeps the banner on it
     // until it ends, rather than being cut off at the next turn.
@@ -288,6 +291,7 @@ final class HomeHeroTrailer: HeroVideoSource {
   }
 
   func noteFrameShown(_ shown: Bool, of player: AVPlayer) {
+    if shown { seenPlayer = player }
     model.noteFrameShown(shown, of: player)
   }
 

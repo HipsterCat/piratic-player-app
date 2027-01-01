@@ -8,14 +8,19 @@ public struct EpisodeText: Hashable, Sendable {
   public let season: Int?
   public let number: Int
   public let name: String?
+  /// «серия», or a TV show's «выпуск».
+  public let noun: EpisodeNoun
 
   /// - Parameters:
   ///   - seasonCount: how many seasons the show has that we know of. One, and it is season
   ///     1 → the season is not said. Nil when unknown: the season is said.
-  public init(season: Int?, number: Int, name: String? = nil, seasonCount: Int? = nil) {
+  ///   - noun: the title's own word (`EpisodeNoun.of`).
+  public init(season: Int?, number: Int, name: String? = nil, seasonCount: Int? = nil,
+              noun: EpisodeNoun = .episode) {
     let isSoleFirstSeason = seasonCount == 1 && season == 1
     self.season = isSoleFirstSeason ? nil : season
     self.number = number
+    self.noun = noun
     self.name = EpisodeTitle.meaningful(name, number: number)
   }
 
@@ -46,7 +51,7 @@ public struct EpisodeText: Hashable, Sendable {
   public func listItem(language: MediaLanguage = .current) -> String {
     if let name { return "\(number): \(name)" }
     switch language {
-    case .ru: return "\(number) серия"
+    case .ru: return "\(number) \(noun.one)"
     case .en: return "Episode \(number)"
     }
   }
@@ -72,9 +77,9 @@ public struct EpisodeText: Hashable, Sendable {
     case (.en, 0?):
       return length == .short ? "Special \(number)" : "Special Episode \(number)"
     case (.ru, let season?):
-      return "\(season) сезон, \(number) серия"
+      return "\(season) сезон, \(number) \(noun.one)"
     case (.ru, nil):
-      return "\(number) серия"
+      return "\(number) \(noun.one)"
     case (.en, let season?):
       return length == .short ? "S\(season) E\(number)" : "Season \(season), Episode \(number)"
     case (.en, nil):

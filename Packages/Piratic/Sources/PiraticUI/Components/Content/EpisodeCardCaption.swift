@@ -39,10 +39,10 @@ public struct EpisodeCardCaption: Hashable, Sendable {
   /// Not out yet: the date is the news, so it does not wait for the pointer.
   public let isAhead: Bool
 
-  public init(number: Int, name: String?, isFinale: Bool = false, season: String? = nil,
+  public init(number: Int, name: String?, noun: EpisodeNoun = .episode, isFinale: Bool = false, season: String? = nil,
               summary: Summary, score: Double?, comments: Int? = nil, durationSeconds: Int?,
               date: String?, isAhead: Bool = false, language: MediaLanguage = .current) {
-    title = EpisodeText(season: nil, number: number, name: name).listItem(language: language)
+    title = EpisodeText(season: nil, number: number, name: name, noun: noun).listItem(language: language)
     self.isFinale = isFinale
     self.season = season
     self.summary = summary
