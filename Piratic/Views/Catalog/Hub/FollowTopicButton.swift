@@ -27,16 +27,49 @@ struct FollowTopicButton: View {
         for record in current { TopicFollowCheck.forget(record) }
       }
     } label: {
-      Label(isFollowed ? "Tracking" : "Track", systemImage: isFollowed ? "checkmark" : "plus")
-        .labelStyle(.titleAndIcon)
-        .lineLimit(1)
-        .contentTransition(.opacity)
+      Label {
+        Text(isFollowed ? "Tracking" : "Track")
+          .contentTransition(.opacity)
+      } icon: {
+        Image(systemName: isFollowed ? "checkmark" : "plus")
+          .contentTransition(.symbolEffect(.replace))
+      }
+      .labelStyle(.titleAndIcon)
+      .lineLimit(1)
     }
     .fixedSize()
-    .modifier(LibraryFilterGlassStyle(isProminent: !isFollowed))
+    .modifier(FollowGlassStyle(isProminent: !isFollowed))
+    // The symbol, the words, the capsule's width and its fill, in one move.
+    .animation(.smooth, value: isFollowed)
     .sensoryFeedback(.selection, trigger: isFollowed)
     .accessibilityIdentifier("piratic.follow-topic")
   }
+}
+
+/// The filter chips' two looks as **one** button style on iPhone and iPad. `LibraryFilterGlassStyle`
+/// swaps `.glassProminent` for `.glass` there: SwiftUI builds another button, and nothing inside it
+/// can animate from one to the other (Sasha, 2027-01-01). The Mac's chip is one style already.
+private struct FollowGlassStyle: ViewModifier {
+  let isProminent: Bool
+#if os(iOS)
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.colorSchemeContrast) private var contrast
+  @Environment(\.colorScheme) private var colorScheme
+
+  func body(content: Content) -> some View {
+    let solid = reduceTransparency || contrast == .increased
+    let onTint: Color = colorScheme == .dark ? .black : .white
+    content
+      .buttonStyle(.glass(.regular.tint(isProminent ? Color.primary.opacity(solid ? 1 : 0.8) : nil)))
+      .foregroundStyle(isProminent ? onTint : Color.primary)
+      .buttonBorderShape(.capsule)
+      .controlSize(LibraryFilterMetrics.controlSize)
+  }
+#else
+  func body(content: Content) -> some View {
+    content.modifier(LibraryFilterGlassStyle(isProminent: isProminent))
+  }
+#endif
 }
 
 /// The bar's menu where all it does is lead elsewhere: an arrow, not «…», which stays for the

@@ -58,6 +58,7 @@ final class TVPageMastheadCell: UICollectionViewCell {
   private let text = UIStackView()
   private let actions = UIStackView()
   private var actionViews: [(id: String, view: TVPageChipView)] = []
+  private var shownActions: [TVPageChip] = []
   /// Up from the filters reaches the header from any column, the one under the photo too.
   private let entryGuide = UIFocusGuide()
   /// Between the biography and the button in the corner, which share neither a row nor a column:
@@ -207,6 +208,16 @@ final class TVPageMastheadCell: UICollectionViewCell {
   /// Without animation: the page applies TMDB's answer inside one, and the stack slid the lines
   /// it brings out from under the name, all of them over each other.
   func configure(_ header: TVPageMasthead) {
+    // «Подписаться» pressed: the same buttons with other words. Their own change is the one
+    // thing here that is animated, the symbol by the button and the capsule's width by this.
+    let pressed = window != nil && !shownActions.isEmpty && shownActions != header.actions
+      && shownActions.map(\.id) == header.actions.map(\.id)
+    if pressed {
+      UIView.animate(springDuration: 0.4, bounce: 0, options: .allowUserInteraction) {
+        configure(actions: header.actions)
+        contentView.layoutIfNeeded()
+      }
+    }
     UIView.performWithoutAnimation {
       fill(header)
       if window != nil { contentView.layoutIfNeeded() }
@@ -259,6 +270,8 @@ final class TVPageMastheadCell: UICollectionViewCell {
 
   /// The same button keeps its view, and with it focus, when its title or its neighbours change.
   private func configure(actions chips: [TVPageChip]) {
+    guard chips != shownActions || actionViews.isEmpty else { return }
+    shownActions = chips
     let old = Dictionary(uniqueKeysWithValues: actionViews.map { ($0.id, $0.view) })
     let kept = Set(chips.map(\.id))
     for (id, view) in actionViews where !kept.contains(id) { view.removeFromSuperview() }

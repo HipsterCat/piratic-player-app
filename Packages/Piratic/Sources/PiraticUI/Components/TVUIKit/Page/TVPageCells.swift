@@ -808,8 +808,14 @@ final class TVPageChipView: UIView {
       pending = chip
       return
     }
+    // A button that says its new state («Подписаться» → «Вы подписаны») swaps its symbol as the
+    // system does; the same chip drawn for another page does not.
+    let changesState = window != nil && chip.menu == nil && self.chip?.id == chip.id
+      && self.chip?.systemImage != chip.systemImage
     self.chip = chip
-    button.configuration = Self.configuration(for: chip)
+    var configuration = Self.configuration(for: chip)
+    if changesState { configuration.symbolContentTransition = UISymbolContentTransition(.replace) }
+    button.configuration = configuration
     button.isEnabled = chip.isEnabled
     // A label takes no focus: there is nothing to press.
     button.isUserInteractionEnabled = !chip.isLabel
