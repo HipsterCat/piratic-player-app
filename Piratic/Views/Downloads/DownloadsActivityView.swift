@@ -69,9 +69,16 @@ struct DownloadsActivityList: View {
     List(selection: $selection) {
       Section {
         ForEach(groups) { group in
-          if group.hasHeading { heading(group) }
+          // The header draws a line of its own: the first row's made it double.
+          let leads = group.id == groups.first?.id
+          if group.hasHeading {
+            heading(group)
+              .listRowSeparator(leads ? .hidden : .automatic, edges: .top)
+          }
           ForEach(group.activities) { activity in
             row(activity, place: group.hasHeading ? .underSeries(showsSeason: group.soleSeason == nil) : .alone)
+              .listRowSeparator(leads && !group.hasHeading && activity.id == group.activities.first?.id ? .hidden : .automatic,
+                                edges: .top)
           }
         }
       } header: {
@@ -79,6 +86,7 @@ struct DownloadsActivityList: View {
       } footer: {
         DownloadsHeldBackNote(center: center)
       }
+      .listSectionSeparator(.hidden, edges: .top)
     }
     .listStyle(.inset)
     .contextMenu(forSelectionType: String.self) { ids in
