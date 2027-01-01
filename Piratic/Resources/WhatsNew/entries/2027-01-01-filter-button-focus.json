@@ -1,0 +1,11 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "После выбора фильтра над списком фокус остаётся на той же кнопке"
+  ],
+  "en": [
+    "After you pick a filter above a list, focus stays on the same button"
+  ]
+}
