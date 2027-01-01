@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Звук трейлера, включённый один раз, остаётся у всех трейлеров до закрытия приложения"],
+  "en": ["Turn a trailer's sound on once and every trailer plays with it until you close the app"]
+}

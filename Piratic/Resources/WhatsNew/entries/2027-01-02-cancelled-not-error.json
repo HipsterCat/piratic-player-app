@@ -1,0 +1,6 @@
+{
+  "date": "2027-01-02",
+  "kind": "fixed",
+  "ru": ["Прерванная загрузка или отменённый вход больше не показываются как ошибка"],
+  "en": ["An interrupted load or a cancelled sign-in is no longer shown as an error"]
+}

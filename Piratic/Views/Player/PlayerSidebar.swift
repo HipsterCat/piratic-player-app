@@ -931,7 +931,7 @@ private struct PlayerSidebarHost: ViewModifier {
           guard model.isLatestPick(pick) else { return }
           PlaybackWindowState.shared.show(item: playable, mode: .media, from: navigationState)
         } catch {
-          guard model.isLatestPick(pick), !(error is CancellationError) else { return }
+          guard model.isLatestPick(pick), !error.isCancellation else { return }
           Logger.app.error("Player sidebar: could not open recent \(entry.titleID) — \(error.localizedDescription, privacy: .public)")
           errorHandler.setMessage(error.userFacingMessage)
         }
@@ -952,7 +952,7 @@ private struct PlayerSidebarHost: ViewModifier {
           PlaybackWindowState.shared.show(item: DeferredCardPlayback(card: card, failure: unavailable), mode: .media,
                                           from: navigationState)
         } catch {
-          guard model.isLatestPick(pick), !(error is CancellationError) else { return }
+          guard model.isLatestPick(pick), !error.isCancellation else { return }
           Logger.app.error("Player sidebar: could not open \(card.itemID) — \(error.localizedDescription, privacy: .public)")
           errorHandler.setMessage(error.userFacingMessage)
         }

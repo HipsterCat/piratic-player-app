@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["«Настроить…» в «Где смотреть» открывает сразу нужную страницу настроек"],
+  "en": ["“Customize…” in Where to Watch opens the right settings page at once"]
+}
