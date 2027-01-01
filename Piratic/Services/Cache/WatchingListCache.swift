@@ -63,6 +63,9 @@ final class WatchingListCache {
   /// notifications compare its counts with the last ones (`NewEpisodesNotifier`).
   @ObservationIgnored var onFollowedListFetched: (([WatchingItem]) -> Void)?
 
+  /// Told Кинопаб's own «Недосмотрено» whenever it is counted (`KinoPubKeptLibrary`).
+  @ObservationIgnored var onUnfinishedCounted: (([WatchingItem]) -> Void)?
+
   @ObservationIgnored private var entries: [List: Entry] = [:]
   /// Continuations waiting on an in-flight fetch for the same list (no `Task` — keeps
   /// non-Sendable `WatchingItem` on the main actor).
@@ -233,6 +236,10 @@ final class WatchingListCache {
                                  older: ImportedLibrary.currentUnfinished)
     let total = titles.serials.count + titles.movies.count
     if unfinishedTotal != total { unfinishedTotal = total }
+    if let onUnfinishedCounted {
+      let own = Self.unfinished(movies: movies, serials: serials, followed: followed)
+      onUnfinishedCounted(own.serials + own.movies)
+    }
   }
 
   private func storeFollowed(_ items: [WatchingItem]) {

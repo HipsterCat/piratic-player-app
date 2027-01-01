@@ -19,9 +19,12 @@
 //
 
 import Foundation
+import CoreModels
 import KinoPubBackend
+import Observation
 import OSLog
 import PiraticKit
+import PiraticMedia
 import PiraticMetadata
 import PiraticUI
 
@@ -68,9 +71,20 @@ struct KeptTitle: Codable, Equatable, Sendable {
   var isSeries: Bool
   /// Added (bookmark), seen (history) or when the copy was made (follows).
   var date: Date
+  /// A followed series: episodes Кинопаб still counted as unwatched when the account left.
+  /// Optional, as every field added later: files written before it must go on decoding.
+  var left: Int?
+}
+
+/// A title of the guest «Недосмотрено» with what is known of where it was left.
+struct KeptUnfinishedTitle {
+  var item: WatchingItem
+  var local: LocalWatchEntry?
+  var progress: Double?
 }
 
 @MainActor
+@Observable
 final class KinoPubKeptLibrary {
   static let shared = KinoPubKeptLibrary()
 
@@ -85,6 +99,11 @@ final class KinoPubKeptLibrary {
     /// folders are not asked again.
     var foldersSignature: String?
     var historyAt: Date?
+    /// Кинопаб's own «Недосмотрено», as the menu last counted it. Optional: see `KeptTitle.left`.
+    var unfinished: [KeptTitle]?
+    /// An account was in use when the app last knew. Another copy of the app on the same Mac can
+    /// end the session, and then nobody calls `accountLeft` (2027-01-01). Optional as above.
+    var hasAccount: Bool?
     /// Signed out with something still to hand over (the worker did not answer, or did
     /// not know some titles yet).
     var pending: Set<KeepAfterSignOut> = []
@@ -107,15 +126,18 @@ final class KinoPubKeptLibrary {
   static let folderPages = 10
 
   private(set) var snapshot: Snapshot
-  private let defaults: UserDefaults
-  private let fileURL: URL?
-  private var refreshing = false
-  private var handingOver = false
+  /// Nobody is signed in: the device's own lists are the whole of it, and what the stores
+  /// still hold of the last account (a ban leaves them) is not listed.
+  private(set) var isSignedOut = false
+  @ObservationIgnored private let defaults: UserDefaults
+  @ObservationIgnored private let fileURL: URL?
+  @ObservationIgnored private var refreshing = false
+  @ObservationIgnored private var handingOver = false
   /// Made by the first sidebar sync, at launch.
-  private let launchedAt: Date
-  private var waitingOutLaunch: Task<Void, Never>?
+  @ObservationIgnored private let launchedAt: Date
+  @ObservationIgnored private var waitingOutLaunch: Task<Void, Never>?
   /// Moves when the account leaves: a copy waiting out the launch is the old account's.
-  private var accountEpoch = 0
+  @ObservationIgnored private var accountEpoch = 0
 
   init(defaults: UserDefaults = .standard, fileURL: URL? = KinoPubKeptLibrary.defaultFileURL,
        launchedAt: Date = Date(), isHeld: Bool = BackgroundCopy.isOn) {
@@ -144,6 +166,51 @@ final class KinoPubKeptLibrary {
     }
     guard next.map(\.kinopubID) != snapshot.follows.map(\.kinopubID) else { return }
     snapshot.follows = next
+    save()
+  }
+
+  /// Кинопаб's unfinished lists, as the menu just counted them (no request of its own).
+  func noteUnfinished(_ items: [WatchingItem], now: Date = Date()) {
+    guard KeepAfterSignOut.history.isOn(in: defaults),
+          items.map(\.id) != snapshot.unfinished?.map(\.kinopubID) else { return }
+    snapshot.unfinished = items.map {
+      KeptTitle(kinopubID: $0.id, title: $0.title, year: nil,
+                posterURL: $0.posters.medium.isEmpty ? nil : $0.posters.medium,
+                isSeries: $0.isEpisodicType, date: now)
+    }
+    save()
+  }
+
+  /// `noteLeaving` with what the app's own stores hold.
+  func noteLeaving() {
+    let store = AppContext.shared.contentStore
+    // The menu's own fetch is there even when «Подписки» was never opened.
+    let listed = WatchingListCache.shared.lastFollowed.map { $0.map(WatchlistView.card(for:)) }
+      ?? (store.fetchedAt(.watchlist) == nil ? nil : store.cards(.watchlist))
+    noteLeaving(followed: FollowedSeriesStore.shared.followed, listed: listed,
+                isUnfollowed: FollowedSeriesStore.shared.isUnfollowed)
+  }
+
+  /// Just before the account's own data goes: how many episodes each followed series had
+  /// left, and the followed ones watched to the end, which Кинопаб's list does not have
+  /// (`FollowedSeriesStore`). `listed` is that list as last drawn, nil when it never came.
+  func noteLeaving(followed: [FollowedSeriesStore.Series], listed: [MediaCard]?,
+                   isUnfollowed: (Int) -> Bool = { _ in false }, now: Date = Date()) {
+    guard KeepAfterSignOut.follows.isOn(in: defaults) else { return }
+    let left = Dictionary((listed ?? []).map { ($0.itemID, $0.unwatchedEpisodes ?? 0) },
+                          uniquingKeysWith: { first, _ in first })
+    var kept = snapshot.follows.filter { !isUnfollowed($0.kinopubID) }
+    let known = Set(kept.map(\.kinopubID))
+    kept += followed.filter { !known.contains($0.itemID) }.map {
+      KeptTitle(kinopubID: $0.itemID, title: $0.title, year: nil,
+                posterURL: $0.posterURL.isEmpty ? nil : $0.posterURL, isSeries: true, date: now)
+    }
+    for index in kept.indices {
+      // Not in a list that did come: nothing of it is left to watch.
+      kept[index].left = left[kept[index].kinopubID] ?? (listed == nil ? nil : 0)
+      kept[index].date = now
+    }
+    snapshot.follows = kept
     save()
   }
 
@@ -284,6 +351,8 @@ final class KinoPubKeptLibrary {
   /// rest forgotten. `userInitiated` false is a ban or a refused token.
   func accountLeft(userInitiated: Bool) {
     accountEpoch += 1
+    isSignedOut = true
+    snapshot.hasAccount = false
     waitingOutLaunch?.cancel()
     waitingOutLaunch = nil
     var pending: Set<KeepAfterSignOut> = []
@@ -303,15 +372,24 @@ final class KinoPubKeptLibrary {
   /// device's newer token signs straight back in, and must not leave a copy of the whole
   /// account in the guest lists.
   func accountActive() {
-    guard !snapshot.pending.isEmpty else { return }
+    isSignedOut = false
+    guard !snapshot.pending.isEmpty || snapshot.hasAccount != true else { return }
     snapshot.pending = []
+    snapshot.hasAccount = true
     save()
   }
 
   /// Bookmarks and follows into the guest lists, by TMDB id. Run by the guest shell
   /// (signed out), on every launch until the worker has placed every title.
   func handOverIfPending(catalog: KeptTitleCatalog = .worker,
-                         bookmarkStore: LocalBookmarkStore = .shared) async {
+                         bookmarkStore: LocalBookmarkStore = .shared,
+                         followStore: LocalFollowStore = .shared,
+                         copies: LocalFollowCopies = .shared) async {
+    isSignedOut = true
+    if snapshot.hasAccount == true {
+      noteLeaving()
+      accountLeft(userInitiated: false)
+    }
     guard !handingOver, !snapshot.pending.isEmpty else { return }
     handingOver = true
     defer { handingOver = false }
@@ -321,12 +399,14 @@ final class KinoPubKeptLibrary {
       log.info("kept titles: worker did not answer, handing over later")
       return
     }
+    // Signed in again while the worker was asked: the account has them itself.
+    guard isSignedOut else { return }
     if snapshot.pending.contains(.bookmarks) {
       let missed = handOverBookmarks(keys: keys, store: bookmarkStore)
       if missed.isEmpty { snapshot.pending.remove(.bookmarks) } else { snapshot.bookmarks = missed }
     }
     if snapshot.pending.contains(.follows) {
-      let missed = handOverFollows(keys: keys)
+      let missed = handOverFollows(keys: keys, store: followStore, copies: copies)
       if missed.isEmpty { snapshot.pending.remove(.follows) } else { snapshot.follows = missed }
     }
     save()
@@ -345,18 +425,100 @@ final class KinoPubKeptLibrary {
     return missed
   }
 
-  private func handOverFollows(keys: [Int: ExternalTitle]) -> [KeptTitle] {
+  private func handOverFollows(keys: [Int: ExternalTitle], store: LocalFollowStore,
+                               copies: LocalFollowCopies) -> [KeptTitle] {
     var missed: [KeptTitle] = []
-    var handed = 0
-    for kept in snapshot.follows.reversed() {
-      guard let external = keys[kept.kinopubID], external.isSeries else { missed.insert(kept, at: 0); continue }
-      // `add` sets the new-episode baseline itself: no notices for episodes already out.
-      LocalFollowStore.shared.add(LocalFollow(itemID: external.itemID, title: kept.title, year: kept.year,
-                                              posterURL: kept.posterURL))
-      handed += 1
+    var handed: [LocalFollow] = []
+    for kept in snapshot.follows {
+      guard let external = keys[kept.kinopubID], external.isSeries else { missed.append(kept); continue }
+      handed.append(LocalFollow(itemID: external.itemID, title: kept.title, year: kept.year,
+                                posterURL: kept.posterURL))
+      // First, so that the follow is never counted with all of its episodes as new.
+      copies.handOver(external.itemID, kinopubID: kept.kinopubID, left: kept.left, at: kept.date)
     }
-    log.info("handed over \(handed, privacy: .public) follows, \(missed.count, privacy: .public) not placed")
+    store.add(handed)
+    log.info("handed over \(handed.count, privacy: .public) follows, \(missed.count, privacy: .public) not placed")
     return missed
+  }
+
+  /// The followed series still on their way into the device's list: the worker has not
+  /// answered yet, or does not know them. Кинопаб's own cards meanwhile.
+  var unplacedFollows: [MediaCard] {
+    guard snapshot.pending.contains(.follows) else { return [] }
+    return snapshot.follows.map { kept in
+      MediaCard(id: kept.kinopubID, posterURL: kept.posterURL ?? "", title: kept.title, isSeries: true,
+                viewerState: ViewerState(isFollowing: true),
+                unwatchedEpisodes: kept.left.flatMap { $0 > 0 ? $0 : nil })
+    }
+  }
+
+  // MARK: - Недосмотрено
+
+  /// The guest «Недосмотрено»: what was left unfinished on this device (newest first), then
+  /// Кинопаб's own list as the account left it, then the earlier accounts' (`ImportedLibrary`).
+  /// Followed series are in «Подписки», as they are signed in.
+  static var guestUnfinished: [KeptUnfinishedTitle] {
+    let store = AppContext.shared.localProgressStore
+    let played = store.lastPlayedByItemID()
+    let follows = LocalFollowStore.shared.follows.map(\.itemID)
+    let copies = LocalFollowCopies.shared.copies
+    return shared.unfinished(
+      local: store.allEntries(),
+      older: ImportedLibrary.currentUnfinished,
+      followed: Set(follows + follows.compactMap { copies[$0]?.kinopubID }
+        + shared.unplacedFollows.map(\.itemID)),
+      lastPlayed: { played[$0] }, clearedAt: store.clearedAt,
+      isMarkedWatched: { AppContext.shared.libraryState.watched(.title($0)) == true })
+  }
+
+  func unfinished(local: [LocalWatchEntry], older: [WatchingItem], followed: Set<Int>,
+                  lastPlayed: (Int) -> WatchRecordValue?, clearedAt: (Int) -> Date?,
+                  isMarkedWatched: (Int) -> Bool) -> [KeptUnfinishedTitle] {
+    var seen = followed
+    var titles: [KeptUnfinishedTitle] = []
+    for entry in local where Self.isUnfinished(entry) && !isMarkedWatched(entry.id) {
+      guard seen.insert(entry.id).inserted else { continue }
+      titles.append(KeptUnfinishedTitle(item: WatchingItem(mediaItem: entry.item), local: entry,
+                                        progress: entry.progress))
+    }
+    if KeepAfterSignOut.history.isOn(in: defaults) {
+      // Watched to the last episode here after Кинопаб's list was kept.
+      let finished = Dictionary(local.filter { entry in
+        entry.watch.isFinished && entry.item.seasons?.isEmpty == false && Self.nextEpisode(after: entry) == nil
+      }.map { ($0.id, Date(timeIntervalSince1970: $0.updatedAt)) }, uniquingKeysWith: max)
+      var places: [Int: HistoryEntry] = [:]
+      for entry in snapshot.history where places[entry.item.id] == nil { places[entry.item.id] = entry }
+      for kept in snapshot.unfinished ?? [] where !isMarkedWatched(kept.kinopubID) {
+        let id = kept.kinopubID
+        // Taken off, or a film watched to the end, since.
+        if let cleared = clearedAt(id), cleared > kept.date { continue }
+        if !kept.isSeries, lastPlayed(id)?.watch.isFinished == true { continue }
+        if let date = finished[id], date > kept.date { continue }
+        guard seen.insert(id).inserted else { continue }
+        let poster = kept.posterURL ?? ""
+        titles.append(KeptUnfinishedTitle(
+          item: WatchingItem(id: id, type: kept.isSeries ? "serial" : "movie", title: kept.title,
+                             posters: Posters(small: poster, medium: poster, big: poster, wide: nil)),
+          progress: places[id]?.progress))
+      }
+    }
+    return titles + older.filter { seen.insert($0.id).inserted }.map { KeptUnfinishedTitle(item: $0) }
+  }
+
+  /// In the middle of a video, or past an episode with another one known after it.
+  static func isUnfinished(_ entry: LocalWatchEntry) -> Bool {
+    entry.watch.isResumable || (entry.watch.isFinished && nextEpisode(after: entry) != nil)
+  }
+
+  /// The episode after the one played, in the next season too, as far as the title kept with
+  /// the play knows.
+  static func nextEpisode(after entry: LocalWatchEntry) -> EpisodeNumber? {
+    guard let season = entry.season, let episode = entry.episode else { return nil }
+    return (entry.item.seasons ?? []).flatMap { other in
+      other.episodes.filter(\.isOnService).map { EpisodeNumber(season: other.number, episode: $0.number) }
+    }
+    .filter { ($0.season, $0.episode) > (season, episode) }
+    .min { ($0.season, $0.episode) < ($1.season, $1.episode) }
   }
 
   /// The guest «История»: the device's own plays (one card a title, `HistoryView.localCards`)
@@ -386,7 +548,7 @@ final class KinoPubKeptLibrary {
     switch kind {
     case .bookmarks: snapshot.bookmarks = []; snapshot.bookmarksAt = nil; snapshot.foldersSignature = nil
     case .follows: snapshot.follows = []
-    case .history: snapshot.history = []; snapshot.historyAt = nil
+    case .history: snapshot.history = []; snapshot.historyAt = nil; snapshot.unfinished = nil
     }
     snapshot.pending.remove(kind)
   }
