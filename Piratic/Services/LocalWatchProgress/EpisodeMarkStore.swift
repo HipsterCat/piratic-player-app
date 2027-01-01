@@ -60,8 +60,29 @@ final class EpisodeMarkStore {
     for episode in episodes where ((title[Self.key(episode)] ?? 0) > 0) != watched {
       title[Self.key(episode)] = stamp
     }
-    guard title != marks[String(itemID)] ?? [:] else { return }
-    marks[String(itemID)] = title
+    var next = marks
+    next[String(itemID)] = title
+    if !title.isEmpty { keep(next) }
+  }
+
+  /// Episodes played to the end from a source beside Кинопаб (`ExternalTitleProgress`) are
+  /// watched like the ones marked by hand. A mark taken back after that play stays taken back.
+  func takeUp(_ played: [Int: [ExternalTitleProgress.Place]]) {
+    var next = marks
+    for (itemID, places) in played {
+      for place in places {
+        let key = Self.key(EpisodeNumber(season: place.season, episode: place.episode))
+        let known = next[String(itemID)]?[key] ?? 0
+        let stamp = Int(place.date.timeIntervalSince1970)
+        if known <= 0, stamp > -known { next[String(itemID), default: [:]][key] = stamp }
+      }
+    }
+    keep(next)
+  }
+
+  private func keep(_ next: Marks) {
+    guard next != marks else { return }
+    marks = next
     let data = Self.encode(marks)
     defaults.set(data, forKey: Self.storageKey)
     cloud?.set(data, forKey: Self.storageKey)
