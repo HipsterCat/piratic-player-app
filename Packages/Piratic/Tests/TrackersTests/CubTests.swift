@@ -186,4 +186,28 @@ final class CubTests: XCTestCase {
     XCTAssertEqual(CubSession.name(in: Data(#"{"secuses":true,"user":{"id":1,"email":"viewer"}}"#.utf8)), "viewer")
     XCTAssertNil(CubSession.name(in: Data(#"{"secuses":true}"#.utf8)))
   }
+
+  // MARK: Shorts
+
+  func testShortsOfATitle() async throws {
+    let one = #"{"id":3361,"status":"ready","file":"https://v.test/o/3361/o.mp4","screen":"https://v.test/o/3361/s.jpg","season":1,"episode":4,"start_point":235,"end_point":315}"#
+    let film = #"{"id":833,"status":"ready","file":"https://v.test/o/833/o.mp4","screen":"","season":0,"episode":0,"start_point":7641,"end_point":7895}"#
+    let service = Service([(#"{"secuses":true,"results":[\#(one),{"id":1,"status":"processing"},\#(film)]}"#, 200), (#"{"results":[]}"#, 200), (#"{"error":true,"code":500}"#, 500)])
+
+    let found = await CubShots.shots(tmdbID: 95396, isSeries: true, send: service.send)
+    let shots = try XCTUnwrap(found)
+    XCTAssertEqual(shots.map(\.id), [3361, 833])
+    XCTAssertEqual(shots[0].seconds, 80)
+    XCTAssertEqual(shots[0].season, 1)
+    XCTAssertEqual(shots[0].episode, 4)
+    XCTAssertEqual(shots[0].videoURL.absoluteString, "https://v.test/o/3361/o.mp4")
+    XCTAssertNil(shots[1].season)
+    XCTAssertNil(shots[1].stillURL)
+
+    let none = await CubShots.shots(tmdbID: 550, isSeries: false, send: service.send)
+    XCTAssertEqual(none, [])
+    let silent = await CubShots.shots(tmdbID: 550, isSeries: false, send: service.send)
+    XCTAssertNil(silent, "no answer is not «none»")
+    XCTAssertEqual(service.calls.map(\.path), ["shots/card/95396/tv", "shots/card/550/movie", "shots/card/550/movie"])
+  }
 }
