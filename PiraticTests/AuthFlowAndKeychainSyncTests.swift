@@ -1154,7 +1154,7 @@ final class AuthFlowAndKeychainSyncTests: XCTestCase {
       accessTokenService: tokenService
     )
 
-    authService.logout(userInitiated: false)
+    authService.logout(userInitiated: true)
     let cleared: AccessToken? = tokenService.token()
     XCTAssertNil(cleared)
 
