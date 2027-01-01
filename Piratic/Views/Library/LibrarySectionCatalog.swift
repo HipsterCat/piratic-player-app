@@ -104,7 +104,6 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   private let authState: AuthState
   private let errorHandler: ErrorHandler
   private let store: ContentStore
-  private let seriesTotals: SeriesTotalsStore
   private var bag = Set<AnyCancellable>()
   /// Progress ticks while the player is up only set this; the invalidate runs once
   /// when the session clears so Library's next `activate` sees stale rows without
@@ -115,14 +114,12 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
        authState: AuthState,
        errorHandler: ErrorHandler,
        store: ContentStore = AppContext.shared.contentStore,
-       seriesTotals: SeriesTotalsStore = .shared,
        isGuest: Bool = false) {
     self.isGuest = isGuest
     self.contentService = contentService
     self.authState = authState
     self.errorHandler = errorHandler
     self.store = store
-    self.seriesTotals = seriesTotals
     // Watching something changes what the server lists here: a subscription whose last
     // new episode was just watched leaves Subscriptions, a film finished leaves
     // Unwatched, and History gains a row. The player writes local progress as it goes;
@@ -323,21 +320,12 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   }
 
   /// History with «Объединять сериалы» on. Joined here, over every page loaded, because a
-  /// series goes on past the end of a page. A device's own list has one card a title already.
+  /// run of episodes goes on past the end of a page. A device's own list has one card a title already.
   private var joinsShows: Bool { section == .history && !isLocal && HistoryGrouping.current == .byShow }
 
   private func publishCards() {
     let shown = Self.apply(filter, to: loadedCards, sorted: userSorted)
-    guard joinsShows else {
-      cards = shown
-      return
-    }
-    cards = HistoryView.joiningShows(shown, expanded: expandedShows) { seriesTotals.totals(of: $0) }
-    let series = shown.filter(\.isSeries).map(\.itemID)
-    Task { [weak self, seriesTotals] in
-      guard await seriesTotals.refresh(for: series), let self, self.joinsShows else { return }
-      self.publishCards()
-    }
+    cards = joinsShows ? HistoryView.joiningShows(shown, expanded: expandedShows) : shown
   }
 
   /// «Объединять сериалы» was switched: the same plays, laid out anew.
@@ -349,7 +337,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
 
   /// A press on a series' one card: its episodes come out after it, or go back.
   func toggleGroup(_ card: MediaCard) {
-    expandedShows.formSymmetricDifference([card.itemID])
+    expandedShows.formSymmetricDifference([card.id])
     publishCards()
   }
 

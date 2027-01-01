@@ -4,23 +4,22 @@
 
 import PiraticMedia
 
-/// A series in History as one card (`MediaCard.playGroup`).
+/// Several episodes of a series in a row in History as one card (`MediaCard.playGroup`).
 public struct MediaCardPlayGroup: Hashable, Sendable {
-  /// In the whole series, not how many were watched. Nil until known.
-  public let seasons: Int?
-  public let episodes: Int?
+  /// Of the episodes folded into the card, not of the whole series (Sasha, 2027-01-01).
+  public let seasons: Int
+  public let episodes: Int
   public let isExpanded: Bool
 
-  public init(seasons: Int? = nil, episodes: Int? = nil, isExpanded: Bool = false) {
+  public init(seasons: Int, episodes: Int, isExpanded: Bool = false) {
     self.seasons = seasons
     self.episodes = episodes
     self.isExpanded = isExpanded
   }
 
-  /// «5 сезонов, 42 серии»; nil while neither is known.
-  public var caption: String? {
-    let parts = [SeasonCountText(seasons)?.formatted(),
-                 episodes.flatMap { $0 > 0 ? UnwatchedEpisodesCountText($0).formatted() : nil }].compactMap { $0 }
-    return parts.isEmpty ? nil : parts.joined(separator: ", ")
+  /// «1 сезон, 12 серий»; the episodes alone when their seasons are not known.
+  public var caption: String {
+    [SeasonCountText(seasons)?.formatted(), UnwatchedEpisodesCountText(episodes).formatted()]
+      .compactMap { $0 }.joined(separator: ", ")
   }
 }

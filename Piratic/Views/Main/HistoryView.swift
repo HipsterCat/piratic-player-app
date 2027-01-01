@@ -30,8 +30,8 @@ enum HistoryCardLayout: String, CaseIterable, Identifiable {
   }
 }
 
-/// Whether the history list joins the plays of one series into a single card, which says how
-/// big the series is and opens its episodes out on a press (Sasha, 2026-12-26).
+/// Whether the history list folds several episodes of one series in a row into a single card,
+/// which counts them and opens them out on a press (Sasha, 2026-12-26 and 2027-01-01).
 ///
 /// **Off by default, on purpose.** History is one row per play, and collapsing it was
 /// the shipped behaviour with no way out — someone working through a season saw one
@@ -269,7 +269,7 @@ struct HistoryView: View {
   @State private var plays: [MediaCard] = []
   /// `plays` as the grid has them: joined by series when that is on (`publish`).
   @State private var cards: [MediaCard] = []
-  /// The series whose episodes are opened out.
+  /// The joined cards whose episodes are opened out, by card id.
   @State private var expandedShows: Set<Int> = []
   /// The one type shown, nil for all. Not kept: a forgotten filter would read as lost history.
   @State private var kind: CatalogKind?
@@ -359,7 +359,7 @@ struct HistoryView: View {
           },
           onToggleGroup: { card in
             withAnimation {
-              expandedShows.formSymmetricDifference([card.itemID])
+              expandedShows.formSymmetricDifference([card.id])
               publish()
             }
           },
@@ -452,8 +452,8 @@ struct HistoryView: View {
     Task { await fetchMore() }
   }
 
-  /// The next page, and the ones after it while all they hold is more of the series already
-  /// listed: the last card is then the same, and it does not appear a second time to ask.
+  /// The next page, and the ones after it while all they hold is more of the run that
+  /// ends the list: the last card is then the same, and it does not appear a second time to ask.
   private func fetchMore() async {
     let last = cards.last?.id
     var pages = 0
@@ -467,7 +467,7 @@ struct HistoryView: View {
       && (pagination.map { $0.current < $0.total } ?? false)
   }
 
-  /// Lays `plays` out for the grid, with the older accounts' ones (`ImportedLibrary`), then asks how big the series among them are.
+  /// Lays `plays` out for the grid, with the older accounts' ones (`ImportedLibrary`).
   private func publish() {
     var plays = plays
     if authState.userState == .authorized {
@@ -476,17 +476,8 @@ struct HistoryView: View {
         clearedAt: appContext.localProgressStore.clearedAt)
     }
     plays = HistoryKindFilter.plays(plays, of: kind)
-    guard grouping == .byShow, authState.userState == .authorized else {
-      cards = plays
-      return
-    }
-    let store = SeriesTotalsStore.shared
-    cards = Self.joiningShows(plays, expanded: expandedShows) { store.totals(of: $0) }
-    let series = plays.filter(\.isSeries).map(\.itemID)
-    Task {
-      guard await store.refresh(for: series) else { return }
-      publish()
-    }
+    let joins = grouping == .byShow && authState.userState == .authorized
+    cards = joins ? Self.joiningShows(plays, expanded: expandedShows) : plays
   }
 
   private func loadMoreContent(after card: MediaCard) {
@@ -593,33 +584,52 @@ struct HistoryView: View {
     }
   }
 
-  /// History with «Объединять сериалы» on: each series is one card where its newest play
-  /// stood, a film's repeated plays are the newest one. The series' card is the series itself,
-  /// with no episode, progress or length of its own; an expanded one is followed by its
-  /// episodes. Its id is the title's, so more plays from later pages leave it where it is.
-  /// Newest first in, and out.
-  nonisolated static func joiningShows(
-    _ plays: [MediaCard], expanded: Set<Int> = [],
-    totals: (Int) -> CatalogTitlesClient.SeriesTotals? = { _ in nil }
-  ) -> [MediaCard] {
-    let episodes = Dictionary(grouping: plays.lazy.filter { $0.isSeries && expanded.contains($0.itemID) }, by: \.itemID)
-    var seen = Set<Int>()
-    return plays.flatMap { play -> [MediaCard] in
-      guard seen.insert(play.itemID).inserted else { return [] }
-      guard play.isSeries else { return [play] }
-      let isExpanded = expanded.contains(play.itemID)
-      let show = showCard(for: play, totals: totals(play.itemID), isExpanded: isExpanded)
-      // A page stored by an earlier version can hold a play under the title's own id.
-      let opened = (episodes[play.itemID] ?? []).filter { $0.id != show.id }.map { episode in
-        var episode = episode
+  /// History with «Объединять сериалы» on: episodes of one series standing in a row, a season
+  /// ticked watched at once above all, fold into one card that counts them. One on its own stays
+  /// an ordinary play, and the same series further down is its own card (Sasha, 2027-01-01).
+  /// A film's repeated plays are the newest one, and so are an episode's within a run.
+  ///
+  /// A run's card has its newest play's id, which that play had while it stood alone: a run that
+  /// goes on past the end of a page grows where it is. `expanded` holds those ids; such a card is
+  /// followed by its episodes. Newest first in, and out.
+  nonisolated static func joiningShows(_ plays: [MediaCard], expanded: Set<Int> = []) -> [MediaCard] {
+    var films = Set<Int>()
+    var runs: [[MediaCard]] = []
+    for play in plays where play.isSeries || films.insert(play.itemID).inserted {
+      if play.isSeries, let last = runs.last?.last, last.isSeries, last.itemID == play.itemID {
+        runs[runs.count - 1].append(play)
+      } else {
+        runs.append([play])
+      }
+    }
+    return runs.flatMap { run -> [MediaCard] in
+      var seen = Set<[Int]>()
+      let episodes = run.filter { play in
+        guard let season = play.season, let video = play.video else { return true }
+        return seen.insert([season, video]).inserted
+      }
+      guard episodes.count > 1, let newest = episodes.first else { return episodes }
+      let isExpanded = expanded.contains(newest.id)
+      let show = showCard(for: newest, seasons: Set(episodes.compactMap(\.season)).count,
+                          episodes: episodes.count, isExpanded: isExpanded)
+      guard isExpanded else { return [show] }
+      return [show] + episodes.map { episode in
+        // The newest one's own id is the card's.
+        var episode = episode.id == show.id ? episode.withID(openedID(of: episode.id)) : episode
         episode.isInPlayGroup = true
         return episode
       }
-      return [show] + opened
     }
   }
 
-  private nonisolated static func showCard(for play: MediaCard, totals: CatalogTitlesClient.SeriesTotals?,
+  private nonisolated static func openedID(of id: Int) -> Int {
+    var hasher = Hasher()
+    hasher.combine("opened")
+    hasher.combine(id)
+    return abs(hasher.finalize())
+  }
+
+  private nonisolated static func showCard(for play: MediaCard, seasons: Int, episodes: Int,
                                            isExpanded: Bool) -> MediaCard {
     // A play's title is «Name · 5 сезон, 4 серия» (`card(for:id:)`).
     func name(_ title: String) -> String {
@@ -627,12 +637,12 @@ struct HistoryView: View {
             let reference = title.range(of: " · ", options: .backwards) else { return title }
       return String(title[..<reference.lowerBound])
     }
-    var card = MediaCard(id: play.itemID, posterURL: play.posterURL, title: name(play.catalogTitle),
+    var card = MediaCard(id: play.id, posterURL: play.posterURL, title: name(play.catalogTitle),
                          watchedAt: play.watchedAt, landscapeImageURL: play.landscapeImageURL,
                          itemID: play.itemID, isSeries: true, isInHistory: true,
                          viewerState: play.viewerState, primaryAction: .openDetail,
                          kinopoiskID: play.kinopoiskID, originalTitle: play.originalTitle.map(name))
-    card.playGroup = MediaCardPlayGroup(seasons: totals?.seasons, episodes: totals?.episodes, isExpanded: isExpanded)
+    card.playGroup = MediaCardPlayGroup(seasons: seasons, episodes: episodes, isExpanded: isExpanded)
     return card
   }
 

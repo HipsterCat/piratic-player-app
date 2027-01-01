@@ -49,7 +49,7 @@ public struct MediaCardCaptionStat: Hashable, Codable, Sendable {
 public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// Shelf / `ForEach` identity. Progress, captions and artwork URLs must not be
   /// folded in: a refresh that only updates those would tear the focused tile down.
-  public let id: Int
+  public private(set) var id: Int
   public let posterURL: String
   public private(set) var catalogTitle: String
   public let originalTitle: String?
@@ -681,6 +681,12 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     card.fallbackBackdropURL = fallbackBackdropURL
     card.unavailableNotice = unavailableNotice
     card.trailer = trailer
+    return card
+  }
+
+  public func withID(_ id: Int) -> MediaCard {
+    var card = self
+    card.id = id
     return card
   }
 
@@ -2024,7 +2030,7 @@ public struct MediaCardView: View {
   }
 
   private static func hasHistoryLine(_ card: MediaCard) -> Bool {
-    card.playGroup.map { $0.caption != nil } ?? (card.watchedAt != nil)
+    card.playGroup != nil || card.watchedAt != nil
   }
 
   private var captionBlock: some View {

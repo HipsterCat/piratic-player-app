@@ -840,8 +840,8 @@ final class TVPageGeometryUITests: XCTestCase {
     app.terminate()
   }
 
-  /// History has no Sort. «Объединять сериалы» in its View Options makes every series one
-  /// card; Select opens it out into its episodes with focus staying put, and again closes it.
+  /// History has no Sort. «Объединять сериалы» in its View Options folds episodes of a
+  /// series in a row into one card; Select opens it out into its episodes with focus staying put, and again closes it.
   func testLibraryHistoryCombinesShows() throws {
     let app = XCUIApplication()
     app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", "dark",
@@ -869,14 +869,14 @@ final class TVPageGeometryUITests: XCTestCase {
       press(.down, wait: 1)
       XCTAssertFalse(options.hasFocus, "Down never entered the cards")
     }
-    // A series' «3 сезона, 27 серий»; an episode's own line says «серия».
+    // A folded run's «1 сезон, 6 серий»; an episode's own line says «серия».
     let totals = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", ".*\\d+ (серий|серии).*"))
     XCTAssertEqual(totals.count, 0)
     try switchCombining("lib-history-1-menu")
     for _ in 0..<6 { press(.left, wait: 0.4); if sidebarRowHasFocus(in: app) { press(.right, wait: 1); break } }
     try shoot(app, name: "lib-history-2-combined")
     let combined = totals.count
-    XCTAssertGreaterThan(combined, 0, "no card says how big its series is")
+    XCTAssertGreaterThan(combined, 0, "no card counts its episodes")
 
     press(.select, wait: 2)
     try shoot(app, name: "lib-history-3-opened")
