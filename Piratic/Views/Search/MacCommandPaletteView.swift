@@ -24,15 +24,25 @@ struct MacCommandPaletteHost: View {
 
   private var palette: MacCommandPalette { navigationState.macCommandPalette }
 
+  /// Share of the window above the panel.
+  private static let top: CGFloat = 0.14
+  /// The field, the tabs, the hints, «Показать все» under the panel and a margin below it.
+  private static let aroundList: CGFloat = 200
+
+  /// In a low window the list gives way, so that the pill under the panel is not cut off.
+  private static func listLimit(in height: CGFloat) -> CGFloat {
+    max(120, min(440, height * 0.56, height * (1 - top) - aroundList))
+  }
+
   var body: some View {
     GeometryReader { proxy in
       ZStack(alignment: .top) {
         if palette.isOpen {
-          MacCommandPalettePanel(palette: palette, listLimit: min(440, proxy.size.height * 0.56))
+          MacCommandPalettePanel(palette: palette, listLimit: Self.listLimit(in: proxy.size.height))
             .frame(maxWidth: 640)
             .padding(.horizontal, 24)
             // From the top, not centred: the field stays put while the list under it grows.
-            .padding(.top, proxy.size.height * 0.14)
+            .padding(.top, proxy.size.height * Self.top)
             .transition(.siriPanel)
 #if DEBUG
             // `-PIRATICHighContrast YES`: Increase Contrast for this panel, not for the whole Mac.
@@ -124,6 +134,7 @@ private struct MacCommandPalettePanel: View {
   @Environment(\.colorScheme) private var colorScheme
   private static let radius: CGFloat = 30
   private static let fade: CGFloat = 26
+  private static let listTop = "list top"
   private static let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
 
   var body: some View {
@@ -216,9 +227,11 @@ private struct MacCommandPalettePanel: View {
           }
         }
         .padding(.horizontal, 12)
-        .padding(.bottom, Self.fade)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
+        .id(Self.listTop)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 + Self.fade }
       }
+      // The safe area, not the content's padding: a row scrolled to stops above the fade.
+      .safeAreaPadding(.bottom, Self.fade)
       .scrollBounceBehavior(.basedOnSize)
       // A list longer than its room melts into the glass over the hints, not cut at a line.
       .mask {
@@ -228,7 +241,13 @@ private struct MacCommandPalettePanel: View {
         }
       }
       .onChange(of: palette.scrollTarget) { _, row in
-        if let row { proxy.scrollTo(row) }
+        guard let row else { return }
+        // The first row brings its heading along.
+        if row == sections.first?.rows.first?.id {
+          proxy.scrollTo(Self.listTop, anchor: .top)
+        } else {
+          proxy.scrollTo(row)
+        }
       }
     }
     .frame(height: min(listHeight, listLimit))

@@ -201,6 +201,54 @@ final class LocalWatchProgressStoreTests: XCTestCase {
     XCTAssertFalse(HLSDownloadRecovery.restartsAfterLostFile(URLError(.timedOut) as NSError, attempt: 0))
   }
 
+  /// A refusal is not the end of a download: it is tried again, later each time, and only what
+  /// cannot be helped ends at once.
+  func testADownloadThatBrokeOffIsTriedAgainLater() {
+    typealias Recovery = HLSDownloadRecovery
+    func media(_ code: Int) -> NSError { NSError(domain: "CoreMediaErrorDomain", code: code) }
+    XCTAssertEqual(Recovery.cause(of: media(-16845)), .rateLimited)
+    XCTAssertEqual(Recovery.cause(of: media(-12660)), .refused)
+    XCTAssertEqual(Recovery.cause(of: NSError(domain: NSURLErrorDomain, code: NSURLErrorUnknown,
+                                              userInfo: [NSUnderlyingErrorKey: media(-12660)])), .refused)
+    XCTAssertEqual(Recovery.cause(of: URLError(.timedOut) as NSError), .broken)
+    XCTAssertEqual(Recovery.cause(of: nil), .broken)
+    XCTAssertNil(Recovery.cause(of: NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)))
+    for cause in [Recovery.Cause.rateLimited, .refused, .broken] {
+      let waits = (0..<20).compactMap { Recovery.delay(cause, attempt: $0) }
+      XCTAssertGreaterThanOrEqual(waits.count, 6)
+      XCTAssertEqual(waits, waits.sorted())
+      XCTAssertGreaterThanOrEqual(waits[0], 10)
+      XCTAssertNil(Recovery.delay(cause, attempt: 19))
+    }
+  }
+
+  /// What was fetched is kept while going on from it may help.
+  func testAPackageIsKeptWhileItsAddressMayStillAnswer() {
+    XCTAssertTrue(HLSDownloadRecovery.keepsPackage(after: .broken, wasContinued: false, gained: true, attempt: 0))
+    XCTAssertFalse(HLSDownloadRecovery.keepsPackage(after: .broken, wasContinued: false, gained: false, attempt: 0))
+    XCTAssertTrue(HLSDownloadRecovery.keepsPackage(after: .broken, wasContinued: true, gained: false, attempt: 2))
+    XCTAssertFalse(HLSDownloadRecovery.keepsPackage(after: .broken, wasContinued: true, gained: false, attempt: 3))
+    XCTAssertTrue(HLSDownloadRecovery.keepsPackage(after: .broken, wasContinued: true, gained: true, attempt: 5))
+    XCTAssertFalse(HLSDownloadRecovery.keepsPackage(after: .refused, wasContinued: true, gained: false, attempt: 2))
+  }
+
+  /// The app is looked at again when a series' hour is over, without being opened.
+  @MainActor
+  func testTheNextAutomaticLookIsWhenTheHourEnds() throws {
+    let start = Date(timeIntervalSince1970: 2_000_000)
+    let suite = "auto-next-\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let first = AutoContinueDownloads.Place(id: 1, season: 1, episode: 1)
+    _ = AutoContinueDownloads.due([first], now: start, defaults: defaults)
+    XCTAssertNil(AutoContinueDownloads.nextDue(now: start, defaults: defaults))
+    let next = AutoContinueDownloads.Place(id: 1, season: 1, episode: 2)
+    _ = AutoContinueDownloads.due([next], now: start, defaults: defaults)
+    XCTAssertEqual(AutoContinueDownloads.nextDue(now: start, defaults: defaults),
+                   start.addingTimeInterval(AutoContinueDownloads.cooldown))
+    XCTAssertNil(AutoContinueDownloads.nextDue(now: start.addingTimeInterval(4000), defaults: defaults))
+  }
+
   private func series() throws -> MediaItem {
     let watching = try JSONDecoder().decode(SeasonWatching.self, from: Data(#"{"status": 0}"#.utf8))
     var item = MediaItem.mock(id: seriesID, type: "serial")

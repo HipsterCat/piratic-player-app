@@ -327,7 +327,9 @@ final class ExternalSubtitleInjection: Sendable {
       state.load = { await Self.probeTiming(master: master, baseURL: baseURL, session: session) }
     }
     var pooled = own
-    if !missing.isEmpty {
+    // A language the stream's own files already have waits for nobody.
+    let inHand = Set(own.map { SubtitleTracks.languageKey($0.file.lang) })
+    if missing.contains(where: { !inHand.contains($0) }) {
       let asked = askPool()
       pooled += await Self.value(of: asked.task,
                                  within: Self.remaining(of: SubtitlePool.deadline, since: asked.asked)) ?? []
@@ -683,8 +685,12 @@ extension PlayerManager {
     let duration = (item as? Episode).map { Double($0.duration) }.flatMap { $0 > 0 ? $0 : nil }
     let service = contentService
     let services = enabled.isEmpty ? Set<String>() : Set(preferred.prefix(ExternalSubtitlesAccess.languageCount))
+    // Кинопаб's list of the files names the languages before the master does: one it lacks is
+    // asked for beside the master, not after it.
+    let inHand = Set(beside.map { SubtitleTracks.languageKey($0.file.lang) })
+    let lacks = item is ExternalVideo || !inHand.isSuperset(of: preferred)
     return ExternalSubtitleInjection(languages: languages, fallbackDuration: duration,
-                                     asksPoolAtOnce: item is ExternalVideo, own: beside, pool: { @MainActor in
+                                     asksPoolAtOnce: asksPool && lacks, own: beside, pool: { @MainActor in
       guard asksPool else { return [] }
       return await SubtitlePool.shared.files(for: item, using: service)
     }, serviceLanguages: services, find: { @MainActor [weak self] language in
