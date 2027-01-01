@@ -2543,7 +2543,8 @@ struct MediaItemSetlistSection: View {
         }
         .horizontalPagingArrows()
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-        .scrollTargetBehavior(.viewAligned)
+        // `.never`: the default limit brakes an iPhone flick to one card.
+        .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
         .modifier(ContextMenuLiftRoom())
       }
       .onGeometryChange(for: CGFloat.self) { proxy in
@@ -8638,8 +8639,7 @@ struct MediaItemWhereToWatchSection: View {
                     inset: MediaItemLayout.horizontalInset,
                     // Icons: the first icon's edge, not its wider name column, on the margin.
                     outset: style == WhereToWatchPreferences.Style.icons.rawValue ? WatchIconMetrics.namePadding : 0,
-                    spacing: style == WhereToWatchPreferences.Style.icons.rawValue ? 4 : BlockMetrics.spacing,
-                    snapLimit: .never) {
+                    spacing: style == WhereToWatchPreferences.Style.icons.rawValue ? 4 : BlockMetrics.spacing) {
             ForEach(here) { inAppCard($0, online: online, sources: sources) }
             ForEach(outside(offers, besides: here)) { offerCard($0, online: online) }
           }
