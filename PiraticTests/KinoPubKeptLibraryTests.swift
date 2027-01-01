@@ -158,4 +158,82 @@ final class KinoPubKeptLibraryTests: XCTestCase {
     defaults.set(false, forKey: KeepAfterSignOut.history.defaultsKey)
     XCTAssertEqual(library.guestHistory(local: [own]).map(\.itemID), [6])
   }
+
+  // MARK: - Подписки and Недосмотрено without the account (Sasha, 2027-01-01)
+
+  private func watching(_ id: Int, type: String = "serial") -> WatchingItem {
+    WatchingItem(id: id, type: type, title: "T\(id)", posters: Posters(small: "", medium: "p", big: "", wide: nil))
+  }
+
+  private func series(_ id: Int) -> FollowedSeriesStore.Series {
+    FollowedSeriesStore.Series(itemID: id, title: "T\(id)", posterURL: "p", isFollowed: true, seenAt: Date())
+  }
+
+  func testAFileWrittenBeforeTheNewFieldsStillDecodes() throws {
+    let old = #"{"bookmarks":[],"follows":[{"kinopubID":7,"title":"T","isSeries":true,"date":0}],"history":[],"pending":["follows"]}"#
+    let snapshot = try JSONDecoder().decode(KinoPubKeptLibrary.Snapshot.self, from: Data(old.utf8))
+    XCTAssertEqual(snapshot.follows.map(\.kinopubID), [7])
+    XCTAssertNil(snapshot.follows.first?.left)
+    XCTAssertNil(snapshot.hasAccount)
+  }
+
+  func testSeriesWatchedToTheEndAreHandedOverToo() async {
+    let defaults = makeDefaults()
+    defaults.set(false, forKey: KeepAfterSignOut.bookmarks.defaultsKey)
+    let (library, _) = makeLibrary(defaults)
+    let follows = LocalFollowStore(defaults: defaults, cloud: nil, facts: { _ in nil })
+    let copies = LocalFollowCopies(defaults: defaults)
+    library.noteFollows([watching(1), watching(2)])
+    let listed = MediaCard(id: 1, posterURL: "", title: "T1", isSeries: true, unwatchedEpisodes: 3)
+    library.noteLeaving(followed: [series(1), series(3)], listed: [listed], isUnfollowed: { $0 == 2 })
+    library.accountLeft(userInitiated: true)
+    XCTAssertEqual(library.snapshot.follows.map(\.kinopubID), [1, 3])
+    XCTAssertEqual(library.snapshot.follows.map(\.left), [3, 0])
+
+    // On the page before the worker answers, and still there after it did not.
+    await library.handOverIfPending(catalog: KeptTitleCatalog { _ in nil }, followStore: follows, copies: copies)
+    XCTAssertEqual(library.unplacedFollows.map(\.itemID), [1, 3])
+    XCTAssertEqual(library.unplacedFollows.map(\.unwatchedEpisodes), [3, nil])
+
+    let keys = [1: ExternalTitle(tmdbID: 101, isSeries: true), 3: ExternalTitle(tmdbID: 103, isSeries: true)]
+    await library.handOverIfPending(catalog: KeptTitleCatalog { _ in keys }, followStore: follows, copies: copies)
+    XCTAssertEqual(follows.follows.map(\.itemID), [keys[1]!.itemID, keys[3]!.itemID])
+    XCTAssertEqual(copies.copies[keys[1]!.itemID]?.left, 3)
+    XCTAssertTrue(library.unplacedFollows.isEmpty)
+  }
+
+  /// Another copy of the app on the Mac ended the session: nobody called `accountLeft`.
+  func testASessionEndedElsewhereIsHandedOver() async {
+    let defaults = makeDefaults()
+    let (library, url) = makeLibrary(defaults)
+    library.accountActive()
+    library.noteFollows([watching(7)])
+    let relaunched = KinoPubKeptLibrary(defaults: defaults, fileURL: url)
+    await relaunched.handOverIfPending(catalog: KeptTitleCatalog { _ in nil })
+    XCTAssertTrue(relaunched.isSignedOut)
+    XCTAssertEqual(relaunched.unplacedFollows.map(\.itemID).first, 7)
+    // Once: a follow taken off here afterwards must not come back.
+    XCTAssertEqual(relaunched.snapshot.hasAccount, false)
+  }
+
+  func testUnfinishedWithoutTheAccount() {
+    let defaults = makeDefaults()
+    let (library, _) = makeLibrary(defaults)
+    library.noteUnfinished([watching(1), watching(2, type: "movie"), watching(3, type: "movie"), watching(4)])
+    func entry(_ id: Int, at position: Double) -> LocalWatchEntry {
+      LocalWatchEntry(item: MediaItem.mock(id: id), position: position, duration: 1_000,
+                      season: nil, episode: nil, updatedAt: 1)
+    }
+    let titles = library.unfinished(
+      local: [entry(-9, at: 500), entry(2, at: 300), entry(-8, at: 990)], older: [watching(1), watching(6)],
+      followed: [4], lastPlayed: { _ in nil },
+      clearedAt: { $0 == 3 ? Date().addingTimeInterval(60) : nil }, isMarkedWatched: { _ in false })
+    // Played here first, then Кинопаб's, then the earlier accounts'; each once.
+    XCTAssertEqual(titles.map(\.item.id), [-9, 2, 1, 6])
+    XCTAssertEqual(titles.first?.progress ?? 0, 0.5, accuracy: 0.001)
+
+    defaults.set(false, forKey: KeepAfterSignOut.history.defaultsKey)
+    XCTAssertEqual(library.unfinished(local: [], older: [], followed: [], lastPlayed: { _ in nil },
+                                      clearedAt: { _ in nil }, isMarkedWatched: { _ in false }).count, 0)
+  }
 }

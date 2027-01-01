@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["В меню того, что уже скачано или скачивается, больше нет кнопки «Скачать»"],
+  "en": ["The menu of something downloaded or downloading no longer offers Download"]
+}
