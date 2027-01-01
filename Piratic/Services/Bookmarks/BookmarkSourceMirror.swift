@@ -18,6 +18,7 @@ import CoreModels
 import Foundation
 import Integrations
 import OSLog
+import PiraticLogging
 import ProviderJellyfin
 
 @MainActor
@@ -68,7 +69,7 @@ enum BookmarkSourceMirror {
     request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
     let body = [title.isSeries ? "shows" : "movies": [["ids": ["tmdb": title.tmdbID]]]]
     request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-    let status = (try? await URLSession.shared.data(for: request))
+    let status = (try? await URLSession.shared.resolvedData(for: request))
       .flatMap { ($0.1 as? HTTPURLResponse)?.statusCode } ?? 0
     log.info("trakt watchlist \(adding ? "add" : "remove", privacy: .public) \(title.tmdbKey, privacy: .public) status=\(status)")
   }
@@ -81,7 +82,7 @@ enum BookmarkSourceMirror {
     if adding {
       guard let base = ShikimoriAccount.workerURL else { return }
       let url = base.appending(path: "3/\(title.tmdbKey)").appending(queryItems: [URLQueryItem(name: "language", value: "ru-RU")])
-      guard let (details, response) = try? await URLSession.shared.data(from: url),
+      guard let (details, response) = try? await URLSession.shared.resolvedData(for: URLRequest(url: url)),
             (response as? HTTPURLResponse)?.statusCode == 200 else {
         log.info("cub bookmark: no TMDB card for \(title.tmdbKey, privacy: .public)")
         return

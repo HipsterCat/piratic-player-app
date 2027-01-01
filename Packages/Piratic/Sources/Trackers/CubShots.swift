@@ -1,4 +1,5 @@
 import Foundation
+import PiraticLogging
 
 /// A cut of a film or an episode made by a viewer of Lampa: a plain MP4, open without an account.
 public struct CubShot: Decodable, Equatable, Identifiable, Sendable {
@@ -50,7 +51,7 @@ public enum CubShots {
   public static func shots(
     tmdbID: Int, isSeries: Bool,
     send: @Sendable (URLRequest) async throws -> (Data, Int) = { request in
-      let (data, response) = try await URLSession.shared.data(for: request)
+      let (data, response) = try await URLSession.shared.resolvedData(for: request)
       return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
   ) async -> [CubShot]? {
