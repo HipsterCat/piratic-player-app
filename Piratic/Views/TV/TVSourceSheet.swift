@@ -678,8 +678,9 @@ private struct JellyfinSourceForm: View {
           }
         }
         quickCode = nil
-      } catch is CancellationError {
       } catch {
+        // A new code was asked for, or the sheet closed: nothing failed.
+        guard !Task.isCancelled else { return }
         quickCode = nil
         self.error = error.localizedDescription
       }

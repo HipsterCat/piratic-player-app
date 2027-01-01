@@ -1,6 +1,7 @@
 @testable import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
+import Synchronization
 import XCTest
 @testable import Piratic
 
@@ -133,6 +134,34 @@ final class TitleEditorTests: XCTestCase {
     XCTAssertEqual(model.sourceChips(for: .poster).reduce(0) { $0 + $1.count }, all)
   }
 
+  /// A section left while it loads: its `.task` is cancelled, and the system's «cancelled» is no
+  /// answer to show. The ask goes on, and the next visit joins it.
+  func testASectionLeftWhileLoadingIsNotAFailure() async throws {
+    let target = TitleImagePickerPreviewData.irelandTarget
+    let images = TitleImageRoute(baseURL: nil)
+    let client = SlowWorker.client()
+    let ids = TitleIDsModel(target: target, images: images, client: client)
+    let details = TitleDetailsModel(target: target, images: images, client: client)
+    SlowWorker.asked.withLock { $0 = 0 }
+    let visit = Task { async let a: Void = ids.load(); async let b: Void = details.load(); _ = await (a, b) }
+    try await Task.sleep(for: .milliseconds(100))
+    visit.cancel()
+    try await Task.sleep(for: .milliseconds(50))
+    XCTAssertEqual(ids.phase, .loading)
+    XCTAssertEqual(details.phase, .loading)
+    await ids.load()
+    await details.load()
+    XCTAssertEqual(ids.phase, .loaded)
+    XCTAssertEqual(ids.fields["imdb"], "tt1234567")
+    XCTAssertEqual(details.phase, .loaded)
+    XCTAssertEqual(SlowWorker.asked.withLock { $0 }, 2)
+  }
+
+  func testACancelledRequestIsNeverNamed() {
+    let text = WorkerAdminErrorText.text(URLError(.cancelled))
+    XCTAssertEqual(text, "Check your connection and try again.".localized)
+  }
+
   func testIDsKeptForMatchingStandApart() throws {
     let groups = TitleImagePickerPreviewData.ids.sections
     let base = try XCTUnwrap(groups.first { $0.id == "base" })
@@ -208,5 +237,34 @@ final class TitleEditorTests: XCTestCase {
     model = nil
     XCTAssertNotNil(mark)
     XCTAssertNil(released)
+  }
+}
+
+/// A worker that takes half a second to answer.
+private final class SlowWorker: URLProtocol, @unchecked Sendable {
+  static let asked = Mutex(0)
+  private let stopped = Mutex(false)
+
+  static func client() -> WorkerImageAdminClient {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [SlowWorker.self]
+    return WorkerImageAdminClient(baseURL: URL(string: "https://worker.test")!, token: "test",
+                                  session: URLSession(configuration: configuration))
+  }
+
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func stopLoading() { stopped.withLock { $0 = true } }
+
+  override func startLoading() {
+    Self.asked.withLock { $0 += 1 }
+    DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { [self] in
+      guard !stopped.withLock({ $0 }), let url = request.url,
+            let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else { return }
+      let body = url.path().hasSuffix("details") ? #"{"sources":{},"edits":{}}"# : #"{"ids":{"imdb":"tt1234567"}}"#
+      client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+      client?.urlProtocol(self, didLoad: Data(body.utf8))
+      client?.urlProtocolDidFinishLoading(self)
+    }
   }
 }

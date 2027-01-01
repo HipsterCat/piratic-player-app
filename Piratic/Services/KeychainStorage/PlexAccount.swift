@@ -143,6 +143,8 @@ final class PlexAccount: AccountSigningIn, NamedAccount {
     } catch is CancellationError {
       // Cancelled by the viewer; `cancelSignIn` already reset the state.
     } catch {
+      // A cancelled request throws URLError(.cancelled), not CancellationError.
+      guard !Task.isCancelled else { return }
       signIn = .failed(String(format: "Account_Error_Network".localized, "Plex"))
     }
   }
