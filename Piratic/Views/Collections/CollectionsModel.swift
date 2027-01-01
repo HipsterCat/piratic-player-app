@@ -173,8 +173,11 @@ class CollectionsModel: ObservableObject {
     } catch {
       guard requested == generation else { return }
       Logger.app.debug("fetch collections error: \(error)")
-      // Dropped, not failed: with nothing on screen the page is still loading.
-      if error.isCancellation, collections.isEmpty { return }
+      // Dropped, not failed: what is on screen stays, and with nothing there the page is still loading.
+      if error.isCancellation {
+        if !collections.isEmpty { isLoaded = true }
+        return
+      }
       loadFailed = true
       loadError = error
     }

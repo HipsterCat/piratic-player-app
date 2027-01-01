@@ -420,6 +420,7 @@
 		E9150D1157B1000000000001 /* SeasonsRailView+EpisodeList.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9150D1157B1000000000002 /* SeasonsRailView+EpisodeList.swift */; };
 		5EA50D9A6E01000000000001 /* SeasonPopup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA50D9A6E01000000000002 /* SeasonPopup.swift */; };
 		B9EE484200D154DB80A02861 /* MediaItemPhoneSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF6E6BDCEA07F1EFA2390B5 /* MediaItemPhoneSections.swift */; };
+		68F049C48109D3FD25CEF4B0 /* ReleaseDates.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDECC7C069F60C47BBFD4EE4 /* ReleaseDates.swift */; };
 		D8375D45BCA7DFC919051DB3 /* BookmarksCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C260F58A5B18FD41424F8994 /* BookmarksCatalog.swift */; };
 		5EE6DABF757DA9D160D43857 /* LocalBookmarksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E7B56E4A9718B73C05EECC /* LocalBookmarksView.swift */; };
 		A32FB9EA87234C44BFF2DD01 /* SavedTitlesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A32FB9EA87234C44BFF2DD00 /* SavedTitlesView.swift */; };
@@ -759,6 +760,7 @@
 		E9150D1157B1000000000002 /* SeasonsRailView+EpisodeList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SeasonsRailView+EpisodeList.swift"; sourceTree = "<group>"; };
 		5EA50D9A6E01000000000002 /* SeasonPopup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeasonPopup.swift; sourceTree = "<group>"; };
 		CEF6E6BDCEA07F1EFA2390B5 /* MediaItemPhoneSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaItemPhoneSections.swift; sourceTree = "<group>"; };
+		DDECC7C069F60C47BBFD4EE4 /* ReleaseDates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseDates.swift; sourceTree = "<group>"; };
 		C154C88F6D9C4570B9CA9465 /* CollectionDetailModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CollectionDetailModel.swift; sourceTree = "<group>"; };
 		C15743212026724E4DFAA7E7 /* AppContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppContext.swift; sourceTree = "<group>"; };
 		C160E9F9778FE918E0BE44B8 /* AppearancePreference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePreference.swift; sourceTree = "<group>"; };
@@ -1718,6 +1720,7 @@
 				E9150D1157B1000000000002 /* SeasonsRailView+EpisodeList.swift */,
 				5EA50D9A6E01000000000002 /* SeasonPopup.swift */,
 				CEF6E6BDCEA07F1EFA2390B5 /* MediaItemPhoneSections.swift */,
+				DDECC7C069F60C47BBFD4EE4 /* ReleaseDates.swift */,
 				CA26FF052A18CE06806AA7DF /* RatingSheet.swift */,
 				C9BB66ED4BB438F8981D4DA7 /* MediaItemDetailSections.swift */,
 				CE7CFA6E9E5EA0CF8B889F64 /* MediaItemAboutLayouts.swift */,
@@ -2929,6 +2932,7 @@
 				E9150D1157B1000000000001 /* SeasonsRailView+EpisodeList.swift in Sources */,
 				5EA50D9A6E01000000000001 /* SeasonPopup.swift in Sources */,
 				B9EE484200D154DB80A02861 /* MediaItemPhoneSections.swift in Sources */,
+				68F049C48109D3FD25CEF4B0 /* ReleaseDates.swift in Sources */,
 				1B2AEBDFFDD699FA5E0098F2 /* RatingSheet.swift in Sources */,
 				C99EC5E4989FA887E3237647 /* MediaItemDetailSections.swift in Sources */,
 				C49544BC66D6AC90361D0AE0 /* MediaItemAboutLayouts.swift in Sources */,
