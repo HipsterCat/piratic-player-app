@@ -1172,13 +1172,16 @@ public struct TrailerRef: Sendable, Hashable {
   public let isHLS: Bool
   /// How long it runs, where the source says.
   public let seconds: Double?
+  /// Taller than wide, as YouTube's Shorts are: the rail leaves it to the page with every
+  /// video (Sasha, 2027-01-01). By the video's own shape, never by its length or name.
+  public let isVertical: Bool
 
   public static let tvoeSite = "TVOE"
 
   public init(site: String, key: String, type: String, official: Bool, language: String?,
               name: String? = nil, publishedAt: Date? = nil,
               streamURL: URL? = nil, stillURL: URL? = nil,
-              isHLS: Bool = true, seconds: Double? = nil) {
+              isHLS: Bool = true, seconds: Double? = nil, isVertical: Bool = false) {
     self.site = site
     self.key = key
     self.type = type
@@ -1190,6 +1193,7 @@ public struct TrailerRef: Sendable, Hashable {
     self.stillURL = stillURL
     self.isHLS = isHLS
     self.seconds = seconds
+    self.isVertical = isVertical
   }
 
   public var isYouTube: Bool { site.caseInsensitiveCompare("YouTube") == .orderedSame }

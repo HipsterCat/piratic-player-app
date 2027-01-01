@@ -159,7 +159,11 @@ final class SeasonVideos {
 
   private(set) var available: [TrailerRef] = []
   /// Not checked yet.
-  private(set) var pending: [TrailerRef] = []
+  private var unchecked: [TrailerRef] = []
+  /// Shorts: left to the page with every video.
+  private var vertical: [TrailerRef] = []
+  /// What the rail does not show, for that page.
+  var pending: [TrailerRef] { vertical + unchecked }
   var total: Int { available.count + pending.count }
 
   @ObservationIgnored private var all: [TrailerRef] = []
@@ -171,8 +175,9 @@ final class SeasonVideos {
     check?.cancel()
     check = nil
     all = videos
-    pending = videos
+    unchecked = videos
     available = []
+    vertical = []
     checkMore()
   }
 
@@ -183,21 +188,29 @@ final class SeasonVideos {
   }
 
   private func checkMore() {
-    guard check == nil, available.count < wanted, !pending.isEmpty else { return }
-    let batch = Array(pending.prefix(wanted - available.count))
-    let rest = pending
+    guard check == nil, available.count < wanted, !unchecked.isEmpty else { return }
+    let batch = Array(unchecked.prefix(wanted - available.count))
+    let rest = unchecked
     check = Task { [weak self] in
       let there = await YouTubeThumbnailProbe.available(batch, among: rest)
       guard let self, !Task.isCancelled else { return }
-      self.pending.removeFirst(batch.count)
-      self.available += there
+      self.unchecked.removeFirst(batch.count)
+      self.take(self.available + there)
       self.check = nil
       self.checkMore()
       // The worker's word that came after the cards went up: their length.
       let shown = self.available
       let told = await YouTubeThumbnailProbe.lateWord(on: shown)
-      if told != shown, !Task.isCancelled, self.available == shown { self.available = told }
+      if told != shown, !Task.isCancelled, self.available == shown {
+        self.take(told)
+        self.checkMore()
+      }
     }
+  }
+
+  private func take(_ checked: [TrailerRef]) {
+    available = checked.filter { !$0.isVertical }
+    vertical += checked.filter(\.isVertical)
   }
 }
 #endif

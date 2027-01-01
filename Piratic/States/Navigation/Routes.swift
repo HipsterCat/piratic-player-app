@@ -528,7 +528,8 @@ struct TitleVideos: Hashable {
   let item: MediaItem
   let videos: [TrailerRef]
   let stillURLs: [URL]
-  /// YouTube videos the title page had not checked yet (`MediaItemVideosPage` does).
+  /// YouTube videos the title page had not checked yet (`MediaItemVideosPage` does), and the
+  /// vertical ones its rail leaves out.
   var pending: [TrailerRef] = []
   /// False for a season's videos: the title's own trailer is not among them.
   var showsTitleTrailer = true

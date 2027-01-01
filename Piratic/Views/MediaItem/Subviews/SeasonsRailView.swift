@@ -6273,7 +6273,7 @@ struct TrailersRailView: View {
   /// Every video the header counts, those whose stills are not checked yet included;
   /// nil counts the cards.
   var totalCount: Int? = nil
-  /// YouTube videos not checked yet, handed to the videos page.
+  /// YouTube videos not checked yet and the vertical ones, handed to the videos page.
   var pendingVideos: [TrailerRef] = []
   /// A card came on screen (its index in the rail): the page checks the stills of the
   /// next few (`MediaItemModel.titlePageVideoShown`).
@@ -6296,6 +6296,8 @@ struct TrailersRailView: View {
   /// glass Play (`FeatureFlags.youTubeInAppPlayerEnabled`).
   @State private var resolvingKey: String?
   @State private var resolveTask: Task<Void, Never>?
+  /// How long kino.pub's own trailer runs: its payload does not say, the stream does.
+  @State private var titleTrailerSeconds: Double?
   /// How long a press waits for the stream before it hands the video to YouTube instead.
   static let resolveDeadline: Swift.Duration = .seconds(10)
   /// One card of the rail: kino.pub's trailer, or a video somewhere else.
@@ -6331,6 +6333,15 @@ struct TrailersRailView: View {
   }
 
   var body: some View {
+    content
+      .task(id: showsTitleTrailer ? item.trailerURL : nil) {
+        guard showsTitleTrailer, let url = item.trailerURL else { return titleTrailerSeconds = nil }
+        titleTrailerSeconds = await TrailerStreamProbe.seconds(of: url)
+      }
+  }
+
+  @ViewBuilder
+  private var content: some View {
 #if os(tvOS)
     if isGrid { page } else { rail }
 #else
@@ -6435,15 +6446,24 @@ struct TrailersRailView: View {
     case .external(let video):
       // Played here, the card reads like the kino.pub one: when it came out, not where
       // (Sasha, 2026-11-30). TMDB gives every video a date; «YouTube» only if not.
-      // How long it runs leads where YouTube says (the worker's `/v1/youtube/videos`).
-      let length = video.seconds.flatMap { RuntimeText(seconds: $0).formatted(.medium) }
       if playsInApp(video), let date = video.publishedAt {
-        let context: Formatter.Context = length == nil ? .beginningOfSentence : .middleOfSentence
-        return [length, SeasonsRailView.airDateLabel(date, context: context)]
-          .compactMap { $0 }.joined(separator: " · ")
+        return SeasonsRailView.airDateLabel(date, context: .beginningOfSentence)
       }
-      return [length, "YouTube"].compactMap { $0 }.joined(separator: " · ")
+      return "YouTube"
     }
+  }
+
+  /// How long the video runs, for the time chip on the still, where an episode has it
+  /// (Sasha, 2027-01-01), not in the words under it. A teaser under a minute counts as one:
+  /// the chip leaves anything shorter out.
+  private func duration(of entry: Entry) -> Int? {
+    let seconds: Double?
+    switch entry {
+    case .kinopub: seconds = titleTrailerSeconds
+    case .external(let video): seconds = video.seconds
+    }
+    guard let seconds, seconds.isFinite, seconds > 0 else { return nil }
+    return max(60, Int(seconds.rounded()))
   }
 
   private func imageURL(for entry: Entry) -> URL? {
@@ -6645,7 +6665,9 @@ struct TrailersRailView: View {
       let glyph: LandscapePlayGlyph
       if case .external(let video) = entry { glyph = self.glyph(for: video) } else { glyph = .play }
       return TVUIKitMediaItem(id: index, imageURL: imageURL(for: entry), caption: caption(for: entry),
-                              status: .ready, focusGlyph: glyph)
+                              status: .ready,
+                              timeLabel: duration(of: entry).flatMap { RuntimeText(seconds: $0).text(for: .timeBadge) },
+                              focusGlyph: glyph)
     }
   }
 
@@ -6747,6 +6769,7 @@ struct TrailersRailView: View {
                          landscapeImageURL: imageURL(for: entry)?.absoluteString ?? "",
                          // The line under the title: where the video plays.
                          overlayLabel: source(of: entry),
+                         durationSeconds: duration(of: entry),
                          primaryAction: .play)
     switch entry {
     case .kinopub:
@@ -6798,7 +6821,8 @@ struct MediaItemVideosPage: View {
       if shown != payload.videos { checked = shown }
       guard !payload.pending.isEmpty else { return }
       let more = await YouTubeThumbnailProbe.available(payload.pending, patience: nil)
-      checked = shown + more
+      // Vertical ones (Shorts) after the rest.
+      checked = shown + more.filter { !$0.isVertical } + more.filter(\.isVertical)
     }
 #if !os(tvOS)
     .navigationTitle(Text("MediaItem_TrailersAndVideos"))
