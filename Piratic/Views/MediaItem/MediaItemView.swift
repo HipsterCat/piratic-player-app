@@ -3507,10 +3507,10 @@ private struct TitleMenuFeed: View {
   let state: () -> TitleMenuState
 
   var body: some View {
-    // Filed here, not in `onChange`: the details land in several steps of one frame, each
-    // changing the list, and SwiftUI logged «onChange(of: TitleMenuState) action tried to
-    // update multiple times per frame» (2027-01-01). Nothing observed is written: the hold
-    // keeps the newest list and hands it over later.
+    // Filed here, not in `onChange`: the links come in three portions one after another, and
+    // SwiftUI dropped the last («onChange(of: TitleMenuState) action tried to update multiple
+    // times per frame»): «…» kept 23 links of 25 (2027-01-01). Nothing observed is written:
+    // the hold keeps the newest list and hands it over later.
     let state = state()
     let _ = hold.update(state)
     Color.clear
