@@ -887,6 +887,16 @@ final class TVSettingsCatalog {
         },
         previewSymbol: "rectangle.stack"
       ),
+      TSKRow(
+        title: "Settings_Sections_HideAnime".localized,
+        description: "Settings_Sections_HideAnimeFooter".localized,
+        kind: .action(pushes: false) { [unowned self] in
+          AnimeVisibility.set(!AnimeVisibility.isHidden)
+          self.host.reloadPages()
+        },
+        previewSymbol: "eye.slash",
+        trailingValue: AnimeVisibility.isHidden ? "Вкл" : "Выкл"
+      ),
     ]
 
     let continueWatchingRows: [TSKRow] = [

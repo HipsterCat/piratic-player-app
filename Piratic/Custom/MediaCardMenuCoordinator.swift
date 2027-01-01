@@ -648,20 +648,9 @@ final class MediaCardMenuCoordinator: ObservableObject {
     }
   }
 
-  /// Completes remaining episodes in the card's season (detail «Отметить непросмотренные»).
-  func markUnwatchedInSeason(_ card: MediaCard) {
-    guard let season = card.season else { return }
-    presentWatchedHud(nowWatched: true)
-    Task {
-      do {
-        _ = try await actionsService.toggleWatching(id: card.itemID, video: nil, season: season)
-        watchMarkLanded(on: card.itemID)
-        await RememberedSourcePlayback.markOnServers(itemID: card.itemID, watched: true, season: season,
-                                                     using: contentService)
-      } catch {
-        errorHandler?.setError(error)
-      }
-    }
+  /// The card's own count, else the kept page's: an only season is not offered by itself.
+  func seasonCount(of card: MediaCard) -> Int? {
+    card.seasonCount ?? AppContext.shared.localProgressStore.snapshot(for: card.itemID)?.seasons?.count
   }
 
   /// Marks every incomplete season watched — fetches details for the season list.

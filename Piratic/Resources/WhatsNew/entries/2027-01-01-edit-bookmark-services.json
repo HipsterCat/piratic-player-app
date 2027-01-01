@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "new",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["В «Изменить закладку» можно отправить фильм в списки Plex и Jellyfin"],
+  "en": ["Edit Bookmark can also save a title to your Plex and Jellyfin lists"]
+}

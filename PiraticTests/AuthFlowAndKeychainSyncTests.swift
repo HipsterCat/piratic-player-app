@@ -358,6 +358,43 @@ final class AuthFlowAndKeychainSyncTests: XCTestCase {
     XCTAssertEqual(authService.fetchDeviceCodeCallCount, 2)
   }
 
+  // MARK: - 0a. The activation page opens with the code in it
+
+  func testActivateOpensThePageWithTheCode() async {
+    let authService = ScriptedAuthService()
+    authService.deviceCodeResponses = [.success(deviceCode("KP111"))]
+    var opened: [URL] = []
+    let model = AuthModel(
+      authService: authService,
+      authState: AuthState(authService: authService, accessTokenService: AccessTokenServiceMock()),
+      backgroundTaskManager: BackgroundTaskSpy(),
+      feedbackHandler: FeedbackSpy(),
+      sleep: { _ in },
+      openURLHandler: { opened.append($0) },
+      observesSystemLifecycle: false
+    )
+    await model.requestDeviceCodeIfNeeded()
+    model.activate()
+
+    XCTAssertEqual(opened.map(\.absoluteString), ["https://kino.watch/device?code=KP111"])
+    XCTAssertEqual(model.shareURL, opened.first)
+    // What the viewer reads and types stays short.
+    XCTAssertEqual(model.verificationURL, "kino.watch/device")
+  }
+
+  func testOnlyTheKnownActivationPageGetsTheCode() {
+    func link(_ page: String, _ code: String) -> String {
+      AuthModel.activationPage(URL(string: page)!, code: code).absoluteString
+    }
+    XCTAssertEqual(link("https://kino.watch/device?lang=ru", "A+B&C"),
+                   "https://kino.watch/device?lang=ru&code=A%2BB%26C")
+    XCTAssertEqual(link("https://kino.watch/device?code=OLD", "NEW"), "https://kino.watch/device?code=NEW")
+    for page in ["https://mirror.example/device", "https://kino.watch/other"] {
+      XCTAssertEqual(link(page, "KP111"), page)
+    }
+    XCTAssertEqual(link("https://kino.watch/device", ""), "https://kino.watch/device")
+  }
+
   // MARK: - 0b. Nothing is asked for while the screen is closed
 
   private func makeClosableModel(_ authService: ScriptedAuthService, clock: ControllableClock,

@@ -480,10 +480,41 @@ final class PersonFilmographyTests: XCTestCase {
                                department: "Writing", releaseDate: date(2027))
     creator.parts = [PersonCreditPart(job: "Creator", department: "Writing"),
                      PersonCreditPart(character: "Jack Reacher", episodeCount: 2)]
-    let lines = PersonFilmography.creditLines(creator)
-    XCTAssertEqual(lines.first, "MediaItem_CreatorRole".localized)
-    XCTAssertEqual(lines.last, "\(asJack) (\(String(localized: "Person.EpisodeCount \(2)", locale: AppLanguage.lookupLocale)))")
+    let count = String(localized: "Person.EpisodeCount \(2)", locale: AppLanguage.lookupLocale)
+    XCTAssertEqual(PersonFilmography.creditLine(creator),
+                   sentence("\(asJack) (\(count)), \("MediaItem_CreatorRole".localized.lowercased())"))
   }
+
+  /// One line for every part, cast first: «В роли Rocky Balboa, хореограф, сценарист».
+  func testCreditLineJoinsEveryPart() {
+    var rocky = PersonCredit(tmdbId: 1366, mediaType: "movie", title: "Rocky", character: "Rocky Balboa")
+    rocky.parts = [PersonCreditPart(job: "Choreographer", department: "Crew"),
+                   PersonCreditPart(character: "Rocky Balboa"),
+                   PersonCreditPart(character: "Robert"),
+                   PersonCreditPart(job: "Screenplay", department: "Writing"),
+                   PersonCreditPart(job: "Writer", department: "Writing")]
+    XCTAssertEqual(PersonFilmography.creditLine(rocky), sentence([
+      String(format: "Person_AsCharacter".localized, "Rocky Balboa, Robert"),
+      "Person_Job_Choreographer".localized.lowercased(),
+      "Person_Role_Writer".localized.lowercased()
+    ].joined(separator: ", ")))
+
+    var crew = PersonCredit(tmdbId: 2, mediaType: "movie", title: "Creed")
+    crew.parts = [PersonCreditPart(job: "Producer", department: "Production")]
+    XCTAssertEqual(PersonFilmography.creditLine(crew), "Person_Role_Producer".localized)
+    crew.parts = []
+    XCTAssertNil(PersonFilmography.creditLine(crew))
+  }
+
+  /// Every trade a TMDB job falls into has a word of the app's.
+  func testEveryCrewTradeIsWorded() {
+    let header: Set<CrewTrade> = [.director, .producer, .editor, .composer, .cameraOperator]
+    for trade in CrewTrade.allCases where !header.contains(trade) {
+      XCTAssertNotEqual(trade.titleKey.localized, trade.titleKey)
+    }
+  }
+
+  private func sentence(_ line: String) -> String { line.prefix(1).uppercased() + line.dropFirst() }
 
   /// kino.pub ids, the filmography's old synthetic ids and zero are never external titles.
   func testExternalTitleIDsStayApart() {
@@ -780,6 +811,80 @@ final class SearchSuggestionTests: XCTestCase {
     let shown = [kinopub(3, "Аватар / Avatar (2009)")]
     let later = [tmdb("movie/9", "Аватары", year: 2015), tmdb("movie/19995", "Аватар", "Avatar", year: 2009)]
     XCTAssertEqual(SearchSuggestion.adding(later, to: shown).map(\.id), [.kinopub(3), .tmdb("movie/9")])
+  }
+
+  /// kino.pub's answer to «матрца» (2027-01-01): only what is a typing error away.
+  func testSimilarNamesForgiveATypingError() {
+    let rows = [kinopub(113, "Матрица / The Matrix (1999)"), kinopub(5, "Мата / Mata (2026)"),
+                kinopub(4757, "Матч (2012)"), kinopub(47872, "Матриарх / Matriarch (2018)")]
+    XCTAssertEqual(SearchSuggestion.similar(rows, to: "матрца").map(\.id), [.kinopub(113)])
+    for (typed, name) in [("interstelar", "Interstellar"), ("титанк", "Титаник"), ("ттианик", "Титаник"),
+                          ("игра пристолов", "Игра престолов"), ("во все тяжкии", "Во все тяжкие")] {
+      XCTAssertTrue(SearchSuggestion.resembles(typed, in: [name]), typed)
+    }
+    for (typed, name) in [("нолан", "Ноль"), ("мир", "Мор"), ("матрца время", "Матрица"), ("матч", "Мама")] {
+      XCTAssertFalse(SearchSuggestion.resembles(typed, in: [name]), typed)
+    }
+  }
+
+  /// A title on screen is not offered again: by its id, or TMDB's card of the same film.
+  @MainActor
+  func testSimilarNamesAreAskedAgainAfterAFailure() async {
+    let similar = SimilarTitles()
+    let images = TitleImageRoute(baseURL: nil)
+    var asked = 0
+    await similar.load("матрца", pause: .zero, retries: [.zero, .zero]) { _ in
+      asked += 1
+      guard asked == 2 else { throw URLError(.timedOut) }
+      return [SearchAutocompleteEntry(id: 113, value: "Матрица / The Matrix (1999)", type: "movie")]
+    }
+    XCTAssertEqual(asked, 2)
+    XCTAssertEqual(similar.cards(for: "матрца", besides: [], images: images).map(\.id), [113])
+    await similar.load("матрца", pause: .zero, retries: [.zero]) { _ in asked += 1; return [] }
+    XCTAssertEqual(asked, 3, "nothing found is an answer")
+  }
+
+  func testSimilarNamesAreNotOnScreenAlready() {
+    let rows = [kinopub(113, "Матрица / The Matrix (1999)"), kinopub(7, "Матрица / The Matrix (1999)", type: "3d"),
+                kinopub(8, "Матрица времени / Before I Fall (2017)")]
+    let shown = [MediaCard(id: -603, posterURL: "", title: "Матрица", year: 1999)]
+    XCTAssertEqual(SearchSuggestion.missing(rows, from: shown).map(\.id), [.kinopub(8)])
+  }
+}
+
+/// The × chips over a listing (`ActiveFilterChips`).
+final class ActiveFilterTests: XCTestCase {
+  private let genres = (1...5).map { MediaGenre(id: $0, title: "G\($0)") }
+  private let countries = (1...6).map { Country(id: $0, title: "C\($0)") }
+
+  private func active(_ filter: LibraryFilter) -> [ActiveFilter] {
+    filter.activeFilters(genres: genres, countries: countries)
+  }
+
+  func testEachChipTakesOffItselfAlone() {
+    var filter = LibraryFilter(sort: .year)
+    filter.contentTypes = [.movie, .serial]
+    filter.genreIDs = [1, 2]
+    filter.countryIDs = [1, 2, 3, 4, 5]
+    filter.yearFrom = 2010
+    filter.createdWithinDays = 7
+    filter.finishedOnly = true
+    filter.kinopoiskMin = 7.5
+    filter.imdbMax = 9
+    filter.minimumQuality = .uhd4K
+    filter.want4K = true
+    let chips = active(filter)
+    // Two types, two genres, one for five countries, then one each.
+    XCTAssertEqual(chips.count, 11)
+    XCTAssertEqual(Set(chips.map(\.group)).count, filter.activeFilterCount)
+    for chip in chips {
+      var less = filter
+      chip.remove(&less)
+      XCTAssertEqual(Set(active(less).map(\.id)), Set(chips.map(\.id)).subtracting([chip.id]), chip.id)
+      XCTAssertEqual(less.sort, .year)
+    }
+    for chip in chips { chip.remove(&filter) }
+    XCTAssertFalse(filter.hasActiveFilters)
   }
 }
 

@@ -114,7 +114,6 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
         seasonCount: 2,
         onMarkEpisode: { markedEpisode = true },
         onMarkSeason: {},
-        onMarkUnwatchedInSeason: {},
         onMarkAllEpisodes: {}
       )
     )
@@ -134,11 +133,24 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
     XCTAssertEqual(children.map(\.id), [
       "mark-episode-watched",
       "mark-season-watched",
-      "mark-unwatched-in-season",
       "mark-all-episodes-watched"
     ])
     children.first?.handler()
     XCTAssertTrue(markedEpisode)
+  }
+
+  /// An only season is the whole series: one row for both (Sasha, 2027-01-01).
+  func testOnlySeasonHasNoRowOfItsOwn() {
+    let entries = MediaCardContextMenus.entries(
+      for: seriesCard(),
+      watchedSubmenu: .init(season: 1, episode: 1, seasonCount: 1,
+                            onMarkEpisode: {}, onMarkSeason: {}, onMarkAllEpisodes: {})
+    )
+    let rows = entries.compactMap { entry -> [String]? in
+      guard case .submenu(MediaCardContextMenus.watchedMenuID, _, _, let children, _) = entry else { return nil }
+      return children.map(\.id)
+    }
+    XCTAssertEqual(rows, [["mark-episode-watched", "mark-all-episodes-watched"]])
   }
 
   func testAlreadyWatchedStaysFlatMarkAsNew() {
@@ -150,7 +162,6 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
         season: 1, episode: 3, seasonCount: 2,
         onMarkEpisode: { XCTFail("submenu must not appear when watched") },
         onMarkSeason: {},
-        onMarkUnwatchedInSeason: {},
         onMarkAllEpisodes: {}
       )
     )
