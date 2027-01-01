@@ -12,6 +12,7 @@
 //
 
 #if os(tvOS)
+import Combine
 import Integrations
 import ProviderAddon
 import SwiftUI
@@ -20,6 +21,7 @@ import KinoPubBackend
 import PiraticMedia
 import PiraticKit
 import PiraticUI
+import PiraticLogging
 import PiraticMetadata
 
 @MainActor
@@ -77,6 +79,7 @@ final class TVSettingsCatalog {
   private var watchProviders: [String: [WatchProvider]] = [:]
   private let whereToWatch = BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:))
     .map { WhereToWatchClient(configuration: MetadataConfiguration(proxyBaseURL: $0)) }
+  private var encryptedDNSObserver: AnyCancellable?
   /// «Чувствительные сцены» › topics, once asked (`/v1/dtdd/topics`).
   private var contentTopics: [ContentTopic]?
   private let contentTopicsClient = BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:))
@@ -565,6 +568,9 @@ final class TVSettingsCatalog {
                }
              },
              trailingValue: personalMirror.isChecking ? "…" : snapshot.personal?.label),
+      TSKRow(title: "EncryptedDNS_Title".localized,
+             description: EncryptedDNSText.footer(EncryptedDNS.shared.active),
+             kind: .toggle(key: "encryptedDNS")),
     ]))
     return sections
   }
@@ -3259,6 +3265,8 @@ final class TVSettingsCatalog {
                        self.host.reloadPages()
                      })
     }
+    store.bindBool("encryptedDNS", get: { EncryptedDNS.isOn() },
+                   set: { isOn in Task { await EncryptedDNS.shared.setOn(isOn) } })
     for kind in KeepAfterSignOut.allCases {
       store.bindBool(kind.settingsKey, get: { kind.isOn() }, set: { kind.set($0) })
     }
@@ -3377,6 +3385,9 @@ final class TVSettingsCatalog {
       }
     }
     watchCloudSyncStatus()
+    // The row says which server is in use, and comes to it a moment after the switch.
+    encryptedDNSObserver = NotificationCenter.default.publisher(for: EncryptedDNS.didChangeNotification)
+      .sink { [weak self] _ in MainActor.assumeIsolated { self?.host.reloadPages() } }
   }
 
   /// The iCloud row's description is read when the page is built; a sync that finishes

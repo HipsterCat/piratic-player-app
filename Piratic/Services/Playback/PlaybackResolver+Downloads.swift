@@ -50,7 +50,7 @@ extension PlaybackResolver {
     case .failed(let failure?): return .failure(failure)
     case .failed(nil):
       guard let season, let episode else { return .failure(.init(text: RememberedSourcePlayback.noVideo(sourceID))) }
-      return .failure(.init(text: String(format: "MediaItem_ServerNoEpisode".localized, source.name, season, episode)))
+      return .failure(.init(text: String(format: "MediaItem_ServerNoEpisode".localized(episodeNoun), source.name, season, episode)))
     }
   }
 

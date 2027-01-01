@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Число серий у заголовка «Все серии» не светлее остальных, а одна цифра стоит в круге"],
+  "en": ["The episode count is no longer brighter than other counts, and a single digit sits in a circle"]
+}

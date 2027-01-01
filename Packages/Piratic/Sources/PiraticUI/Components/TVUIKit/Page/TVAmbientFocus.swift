@@ -24,6 +24,19 @@ public enum TVAmbientFocus {
     return classNameLooksLikeOverlay(view)
   }
 
+  /// The remote is on a keyboard or in a text field.
+  public static var isTextEntryFocused: Bool {
+    guard let item = focusedItem, let view = hostView(of: item) else { return false }
+    var cursor: UIView? = view
+    while let current = cursor {
+      if current is UITextField || current is UITextView { return true }
+      let name = NSStringFromClass(type(of: current))
+      if name.contains("Keyboard") || name.contains("UIKB") { return true }
+      cursor = current.superview
+    }
+    return false
+  }
+
   public static func isHeroFocused(in cell: UIView?) -> Bool {
     guard let cell, let item = focusedItem, let view = hostView(of: item) else { return false }
     return view === cell || view.isDescendant(of: cell)

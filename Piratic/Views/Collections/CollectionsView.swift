@@ -63,6 +63,7 @@ struct CollectionsView: View {
       GuestCollectionsView.page(of: picked)
     } else if otherSources.sources.isEmpty {
       LoadingIndicatorView(takesFocus: false)
+        .pageStateScrollRoot()
     } else {
       kinoPubPage
     }
@@ -89,6 +90,7 @@ struct CollectionsView: View {
   private var content: some View {
     if model.collections.isEmpty && !model.isLoaded {
       LoadingIndicatorView()
+        .pageStateScrollRoot()
     } else if model.collections.isEmpty && model.loadFailed {
       UnavailableView(title: "Couldn't Load",
                       systemImage: "wifi.exclamationmark",
@@ -97,8 +99,10 @@ struct CollectionsView: View {
                       onRetry: {
         Task { await model.refresh() }
       })
+      .pageStateScrollRoot()
     } else if model.collections.isEmpty {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack")
+        .pageStateScrollRoot()
     } else {
       switch layout {
 #if os(tvOS)

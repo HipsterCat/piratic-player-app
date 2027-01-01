@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import PiraticLogging
 import Synchronization
 
 public enum ConnectionTest {
@@ -302,9 +303,15 @@ public struct ConnectionSample: Sendable {
   /// How long one address is read at most, so that a slow video still ends the test.
   static let longest: TimeInterval = 6
 
-  /// Reads `request` until `limit` bytes or `longest` seconds have passed.
+  /// Reads `request` until `limit` bytes or `longest` seconds have passed. Once more when the
+  /// network's DNS gave a wrong address: the app itself gets past that (`EncryptedDNS`).
   public static let download: ConnectionTest.Download = { request, limit in
-    await read(request, limit: limit, configuration: .ephemeral)
+    let start = Date()
+    let sample = await read(request, limit: limit, configuration: .ephemeral)
+    guard let error = sample.error, sample.bytes == 0,
+          await EncryptedDNS.shared.helps(host: request.url?.host, error: URLError(error), since: start),
+          !Task.isCancelled else { return sample }
+    return await read(request, limit: limit, configuration: .ephemeral)
   }
 
   static func read(_ request: URLRequest, limit: Int, configuration: URLSessionConfiguration) async -> ConnectionSample {

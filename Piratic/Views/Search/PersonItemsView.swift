@@ -62,6 +62,11 @@ struct PersonItemsView: View {
   @State private var catalogueAnswered = false
   /// TMDB's credits are on the page's cards, and the header has settled over them.
   @State private var creditsApplied = false
+  /// Every anime role of a voice actor (MyAnimeList), newest first; empty for anyone else.
+  @State private var voiceRoles: [VoiceRole] = []
+  /// MyAnimeList's roles are in, or none were asked for: the grid waits for them as for the
+  /// catalogue, `creditsGrace` at most.
+  @State private var voicesAnswered = false
   /// Both the listing's first page and the TMDB credits (with the worker's answer) are in:
   /// the grid is drawn from then on, so cards do not drop in between the ones on screen.
   @State private var creditsResolved = false
@@ -160,7 +165,12 @@ struct PersonItemsView: View {
       async let listing: Void = loadListing()
       let meta = await fetchPersonMetadata()
       async let placing: Void = placeCredits(meta?.credits ?? [])
+      async let voiced = addingVoiceRoles(to: meta)
       await applyPersonMetadata(meta)
+      // Beside the roles: kino.pub can hang on the second ask as on the first.
+      async let renamed: Void = retryAnsweredListing()
+      applyVoiceRoles(await voiced)
+      await renamed
       await placing
       await listing
       await retryListingWithNewNames()
@@ -197,7 +207,7 @@ struct PersonItemsView: View {
   /// hung one adds its marks and rows when it comes.
   private func resolveCreditsIfReady() {
     guard !creditsResolved, creditsApplied else { return }
-    if resolvedPerson.tmdbPersonId == nil || (kinopubAnswered && catalogueAnswered) {
+    if resolvedPerson.tmdbPersonId == nil || (kinopubAnswered && catalogueAnswered && voicesAnswered) {
       showCredits()
       return
     }
@@ -1133,7 +1143,8 @@ struct PersonItemsView: View {
     switch department {
     case .featured: "Person_Featured".localized
     case .all: "Person_Dept_All".localized
-    case .role(let role): PersonRoleLine.title(role, gender: personMetadata.gender)
+    case .role(let role): PersonRoleLine.title(role, gender: personMetadata.gender,
+                                                      isVoice: personMetadata.isVoiceActor)
     }
   }
 
@@ -1200,7 +1211,7 @@ struct PersonItemsView: View {
       }
       return resolvedPerson.role.titleKey.localized
     }
-    return PersonRoleLine.line(roles, gender: personMetadata.gender)
+    return PersonRoleLine.line(roles, gender: personMetadata.gender, isVoice: personMetadata.isVoiceActor)
   }
 
   /// Born (with age), died, birthplace: «6 авг. 1962 · 64 года», «Ипох, Малайзия».
@@ -1221,10 +1232,38 @@ struct PersonItemsView: View {
   /// What TMDB knows about the person, asked alongside kino.pub's first page. Nil without a
   /// TMDB id.
   private func fetchPersonMetadata() async -> PersonMetadata? {
-    guard let tmdbId = resolvedPerson.tmdbPersonId else { return nil }
     waitingTMDB = true
     defer { waitingTMDB = false }
+    if resolvedPerson.tmdbPersonId == nil, let mal = resolvedPerson.malPersonId {
+      guard let voice = await metadataService.voicePerson(mal: mal) else { return nil }
+      guard let found = voice.tmdbID else { return voice.person }
+      resolvedPerson = resolvedPerson.withTMDBPersonID(found)
+    }
+    guard let tmdbId = resolvedPerson.tmdbPersonId else { return nil }
     return await metadataService.person(id: tmdbId)
+  }
+
+  /// A voice actor's anime roles that TMDB does not list, and which of them are on kino.pub.
+  private func addingVoiceRoles(to meta: PersonMetadata?) async
+    -> (person: PersonMetadata, roles: [VoiceRole], found: [String: CatalogTitle])? {
+    guard let meta, let voiced = await metadataService.addingVoiceRoles(
+      to: meta, id: resolvedPerson.tmdbPersonId, mal: resolvedPerson.malPersonId) else { return nil }
+    let added = Array(voiced.person.credits.dropFirst(meta.credits.count))
+    guard !added.isEmpty else { return (voiced.person, voiced.roles, [:]) }
+    let found = await metadataService.catalogTitles?.byTMDB(PersonFilmography.tmdbKeys(added))
+    return (voiced.person, voiced.roles, found ?? [:])
+  }
+
+  private func applyVoiceRoles(
+    _ voiced: (person: PersonMetadata, roles: [VoiceRole], found: [String: CatalogTitle])?) {
+    if let voiced {
+      personMetadata = voiced.person
+      voiceRoles = voiced.roles
+      catalogTitles.merge(voiced.found) { current, _ in current }
+      rebuildExternalCards()
+    }
+    voicesAnswered = true
+    resolveCreditsIfReady()
   }
 
   /// Asks the worker which credits are on kino.pub, one round for them all, and puts the answer
@@ -1236,7 +1275,7 @@ struct PersonItemsView: View {
       waitingCatalogue = false
       // Nil when the worker did not answer (not configured or failed).
       if let found {
-        catalogTitles = found
+        catalogTitles.merge(found) { _, new in new }
         catalogChecked = true
         rebuildExternalCards()
       }
@@ -1298,14 +1337,15 @@ struct PersonItemsView: View {
     resolvedPerson = enriched
     rebuildExternalCards()
     creditsApplied = true
-    // Empty or thin Kinopub result with new spellings — try again with also_known_as. Only
+    // Empty or thin Kinopub result with new spellings: asked again with also_known_as, only
     // once kino.pub has answered: while its first page is still out, asking again would
     // throw that request away and start over.
     let gainedNames = enriched.queryNames.contains { !beforeNames.map { $0.lowercased() }.contains($0.lowercased()) }
-    if gainedNames {
-      namesToRetry = true
-      if kinopubAnswered { await retryListingWithNewNames() }
-    }
+    if gainedNames { namesToRetry = true }
+  }
+
+  private func retryAnsweredListing() async {
+    if kinopubAnswered { await retryListingWithNewNames() }
   }
 
   /// kino.pub found nothing (or one title) under the names the page opened with, and TMDB
