@@ -71,6 +71,36 @@ final class ConnectionTestTests: XCTestCase {
     XCTAssertEqual(outcome, .works(host: "cdn", milliseconds: 100, megabitsPerSecond: 20))
   }
 
+  func testServerSpeedFallsBackToTheSpareMachine() async {
+    let outcome = await ConnectionTest.speed(of: .russia) { request, _ in
+      guard request.url!.host!.contains("msk-static-06") else { return Self.broken(.timedOut) }
+      var sample = Self.sample(200, [1, 2, 3])
+      (sample.transferred, sample.transfer) = (5_000_000, 1)
+      return sample
+    }
+    XCTAssertEqual(outcome, .works(host: "speed.msk-static-06.cdntogo.net", milliseconds: 100, megabitsPerSecond: 40))
+  }
+
+  func testServerAdviceKeepsWhatWorks() {
+    func advice(_ netherlands: Double?, _ russia: Double?, _ current: ConnectionTest.VideoServer?) -> ConnectionTest.ServerAdvice? {
+      func outcome(_ speed: Double?) -> ConnectionTest.Outcome {
+        speed.map { .works(host: "a", milliseconds: 1, megabitsPerSecond: $0) } ?? .failed(host: "a", .silent)
+      }
+      return ConnectionTest.advice([.netherlands: outcome(netherlands), .russia: outcome(russia)], current: current)
+    }
+    XCTAssertEqual(advice(8, 40, .netherlands), .choose(.russia))
+    XCTAssertEqual(advice(nil, 3, .netherlands), .choose(.russia))
+    XCTAssertEqual(advice(30, 200, .netherlands), .keep(.netherlands), "fast enough for 4K")
+    XCTAssertEqual(advice(10, 13, .netherlands), .keep(.netherlands), "not clearly faster")
+    XCTAssertEqual(advice(40, 8, .netherlands), .keep(.netherlands))
+    XCTAssertEqual(advice(40, 8, nil), .choose(.netherlands))
+    XCTAssertEqual(advice(90, 50, nil), .either)
+    XCTAssertEqual(advice(4, 3, .russia), .allSlow)
+    XCTAssertEqual(advice(4, 3, nil), .allSlow)
+    XCTAssertEqual(advice(nil, nil, .russia), .noneAnswers)
+    XCTAssertNil(ConnectionTest.advice([:], current: nil))
+  }
+
   func testVerdict() {
     let ok = ConnectionTest.Outcome.works(host: "a", milliseconds: 1, megabitsPerSecond: nil)
     let bad = ConnectionTest.Outcome.failed(host: "a", .silent)

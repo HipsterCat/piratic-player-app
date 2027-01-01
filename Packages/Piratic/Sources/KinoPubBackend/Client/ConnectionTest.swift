@@ -27,6 +27,10 @@ public enum ConnectionTest {
       if case .works(_, let milliseconds, _) = self { return milliseconds }
       return nil
     }
+    var megabitsPerSecond: Double? {
+      if case .works(_, _, let speed) = self { return speed }
+      return nil
+    }
   }
 
   public enum Failure: Sendable, Equatable {
@@ -82,11 +86,15 @@ public enum ConnectionTest {
   }
 
   /// The most the video part downloads.
-  public static let videoBytes = 16_000_000
+  public static let videoBytes = 10_000_000
 
   /// The beginning of a film's file from the CDN, for its speed.
   public static func video(_ url: URL, using download: @escaping Download = ConnectionSample.download) async -> Outcome {
-    outcome(of: await download(request(url, limit: videoBytes), videoBytes), from: url, measuresSpeed: true) { sample in
+    await speed(of: url, limit: videoBytes, using: download)
+  }
+
+  private static func speed(of url: URL, limit: Int, using download: @escaping Download) async -> Outcome {
+    outcome(of: await download(request(url, limit: limit), limit), from: url, measuresSpeed: true) { sample in
       if let status = sample.status, !(200..<300).contains(status) { return .refused(status: status) }
       return sample.head.first == UInt8(ascii: "<") ? .foreignPage : nil
     }
@@ -98,6 +106,65 @@ public enum ConnectionTest {
     let file = playable.filter { $0.downloadRank <= 1080 }.max { $0.downloadRank < $1.downloadRank }
       ?? playable.min { $0.downloadRank < $1.downloadRank }
     return file.flatMap { URL(string: $0.url.http) }
+  }
+
+  // MARK: - Video servers
+
+  /// Where Кинопаб sends video from («Расположение сервера»).
+  public enum VideoServer: String, CaseIterable, Sendable {
+    case netherlands, russia
+
+    /// Кинопаб's own speed test there, which needs no account (their Apple TV script
+    /// 1.59.1): 5 MB of noise. Two machines at each place, the second a spare.
+    var testURLs: [URL] {
+      let machines = switch self {
+      case .netherlands: ["ams-static-14", "ams-static-15"]
+      case .russia: ["msk-static-05", "msk-static-06"]
+      }
+      return machines.compactMap { URL(string: "https://speed.\($0).cdntogo.net/speedtest/garbage.php?ckSize=5") }
+    }
+  }
+
+  static let serverBytes = 5_000_000
+
+  /// One server's speed. Ask one after another: together they would share the line.
+  public static func speed(of server: VideoServer, using download: @escaping Download = ConnectionSample.download) async -> Outcome {
+    var first: Outcome?
+    for url in server.testURLs {
+      let outcome = await speed(of: url, limit: serverBytes, using: download)
+      if outcome.isWorking { return outcome }
+      first = first ?? outcome
+    }
+    return first ?? .failed(host: nil, .noLink)
+  }
+
+  public enum ServerAdvice: Sendable, Equatable {
+    case keep(VideoServer)
+    case choose(VideoServer)
+    /// No server is in use (no account) and neither is clearly better.
+    case either
+    /// Both are slow, so the trouble is on the viewer's side and changing would not help.
+    case allSlow
+    case noneAnswers
+  }
+
+  /// Enough for 4K: a server this fast is not worth leaving.
+  static let plentyMegabits = 25.0
+  /// How many times faster another server must be to be worth changing to.
+  static let clearlyFaster = 1.5
+
+  /// Which server to have. Nil until both were measured. Servers should change rarely, so the
+  /// one in use stays unless it fails or is both slow and clearly behind.
+  public static func advice(_ outcomes: [VideoServer: Outcome], current: VideoServer?) -> ServerAdvice? {
+    guard outcomes.count == VideoServer.allCases.count else { return nil }
+    func speed(_ server: VideoServer) -> Double { outcomes[server]?.megabitsPerSecond ?? 0 }
+    let ranked = VideoServer.allCases.sorted { speed($0) > speed($1) }
+    let (best, other) = (ranked[0], ranked[1])
+    guard speed(best) > 0 else { return .noneAnswers }
+    let isClear = speed(best) >= speed(other) * clearlyFaster
+    if isClear, speed(other) < plentyMegabits, current != best { return .choose(best) }
+    if speed(best) < slowMegabits { return .allSlow }
+    return current.map { .keep($0) } ?? .either
   }
 
   // MARK: - Verdict

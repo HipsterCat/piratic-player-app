@@ -5042,6 +5042,57 @@
         }
       }
     },
+    "ConnectionTest_ChooseServer %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use “%@”"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать «%@»"
+          }
+        }
+      }
+    },
+    "ConnectionTest_Choose_Netherlands" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server in the Netherlands is faster for you."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер в Нидерландах для вас быстрее."
+          }
+        }
+      }
+    },
+    "ConnectionTest_Choose_Russia" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server in Russia is faster for you."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер в России для вас быстрее."
+          }
+        }
+      }
+    },
     "ConnectionTest_CutOff" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5059,19 +5110,36 @@
         }
       }
     },
+    "ConnectionTest_EitherServer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Both video servers suit you."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вам подходят оба сервера видео."
+          }
+        }
+      }
+    },
     "ConnectionTest_Footer" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shows what doesn’t load: Kinopub itself, pictures or video. Downloads up to 20 MB."
+            "value" : "Shows what doesn’t load, Kinopub itself, pictures or video, and which video server is faster. Downloads up to 25 MB."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Покажет, что не загружается: сам Кинопаб, картинки или видео. Скачает до 20 МБ."
+            "value" : "Покажет, что не загружается: сам Кинопаб, картинки или видео, и какой сервер видео быстрее. Скачает до 25 МБ."
           }
         }
       }
@@ -5089,6 +5157,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Чужая страница"
+          }
+        }
+      }
+    },
+    "ConnectionTest_Keep_Netherlands" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server in the Netherlands suits you, no need to change it."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер в Нидерландах вам подходит, менять его не нужно."
+          }
+        }
+      }
+    },
+    "ConnectionTest_Keep_Russia" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server in Russia suits you, no need to change it."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер в России вам подходит, менять его не нужно."
           }
         }
       }
@@ -5161,19 +5263,36 @@
         }
       }
     },
+    "ConnectionTest_NoServerAnswers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neither video server answers."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ни один сервер видео не отвечает."
+          }
+        }
+      }
+    },
     "ConnectionTest_NoVideo" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kinopub works, but video doesn’t load. Try another server location below."
+            "value" : "Kinopub works, but video doesn’t load."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Кинопаб работает, но видео не загружается. Попробуйте другое расположение сервера ниже."
+            "value" : "Кинопаб работает, но видео не загружается."
           }
         }
       }
@@ -5297,19 +5416,70 @@
         }
       }
     },
+    "ConnectionTest_Server_Netherlands" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video server, Netherlands"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер видео, Нидерланды"
+          }
+        }
+      }
+    },
+    "ConnectionTest_Server_Russia" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video server, Russia"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер видео, Россия"
+          }
+        }
+      }
+    },
+    "ConnectionTest_ServersSlow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Both video servers are slow from here. Restart the router, connect by cable or try another network."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оба сервера видео отвечают медленно. Перезагрузите роутер, подключитесь кабелем или попробуйте другую сеть."
+          }
+        }
+      }
+    },
     "ConnectionTest_SlowVideo" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Everything answers, but video loads slowly and may pause. Try another server location below."
+            "value" : "Everything answers, but video loads slowly and may pause."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Всё отвечает, но видео загружается медленно и может останавливаться. Попробуйте другое расположение сервера ниже."
+            "value" : "Всё отвечает, но видео загружается медленно и может останавливаться."
           }
         }
       }

@@ -17,19 +17,29 @@ import SwiftUI
 @Observable
 final class ConnectionTestModel {
   enum Part: CaseIterable, Identifiable {
-    case api, pictures, video
+    case api, pictures, video, netherlands, russia
     var id: Self { self }
     var titleKey: String {
       switch self {
       case .api: "ConnectionTest_API"
       case .pictures: "ConnectionTest_Pictures"
       case .video: "ConnectionTest_Video"
+      case .netherlands: "ConnectionTest_Server_Netherlands"
+      case .russia: "ConnectionTest_Server_Russia"
+      }
+    }
+
+    init(_ server: ConnectionTest.VideoServer) {
+      self = switch server {
+      case .netherlands: .netherlands
+      case .russia: .russia
       }
     }
   }
 
   private(set) var outcomes: [Part: ConnectionTest.Outcome] = [:]
   private(set) var verdict: ConnectionTest.Verdict?
+  private var servers: [ConnectionTest.VideoServer: ConnectionTest.Outcome] = [:]
   private(set) var isRunning = false
   /// The video needs an account, which there was none of.
   private(set) var skippedVideo = false
@@ -39,6 +49,7 @@ final class ConnectionTestModel {
     guard !isRunning else { return }
     isRunning = true
     outcomes = [:]
+    servers = [:]
     verdict = nil
     skippedVideo = false
     update()
@@ -65,15 +76,23 @@ final class ConnectionTestModel {
     } else {
       skippedVideo = true
     }
+    withAnimation { outcomes[.video] = video }
+    update()
+
+    for server in ConnectionTest.VideoServer.allCases {
+      let speed = await ConnectionTest.speed(of: server)
+      servers[server] = speed
+      withAnimation { outcomes[Part(server)] = speed }
+      update()
+    }
     let verdict = ConnectionTest.verdict(api: api, pictures: pictures, video: video)
     withAnimation {
-      outcomes[.video] = video
       self.verdict = verdict
       isRunning = false
     }
     update()
     // Shared logs must not name the viewer's own mirror.
-    let result = LogRedaction.hidingHosts(in: "api=\(api) pictures=\(pictures) video=\(String(describing: video))")
+    let result = LogRedaction.hidingHosts(in: "api=\(api) pictures=\(pictures) video=\(String(describing: video)) servers=\(servers)")
     Logger.app.notice("connection test: \(result, privacy: .public)")
   }
 
@@ -151,8 +170,38 @@ final class ConnectionTestModel {
     }
   }
 
-  /// Under the rows: what the test does, then what it found and what helps.
-  var note: String {
+  /// The server worth changing to, when it is one of the account's and not in use already.
+  func serverToChoose(_ settings: DeviceSettings?) -> DeviceSettingOption? {
+    guard !isRunning, let settings, let current = ServerLocationAuto.current(in: settings),
+          case .choose(let server) = ConnectionTest.advice(servers, current: current) else { return nil }
+    return ServerLocationAuto.option(for: server, in: settings)
+  }
+
+  static func chooseTitle(_ option: DeviceSettingOption) -> String {
+    String(format: String(localized: "ConnectionTest_ChooseServer %@"), option.label)
+  }
+
+  /// Under the rows: what the test does, then what it found and what helps. `settings` are the
+  /// account's, nil without one.
+  func note(_ settings: DeviceSettings?) -> String {
+    guard !isRunning, verdict != .nothingAnswers else { return finding }
+    return [finding, serverHint(settings.flatMap(ServerLocationAuto.current))].compactMap { $0 }.joined(separator: " ")
+  }
+
+  private func serverHint(_ current: ConnectionTest.VideoServer?) -> String? {
+    switch ConnectionTest.advice(servers, current: current) {
+    case .keep(.netherlands): String(localized: "ConnectionTest_Keep_Netherlands")
+    case .keep(.russia): String(localized: "ConnectionTest_Keep_Russia")
+    case .choose(.netherlands): String(localized: "ConnectionTest_Choose_Netherlands")
+    case .choose(.russia): String(localized: "ConnectionTest_Choose_Russia")
+    case .either: String(localized: "ConnectionTest_EitherServer")
+    case .allSlow: String(localized: "ConnectionTest_ServersSlow")
+    case .noneAnswers: String(localized: "ConnectionTest_NoServerAnswers")
+    case nil: nil
+    }
+  }
+
+  private var finding: String {
     switch verdict {
     case nil: String(localized: "ConnectionTest_Footer")
     case .allWorks where skippedVideo: String(localized: "ConnectionTest_AllWorksNoVideo")
@@ -171,6 +220,9 @@ final class ConnectionTestModel {
 struct ConnectionTestSection: View {
   let isSignedIn: Bool
   let content: VideoContentService
+  /// The account's video server and its choices, once known.
+  let settings: DeviceSettings?
+  let chooseServer: (Int) -> Void
 
   @State private var test = ConnectionTestModel()
 
@@ -190,13 +242,13 @@ struct ConnectionTestSection: View {
       Text("ConnectionTest_Title")
     } footer: {
 #if os(macOS)
-      SettingsGroupFooter { note } buttons: { button }
+      SettingsGroupFooter { note } buttons: { buttons }
 #else
       note
 #endif
     }
 #if !os(macOS)
-    Section { button }
+    Section { buttons }
 #endif
   }
 
@@ -213,11 +265,15 @@ struct ConnectionTestSection: View {
   }
 
   private var note: some View {
-    Text(verbatim: test.note)
+    Text(verbatim: test.note(settings))
       .contentTransition(.opacity)
   }
 
-  private var button: some View {
+  @ViewBuilder
+  private var buttons: some View {
+    if let option = test.serverToChoose(settings) {
+      Button(ConnectionTestModel.chooseTitle(option)) { chooseServer(option.id) }
+    }
     Button("ConnectionTest_Run") {
       Task { await test.run(isSignedIn: isSignedIn, content: content) }
     }
@@ -227,7 +283,7 @@ struct ConnectionTestSection: View {
 
 #Preview {
   Form {
-    ConnectionTestSection(isSignedIn: false, content: VideoContentServiceMock())
+    ConnectionTestSection(isSignedIn: false, content: VideoContentServiceMock(), settings: nil) { _ in }
   }
   .formStyle(.grouped)
 }
