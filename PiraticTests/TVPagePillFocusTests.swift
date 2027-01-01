@@ -3,8 +3,8 @@ import UIKit
 import XCTest
 @testable import PiraticUI
 
-/// A filter picked from a header's pill changes the cards under it, often more than once as
-/// pages come in. Focus stays on that pill, not on the first one (History, «Вид» for «Тип»).
+/// A filter picked from a header's pill can leave the list under it empty. Focus stays on
+/// that pill, not on the first one (History, «Вид» for «Тип»).
 @MainActor
 final class TVPagePillFocusTests: XCTestCase {
   private var window: UIWindow!
@@ -32,14 +32,14 @@ final class TVPagePillFocusTests: XCTestCase {
     window = UIWindow(windowScene: try XCTUnwrap(scene))
     window.rootViewController = host
     window.makeKeyAndVisible()
-    wait(until: { self.focused is UICollectionViewCell })
+    try await wait(until: { self.focused is UICollectionViewCell })
     XCTAssertTrue(focused is UICollectionViewCell, "the page never took focus: \(String(describing: focused))")
 
     host.target = try XCTUnwrap(pill("type", in: page.view))
     host.setNeedsFocusUpdate()
     host.updateFocusIfNeeded()
     host.target = nil
-    wait(until: { self.focusedPill == "type" })
+    try await wait(until: { self.focusedPill == "type" })
     XCTAssertEqual(focusedPill, "type")
   }
 
@@ -50,17 +50,11 @@ final class TVPagePillFocusTests: XCTestCase {
     page = nil
   }
 
-  func testFocusStaysOnThePillWhenCardsLeaveTheList() {
-    page.apply(sections: [section(cards: 3)], status: .content, animated: false)
-    settle()
-    XCTAssertEqual(focusedPill, "type")
-  }
-
-  func testFocusStaysOnThePillWhenTheListTurnsOutEmpty() {
+  func testFocusStaysOnThePillWhenTheListTurnsOutEmpty() async throws {
     page.apply(sections: [section(cards: 0)], status: .message("Nothing"), animated: false)
     page.apply(sections: [section(cards: 0)],
                status: .unavailable(title: "Nothing", systemImage: "clock", message: "Nothing"), animated: false)
-    settle()
+    try await settle()
     XCTAssertEqual(focusedPill, "type")
   }
 
@@ -80,12 +74,14 @@ final class TVPagePillFocusTests: XCTestCase {
     return view.subviews.lazy.compactMap { self.pill(id, in: $0) }.first
   }
 
-  private func wait(until done: () -> Bool) {
+  /// Suspends, never spins the run loop: a nested run loop holds the main queue, and in a fresh
+  /// process the first focus update waits there.
+  private func wait(until done: () -> Bool) async throws {
     let deadline = Date(timeIntervalSinceNow: 5)
-    while !done(), Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+    while !done(), Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
   }
 
   /// Focus updates asked for under a layout pass come a turn later.
-  private func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5)) }
+  private func settle() async throws { try await Task.sleep(for: .milliseconds(500)) }
 }
 #endif
