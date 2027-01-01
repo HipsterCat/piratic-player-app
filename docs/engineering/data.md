@@ -139,3 +139,19 @@ idea had been «50 items on every launch for every shelf» before; it must not b
 - **Fixed sizes with a reason** (search merged with TMDB's pages of 20, history's one row per
   play, collections) are listed in `PAGE_SIZES` in `tools/ci-guards.py`. CI fails on a page
   size typed anywhere else. The worker's lists have their own fixed pages, cached for everyone.
+
+## When a network's DNS hides Кинопаб
+
+`EncryptedDNS` (PiraticMetadata) is off until it is needed. A request to an API host
+(`APIClient`) or a picture mirror (`ArtworkDataLoader`) that fails as a wrong address would
+has the name asked over HTTPS at five servers at once; only when the network's own DNS says
+otherwise does the whole process move (`NWParameters.PrivacyContext.default`), and the request
+goes again. Another network, a server that stopped answering and the switch in Settings ›
+Network all give the system back.
+
+Measured on macOS 27.4 (2027-01-01): `URLSession`, `getaddrinfo` and `AVPlayer` all follow the
+setting, and it can be changed while running; open connections live on. With its server blocked
+nothing falls back: a request waits out its whole timeout and `AVPlayer` reports nothing at all.
+Hence never on without an answer from the server first. `.local` and `localhost` keep working.
+Background downloads run in a system process and were not measured. `-PIRATICHidingDNS YES`
+(DEBUG) moves the app as if this network hid Кинопаб.

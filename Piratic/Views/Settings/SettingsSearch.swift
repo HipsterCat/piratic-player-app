@@ -479,6 +479,9 @@ enum SettingsSearchCatalog {
     .init("network-check", titleKey: "Settings_Network_Check",
           keywords: "ping test check проверить отклик",
           category: .network),
+    .init("network-encrypted-dns", titleKey: "EncryptedDNS_Title",
+          keywords: "dns doh https provider днс провайдер блокировка не открывается",
+          category: .network),
 
     // Sync
     .init("sync-icloud", titleKey: "Settings_ICloudSync",

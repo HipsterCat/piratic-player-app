@@ -117,6 +117,17 @@ final class EncryptedDNSTests: XCTestCase {
     XCTAssertNil(blocked.active)
   }
 
+  func testAMoveBeforeTheNetworkIsKnownIsKeptForIt() async {
+    await world.set(system: [], answers: ["Google": ["5.5.5.5"]])
+    let dns = make()
+    _ = await dns.helps(host: host, error: gone, since: Date())
+    await dns.networkChanged(to: "en0 192.168.1.1")
+    XCTAssertEqual(dns.active?.id, "Google")
+    let relaunched = make()
+    await relaunched.networkChanged(to: "en0 192.168.1.1")
+    XCTAssertEqual(relaunched.active?.id, "Google")
+  }
+
   func testSwitchedOffItNeitherChecksNorStays() async {
     await world.set(system: [], answers: ["Google": ["5.5.5.5"]])
     let dns = make()

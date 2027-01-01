@@ -108,11 +108,12 @@ public actor EncryptedDNS {
     if let changed, changed > start { return true }
     if let check = checks[host] { return await check.value }
     if let last = checked[host], Date().timeIntervalSince(last) < Self.checkInterval { return false }
+    let era = era
     let check = Task { await self.check(host) }
     checks[host] = check
     let helped = await check.value
     checks[host] = nil
-    checked[host] = Date()
+    if era == self.era { checked[host] = Date() }
     return helped
   }
 
@@ -170,9 +171,15 @@ public actor EncryptedDNS {
   /// Back on the one that lied, e.g. after a relaunch, the encrypted DNS is on at once.
   func networkChanged(to signature: String) async {
     guard signature != network else { return }
+    let isFirst = network == nil
     network = signature
-    era += 1
-    checked = [:]
+    if isFirst {
+      // A request of the launch may have failed, and been looked into, before this was known.
+      if let active { return keep(active) }
+    } else {
+      era += 1
+      checked = [:]
+    }
     let kept = defaults.dictionary(forKey: Self.keptKey) as? [String: String]
     guard Self.isOn(in: defaults), kept?["network"] == signature,
           let resolver = resolvers.first(where: { $0.id == kept?["resolver"] }) else {
@@ -194,11 +201,14 @@ public actor EncryptedDNS {
     if active != nil { await move(to: nil, why: "switched off") }
   }
 
+  private func keep(_ resolver: Resolver) {
+    guard let network else { return }
+    defaults.set(["network": network, "resolver": resolver.id], forKey: Self.keptKey)
+  }
+
   private func move(to resolver: Resolver?, why: String) async {
     current.withLock { $0 = resolver }
-    if let resolver, let network {
-      defaults.set(["network": network, "resolver": resolver.id], forKey: Self.keptKey)
-    }
+    if let resolver { keep(resolver) }
     await outside.apply(resolver)
     changed = Date()
     Logger.metadata.notice("DNS: \(resolver?.id ?? "system", privacy: .public), \(why, privacy: .public)")
@@ -233,7 +243,12 @@ extension EncryptedDNS.Outside {
   }
 
 #if canImport(Network)
-  static let live = Self(system: systemAddresses, ask: askLive, apply: { resolver in
+  static let live = Self(system: { host in
+#if DEBUG
+    if EncryptedDNS.hidesForDebugging { return [] }
+#endif
+    return await systemAddresses(host)
+  }, ask: askLive, apply: { resolver in
     let context = NWParameters.PrivacyContext.default
     guard let resolver, let host = resolver.url.host else {
       context.requireEncryptedNameResolution(false, fallbackResolver: nil)
@@ -295,6 +310,9 @@ extension EncryptedDNS.Outside {
 #if canImport(Network)
 extension EncryptedDNS {
   private static let monitor = NWPathMonitor()
+#if DEBUG
+  static let hidesForDebugging = UserDefaults.standard.bool(forKey: "PIRATICHidingDNS")
+#endif
 
   /// Once, at launch.
   public nonisolated func start() {
@@ -306,6 +324,12 @@ extension EncryptedDNS {
       Task { await self.networkChanged(to: signature) }
     }
     Self.monitor.start(queue: DispatchQueue(label: "com.piratic.encrypteddns"))
+#if DEBUG
+    // `-PIRATICHidingDNS YES`: as if this network's DNS knew no Кинопаб; the move itself is real.
+    if Self.hidesForDebugging {
+      Task { _ = await self.helps(host: "api.service-kp.com", error: URLError(.cannotFindHost), since: Date()) }
+    }
+#endif
   }
 }
 #endif
