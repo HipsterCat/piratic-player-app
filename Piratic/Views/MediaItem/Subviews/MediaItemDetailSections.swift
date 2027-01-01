@@ -1707,6 +1707,12 @@ extension TitleCharacter {
   }
 }
 
+extension KnownRole {
+  var displayName: String {
+    TitleCharacter.roleName(AppLanguage.resolvedStoredCode() == "ru" ? (localizedName ?? name) : name)
+  }
+}
+
 /// The characters row's header and cards, the same on every platform. With the characters'
 /// art it is «Персонажи»: the art, the character's name, the voice under it; a character
 /// without art keeps its initials. Without art it is «Актёры озвучки»: the actor's photo and

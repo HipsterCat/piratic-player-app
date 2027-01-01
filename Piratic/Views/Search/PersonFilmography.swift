@@ -337,6 +337,14 @@ enum PersonFilmography {
 
   static let featuredLimit = 20
 
+  /// How well known someone is by each title they acted in, by its key (`KnownRole.known`).
+  static func actingRenown(_ credits: [PersonCredit], now: Date = Date()) -> [String: Double] {
+    credits.reduce(into: [:]) { out, credit in
+      guard credit.roles.contains(.acting), credit.releaseDate.map({ $0 <= now }) ?? true else { return }
+      out[tmdbKey(credit)] = renown(credit, trade: .acting)
+    }
+  }
+
   private static func renown(_ credit: PersonCredit, trade: PersonCreditRole?) -> Double {
     let roles = credit.roles.subtracting([.asSelf])
     // 10763 news, 10767 talk shows.

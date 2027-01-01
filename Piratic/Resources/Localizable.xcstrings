@@ -30709,6 +30709,24 @@
         }
       }
     },
+    "Person_KnownRoles" : {
+      "comment" : "Person page: heading of the characters the person is best known as.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Known Roles"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Известные роли"
+          }
+        }
+      }
+    },
     "Person_Released" : {
       "comment" : "Person page: heading of the titles already out, under «Coming soon».",
       "extractionState" : "manual",
