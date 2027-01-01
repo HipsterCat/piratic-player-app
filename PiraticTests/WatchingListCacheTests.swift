@@ -78,6 +78,30 @@ final class WatchingListCacheTests: XCTestCase {
     XCTAssertNil(cache.unfinishedTotal)
   }
 
+  /// The player closed on a watched episode: the followed list is asked again once Кинопаб was
+  /// told, and only for a series that is in it.
+  func testAWatchedEpisodeLeavesTheCountAtOnce() async throws {
+    let box = WatchingFetchBox()
+    let service = box.service()
+    let cache = WatchingListCache.shared
+    let store = AppContext.shared.contentStore
+    await cache.refreshFollowed(using: service)
+    let before = try XCTUnwrap(cache.followedEpisodeTotal)
+    let revision = cache.followedListRevision
+
+    await cache.episodeWatched(of: 999_999, store: store, using: service, after: nil)
+    XCTAssertEqual(box.serialFetchesSubscribed, 1, "not followed: nothing to ask")
+
+    let sent = Task { @MainActor in
+      box.serialsSubscribed = [WatchingItem(id: 2, type: "serial", title: "S", posters: WatchingFetchBox.emptyPosters,
+                                            total: 10, watched: 2, new: 1)]
+    }
+    await cache.episodeWatched(of: 2, store: store, using: service, after: sent)
+    XCTAssertEqual(box.serialFetchesSubscribed, 2)
+    XCTAssertEqual(cache.followedEpisodeTotal, before - 1)
+    XCTAssertGreaterThan(cache.followedListRevision, revision)
+  }
+
   /// One number on the app icon and inside, whichever of the two the setting picks.
   func testNewEpisodesCountFollowsTheIconSetting() async throws {
     let key = AppIconBadgePreferences.modeKey

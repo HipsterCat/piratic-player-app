@@ -189,6 +189,18 @@ final class WatchingListCache {
     _ = try? await serials(subscribedOnly: true, using: service, force: true)
   }
 
+  /// An episode of a followed series was played to the end: once Кинопаб has been told
+  /// (`sent`), its list is asked again, one request. «Подписки» had no other way to hear of it
+  /// before the lists ran out (Sasha, 2027-01-01).
+  func episodeWatched(of itemID: Int, store: ContentStore, using service: VideoContentService,
+                      after sent: Task<Void, Never>?) async {
+    guard lastFollowed?.contains(where: { $0.id == itemID }) == true
+            || store.cards(.watchlist).contains(where: { $0.itemID == itemID }) else { return }
+    await sent?.value
+    store.invalidate([.watchlist])
+    await refreshFollowed(using: service)
+  }
+
   /// The lists the menu's numbers are counted from. Warm ones answer without a request,
   /// and one Home is already asking for is shared. Errors keep the last numbers.
   func refreshCounts(using service: VideoContentService) async {

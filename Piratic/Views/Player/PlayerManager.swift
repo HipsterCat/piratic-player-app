@@ -1969,6 +1969,7 @@ class PlayerManager: ObservableObject {
       lastExternalMarkPosition = 0
       saveWatchMark(time: stoppedAt)
     }
+    countWatchedEpisode()
     // Leaving the stream ends the scrobble where the viewer stopped (a pause below 80 %).
     scrobble(.stop)
     noteViewerPicks()
@@ -2990,6 +2991,26 @@ class PlayerManager: ObservableObject {
     // sent again, and it replaces a pending earlier position for this item.
     enqueueWatchMark(id: id, time: Int(duration), video: video, season: season,
                      using: actionsService)
+  }
+
+  /// An episode left watched leaves the count of new ones in «Подписки» now: the page, the menu
+  /// and the icon kept it after the player closed (Sasha, 2027-01-01: «осталось так же»).
+  private func countWatchedEpisode() {
+    if let video = externalTitle, video.kinoPubMark == nil {
+      // Кинопаб does not carry it: the device's own mark is what says it was watched.
+      Task { @MainActor in EpisodeMarkStore.shared.takeUp(ExternalTitleProgress.finished(titleID: video.titleID)) }
+      return
+    }
+    guard marksTitle, canReportWatching, let season = playItem.metadata.season else { return }
+    let id = playItem.metadata.id
+    let watch = AppContext.shared.localProgressStore.savedWatch(forId: id, season: season, episode: playItem.metadata.video)
+    guard watch?.isFinished == true else { return }
+    let sent = watchMarkChain
+    let service = contentService
+    Task { @MainActor in
+      await WatchingListCache.shared.episodeWatched(of: id, store: AppContext.shared.contentStore,
+                                                    using: service, after: sent)
+    }
   }
 
   /// Through `WatchMarkOutbox`, in call order. Values are read out before the task: the
@@ -5243,6 +5264,17 @@ enum ExternalTitleProgress {
       guard numbers.count == 2 else { return nil }
       return Place(season: numbers[0], episode: numbers[1], watch: WatchProgress(position: row[0], duration: row[1]),
                    date: Date(timeIntervalSince1970: row[2]))
+    }
+  }
+
+  /// The episodes played to the end on this device, by title: one title's, or everyone's.
+  static func finished(titleID: Int? = nil, defaults: UserDefaults = .standard) -> [Int: [Place]] {
+    let names = (defaults.dictionary(forKey: key) as? [String: [Double]] ?? [:]).keys
+    // «-1396-2-10»: a TMDB title's id has a minus of its own.
+    let titles = Set(names.compactMap { Int($0.split(separator: "-", omittingEmptySubsequences: false).dropLast(2).joined(separator: "-")) })
+    return titles.filter { titleID == nil || $0 == titleID }.reduce(into: [:]) { out, id in
+      let places = places(titleID: id, defaults: defaults).filter { $0.episode > 0 && $0.watch.isFinished }
+      if !places.isEmpty { out[id] = places }
     }
   }
 
