@@ -1,4 +1,5 @@
 import XCTest
+import PiraticMedia
 @testable import PiraticMetadata
 
 final class HTMLTextTests: XCTestCase {
