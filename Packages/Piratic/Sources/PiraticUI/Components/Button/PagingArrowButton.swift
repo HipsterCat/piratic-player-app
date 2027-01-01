@@ -294,8 +294,8 @@ private struct HorizontalPagingArrows: ViewModifier {
   private func turn(_ direction: CGFloat) {
     guard let geo = geometry.value else { return }
     // One page: the cards between the page margins, plus one gutter so the first card
-    // not yet whole lands where the first one was. The rail's own `.viewAligned`
-    // behaviour (it applies to `scrollTo` too) settles the rest to a card edge.
+    // not yet whole lands where the first one was. A rail with `.viewAligned` (it
+    // applies to `scrollTo` too) settles the rest to a card edge; `BlockRail` has none.
     let metrics = ShelfMetrics.posters(width: pageMargins?.contentWidth ?? geo.containerSize.width,
                                        typeSize: typeSize)
     // A rail with content margins already has them out of its container (Home on Mac:

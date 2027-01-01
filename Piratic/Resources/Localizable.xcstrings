@@ -5273,6 +5273,57 @@
         }
       }
     },
+    "ConnectionTest_ChooseServer %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use “%@”"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать «%@»"
+          }
+        }
+      }
+    },
+    "ConnectionTest_Choose_Netherlands" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server in the Netherlands is faster for you."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер в Нидерландах для вас быстрее."
+          }
+        }
+      }
+    },
+    "ConnectionTest_Choose_Russia" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server in Russia is faster for you."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер в России для вас быстрее."
+          }
+        }
+      }
+    },
     "ConnectionTest_CutOff" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5290,19 +5341,36 @@
         }
       }
     },
+    "ConnectionTest_EitherServer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Both video servers suit you."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вам подходят оба сервера видео."
+          }
+        }
+      }
+    },
     "ConnectionTest_Footer" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shows what doesn’t load: Kinopub itself, pictures or video. Downloads up to 20 MB."
+            "value" : "Shows what doesn’t load, Kinopub itself, pictures or video, and which video server is faster. Downloads up to 35 MB."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Покажет, что не загружается: сам Кинопаб, картинки или видео. Скачает до 20 МБ."
+            "value" : "Покажет, что не загружается: сам Кинопаб, картинки или видео, и какой сервер видео быстрее. Скачает до 35 МБ."
           }
         }
       }
@@ -5320,6 +5388,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Чужая страница"
+          }
+        }
+      }
+    },
+    "ConnectionTest_Keep_Netherlands" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server in the Netherlands suits you, no need to change it."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер в Нидерландах вам подходит, менять его не нужно."
+          }
+        }
+      }
+    },
+    "ConnectionTest_Keep_Russia" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server in Russia suits you, no need to change it."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер в России вам подходит, менять его не нужно."
           }
         }
       }
@@ -5392,6 +5494,23 @@
         }
       }
     },
+    "ConnectionTest_NoServerAnswers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neither video server answers."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ни один сервер видео не отвечает."
+          }
+        }
+      }
+    },
     "ConnectionTest_NotChecked" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5449,13 +5568,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kinopub works, but video doesn’t load. Try another server location below."
+            "value" : "Kinopub works, but video doesn’t load."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Кинопаб работает, но видео не загружается. Попробуйте другое расположение сервера ниже."
+            "value" : "Кинопаб работает, но видео не загружается."
           }
         }
       }
@@ -5528,19 +5647,70 @@
         }
       }
     },
+    "ConnectionTest_Server_Netherlands" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video server, Netherlands"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер видео, Нидерланды"
+          }
+        }
+      }
+    },
+    "ConnectionTest_Server_Russia" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video server, Russia"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер видео, Россия"
+          }
+        }
+      }
+    },
+    "ConnectionTest_ServersSlow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The connection to the video servers is slow. Restart the router, connect by cable or try another network."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Связь с серверами видео медленная. Перезагрузите роутер, подключитесь кабелем или попробуйте другую сеть."
+          }
+        }
+      }
+    },
     "ConnectionTest_SlowVideo" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Everything answers, but video loads slowly and may pause. Try another server location below."
+            "value" : "Video loads slowly and may pause."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Всё отвечает, но видео загружается медленно и может останавливаться. Попробуйте другое расположение сервера ниже."
+            "value" : "Видео загружается медленно и может останавливаться."
           }
         }
       }
@@ -29422,7 +29592,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "как %@"
+            "value" : "В роли %@"
           }
         }
       }
@@ -29515,6 +29685,888 @@
         }
       }
     },
+    "Person_Job_Accountant" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accounting"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бухгалтерия"
+          }
+        }
+      }
+    },
+    "Person_Job_Animals" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animal Wrangler"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дрессировщик"
+          }
+        }
+      }
+    },
+    "Person_Job_Animator" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animator"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аниматор"
+          }
+        }
+      }
+    },
+    "Person_Job_Artist" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artist"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Художник"
+          }
+        }
+      }
+    },
+    "Person_Job_Assistant" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assistant"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ассистент"
+          }
+        }
+      }
+    },
+    "Person_Job_AssistantCamera" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera Assistant"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ассистент оператора"
+          }
+        }
+      }
+    },
+    "Person_Job_AssistantDirector" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assistant Director"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ассистент режиссёра"
+          }
+        }
+      }
+    },
+    "Person_Job_AssistantEditor" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assistant Editor"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ассистент монтажёра"
+          }
+        }
+      }
+    },
+    "Person_Job_Casting" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Casting"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кастинг"
+          }
+        }
+      }
+    },
+    "Person_Job_Catering" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catering"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Питание"
+          }
+        }
+      }
+    },
+    "Person_Job_CharacterDesign" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Character Designer"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дизайнер персонажей"
+          }
+        }
+      }
+    },
+    "Person_Job_Choreographer" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choreographer"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Хореограф"
+          }
+        }
+      }
+    },
+    "Person_Job_Coach" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coach"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Педагог"
+          }
+        }
+      }
+    },
+    "Person_Job_Colorist" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colorist"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Колорист"
+          }
+        }
+      }
+    },
+    "Person_Job_Conductor" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conductor"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дирижёр"
+          }
+        }
+      }
+    },
+    "Person_Job_Construction" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set Construction"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Строительство декораций"
+          }
+        }
+      }
+    },
+    "Person_Job_Consultant" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consultant"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Консультант"
+          }
+        }
+      }
+    },
+    "Person_Job_CostumeDesign" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Costume Designer"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Художник по костюмам"
+          }
+        }
+      }
+    },
+    "Person_Job_Costumer" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Costumer"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Костюмер"
+          }
+        }
+      }
+    },
+    "Person_Job_Crew" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Film Crew"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Съёмочная группа"
+          }
+        }
+      }
+    },
+    "Person_Job_Double" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Double"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дублёр"
+          }
+        }
+      }
+    },
+    "Person_Job_EffectsSupervisor" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visual Effects Supervisor"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Супервайзер визуальных эффектов"
+          }
+        }
+      }
+    },
+    "Person_Job_FightDirector" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fight Coordinator"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Постановщик боёв"
+          }
+        }
+      }
+    },
+    "Person_Job_Grip" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grip"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Механик съёмочной техники"
+          }
+        }
+      }
+    },
+    "Person_Job_Hair" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hairstylist"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Парикмахер"
+          }
+        }
+      }
+    },
+    "Person_Job_InMemory" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Memory"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Памяти"
+          }
+        }
+      }
+    },
+    "Person_Job_Intimacy" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intimacy Coordinator"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Координатор интимных сцен"
+          }
+        }
+      }
+    },
+    "Person_Job_Lighting" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lighting"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Осветитель"
+          }
+        }
+      }
+    },
+    "Person_Job_Location" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Location Manager"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Менеджер по локациям"
+          }
+        }
+      }
+    },
+    "Person_Job_MakeUp" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Makeup Artist"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Гримёр"
+          }
+        }
+      }
+    },
+    "Person_Job_Medic" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medic"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Медик"
+          }
+        }
+      }
+    },
+    "Person_Job_MotionCapture" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Motion Capture"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Захват движений"
+          }
+        }
+      }
+    },
+    "Person_Job_MusicEditor" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Music Supervisor"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Музыкальный редактор"
+          }
+        }
+      }
+    },
+    "Person_Job_Musician" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musician"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Музыкант"
+          }
+        }
+      }
+    },
+    "Person_Job_Production" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Production"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Организация съёмок"
+          }
+        }
+      }
+    },
+    "Person_Job_ProductionDesign" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Production Designer"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Художник-постановщик"
+          }
+        }
+      }
+    },
+    "Person_Job_ProductionManager" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Production Manager"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Директор картины"
+          }
+        }
+      }
+    },
+    "Person_Job_Props" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Props"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Реквизитор"
+          }
+        }
+      }
+    },
+    "Person_Job_Publicist" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Publicity"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Реклама и пресса"
+          }
+        }
+      }
+    },
+    "Person_Job_Puppeteer" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puppeteer"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кукловод"
+          }
+        }
+      }
+    },
+    "Person_Job_ScriptSupervisor" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Script Supervisor"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрипт-супервайзер"
+          }
+        }
+      }
+    },
+    "Person_Job_SecondUnit" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Second Unit"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вторая съёмочная группа"
+          }
+        }
+      }
+    },
+    "Person_Job_SetDecorator" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set Decorator"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Декоратор"
+          }
+        }
+      }
+    },
+    "Person_Job_Singer" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vocals"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вокал"
+          }
+        }
+      }
+    },
+    "Person_Job_Songs" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Songs"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автор песен"
+          }
+        }
+      }
+    },
+    "Person_Job_SoundDesign" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sound Designer"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Звукорежиссёр"
+          }
+        }
+      }
+    },
+    "Person_Job_SpecialEffects" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Special Effects"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спецэффекты"
+          }
+        }
+      }
+    },
+    "Person_Job_StillPhotographer" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Still Photographer"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фотограф"
+          }
+        }
+      }
+    },
+    "Person_Job_Storyboard" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Storyboard Artist"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Художник раскадровки"
+          }
+        }
+      }
+    },
     "Person_Job_Stunts" : {
       "comment" : "Person page filmography row: TMDB crew job Stunts.",
       "extractionState" : "manual",
@@ -29547,6 +30599,78 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Благодарность"
+          }
+        }
+      }
+    },
+    "Person_Job_Translator" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translator"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переводчик"
+          }
+        }
+      }
+    },
+    "Person_Job_Transport" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transportation"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Транспорт"
+          }
+        }
+      }
+    },
+    "Person_Job_VisualEffects" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visual Effects"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Визуальные эффекты"
+          }
+        }
+      }
+    },
+    "Person_Job_VoiceDirector" : {
+      "comment" : "Filmography row: a trade TMDB's crew jobs are grouped into (CrewTrade).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice Director"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Режиссёр озвучивания"
           }
         }
       }
@@ -32241,8 +33365,8 @@
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Недавно смотрели"
+            "state" : "translated",
+            "value" : "История просмотров"
           }
         }
       }
@@ -32505,8 +33629,8 @@
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Удалить из недавно просмотренных"
+            "state" : "translated",
+            "value" : "Удалить из истории просмотров"
           }
         }
       }
@@ -42357,6 +43481,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Это оно"
+          }
+        }
+      }
+    },
+    "TitleIDs_Undecide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить выбор"
+          }
+        }
+      }
+    },
+    "TitleIDs_WillNotReturn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Will not be offered again"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Больше не предлагать"
+          }
+        }
+      }
+    },
+    "TitleIDs_WillSave" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Will be saved"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранится"
           }
         }
       }

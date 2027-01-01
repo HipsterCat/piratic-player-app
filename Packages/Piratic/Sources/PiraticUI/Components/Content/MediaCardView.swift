@@ -75,12 +75,12 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// A person's filmography: after the year, what kind of credit it is («Сериал · 4 эпизода»).
   /// Set after building the card; not stored.
   public var creditDetail: String? = nil
-  /// …and who they were in it («как Jenny Miller», «Продюсер»), its own line when the card
+  /// …and who they were in it («В роли Jenny Miller», «Продюсер»), its own line when the card
   /// has no score to show there.
   public var creditRole: String? = nil
-  /// Every part they had in it, one line each, for the list row («как Dexter Morgan (20 эп.)»,
-  /// «Продюсер (20 эп.)»). Not stored.
-  public var creditLines: [String] = []
+  /// Every part they had in it, for the list row («В роли Dexter Morgan (20 серий), продюсер
+  /// (20 серий)»). Not stored.
+  public var creditLine: String? = nil
   /// The day it came out (a series' first air day), when the source says — TMDB lists
   /// without kino.pub. A recent or coming one is shown as the date in place of the year
   /// (`releaseDayLabel`). Set after building the card; not stored.

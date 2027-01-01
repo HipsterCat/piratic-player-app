@@ -205,24 +205,32 @@ final class TitleEditorTests: XCTestCase {
     TitleIDCandidate(source: source, value: value, origin: .search, via: source, url: URL(string: "https://example.com/\(value)")!)
   }
 
-  func testAFindIsTakenByItsCircleAndGivenBack() {
+  func testAFindIsTakenRejectedAndGivenBack() {
     let target = TitleImagePickerTarget(kinopubID: 7, imdb: nil, title: "Имя")
     let model = TitleIDsModel(target: target, ids: WorkerTitleIDs(
       ids: ["imdb": .init(value: "tt0133093", method: "card"), "okko": .init(value: "movie/old", method: "watch")], kind: "movie"),
       candidates: [find("filmru", "movies/imya"), find("okko", "movie/new")])
     XCTAssertEqual(model.newCandidates?.count, 2)
     XCTAssertFalse(model.canSave)
-    model.toggle("movies/imya", for: "filmru", pair: "filmru:movies/imya")
+    model.take("movies/imya", for: "filmru", pair: "filmru:movies/imya")
     XCTAssertTrue(model.canSave)
     XCTAssertEqual(model.fields["filmru"], "movies/imya")
-    model.toggle("movies/imya", for: "filmru", pair: "filmru:movies/imya")
+    model.undecide("movies/imya", for: "filmru", pair: "filmru:movies/imya")
     XCTAssertFalse(model.hasChanges)
     XCTAssertFalse(model.canSave)
     // Another page for a held id: given back, the row has its old one.
-    model.toggle("movie/new", for: "okko", pair: "okko:movie/new")
+    model.take("movie/new", for: "okko", pair: "okko:movie/new")
     XCTAssertEqual(model.fields["okko"], "movie/new")
-    model.toggle("movie/new", for: "okko", pair: "okko:movie/new")
+    model.undecide("movie/new", for: "okko", pair: "okko:movie/new")
     XCTAssertEqual(model.fields["okko"], "movie/old")
+    XCTAssertFalse(model.canSave)
+    // The cross: nothing in the row, something to save; then nothing again.
+    model.take("movies/imya", for: "filmru", pair: "filmru:movies/imya")
+    model.reject("movies/imya", for: "filmru", pair: "filmru:movies/imya")
+    XCTAssertNil(model.fields["filmru"])
+    XCTAssertEqual(model.rejections, ["filmru:movies/imya"])
+    XCTAssertTrue(model.canSave)
+    model.undecide("movies/imya", for: "filmru", pair: "filmru:movies/imya")
     XCTAssertFalse(model.canSave)
   }
 

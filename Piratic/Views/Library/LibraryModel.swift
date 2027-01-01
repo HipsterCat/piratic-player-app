@@ -133,7 +133,7 @@ final class LibraryModel: ObservableObject {
   /// among several, none of them «Закладки», do they need that row beside them.
   static func bookmarkRows(_ folders: [Bookmark], hasLocalBookmarks: Bool = false) -> [LibrarySection] {
     guard !folders.isEmpty else { return [.allBookmarks] }
-    let needsOwnRow = hasLocalBookmarks && LocalBookmarkHome.folder(in: folders) == nil
+    let needsOwnRow = LocalBookmarkHome.needsOwnRow(beside: folders, hasLocalBookmarks: hasLocalBookmarks)
     return (needsOwnRow ? [.localBookmarks] : []) + folders.map { .folder($0.id) }
   }
 
