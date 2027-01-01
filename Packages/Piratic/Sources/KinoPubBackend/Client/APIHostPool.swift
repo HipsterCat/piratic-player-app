@@ -79,7 +79,7 @@ public final class APIHostPool: Sendable {
   /// also the host the PWA branch (`/api2/v1.1`, `ItemCollectionsRequest`) lives on;
   /// `kino.watch/api` is the website's own path to the API. Of the read-only
   /// mirrors the first two were verified with authenticated v1 reads; `api.teleos.club`
-  /// resolves to the same three addresses as `api.service-kp.com` (2027-01-01).
+  /// and `api.soi.lat` resolve to the same three addresses as `api.service-kp.com` (2027-01-01).
   public static let defaultHostURLs: [URL] = [
     URL(string: "https://api.service-kp.com")!,
     URL(string: "https://api.srvkp.com")!,
@@ -89,7 +89,8 @@ public final class APIHostPool: Sendable {
   private static let readOnlyMirrorURLs: [URL] = [
     URL(string: "https://api.boramoraboom.ru")!,
     URL(string: "https://api.alador.space")!,
-    URL(string: "https://api.teleos.club")!
+    URL(string: "https://api.teleos.club")!,
+    URL(string: "https://api.soi.lat")!
   ]
 
   /// Posted on the main queue whenever the current host or an outcome changes.

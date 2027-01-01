@@ -76,6 +76,7 @@ final class PersonalMirrorTests: XCTestCase {
   func testOnlyTheServicesOwnDomainsAreKnown() {
     XCTAssertTrue(PersonalMirror.isKnown(URL(string: "https://me.kino.watch/api")!))
     XCTAssertTrue(PersonalMirror.isKnown(URL(string: "https://api.teleos.club")!))
+    XCTAssertTrue(PersonalMirror.isKnown(URL(string: "https://api.soi.lat")!))
     XCTAssertFalse(PersonalMirror.isKnown(URL(string: "https://kino.watch.example.org")!))
     XCTAssertFalse(PersonalMirror.isKnown(URL(string: "https://notkino.watch")!))
   }
