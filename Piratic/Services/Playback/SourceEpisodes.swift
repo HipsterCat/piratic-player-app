@@ -208,7 +208,8 @@ extension SourceEpisodes {
       status = MissingEpisodeAirState(airDate: row.schedule.airDate).badgeText.map { .upcoming($0) } ?? .unavailable
     }
     let finale = row.schedule.isSeasonFinale ? "MediaItem_SeasonFinale".localized : nil
-    let caption = EpisodeText(season: nil, number: row.number.episode, name: hidesName || row.name.isEmpty ? nil : row.name)
+    let caption = EpisodeText(season: nil, number: row.number.episode, name: hidesName || row.name.isEmpty ? nil : row.name,
+                              noun: title.mediaItem.episodeNoun)
       .text(for: .episodeTile)
     let stills = stills(row, pixelWidth: pixelWidth)
     return .episodeRail(
@@ -233,12 +234,13 @@ extension SourceEpisodes {
       episodeStill: (stills.unique ?? stills.kinoPub)?.absoluteString,
       seriesArtwork: title.mediaItem.posters.wideURL,
       seasonCount: seasons.count,
+      noun: title.mediaItem.episodeNoun,
       hideTitle: EpisodeSpoilers.hidesTitle(progress: resume, isWatched: row.state.isWatched),
       hideStill: EpisodeSpoilers.blursStill(progress: resume, isWatched: row.state.isWatched))
     return TVUIKitMediaItem(id: row.id, imageURL: copy.imageURL ?? backdrop, caption: copy.caption,
                             status: resume.map { .inProgress($0) } ?? .ready,
                             timeLabel: resume == nil ? timeLabel(row) : nil,
-                            badgeText: "MediaItem_NextEpisode".localized)
+                            badgeText: "MediaItem_NextEpisode".localized(title.mediaItem.episodeNoun))
   }
 
   private var backdrop: URL? { title.mediaItem.posters.wide.flatMap(URL.init(string:)) }

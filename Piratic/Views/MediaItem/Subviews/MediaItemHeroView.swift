@@ -2144,13 +2144,13 @@ struct MediaItemHeroView: View {
         // Over the logo, never between it and the facts (Sasha, 2026-11-16).
         Group {
           if !FeatureFlags.heroStatusInFactsLine, let status = titleStatus {
-            TitleStatusBadge(status.text)
+            TitleStatusBadge(status.text(mediaItem.episodeNoun))
               // Half the gap to the logo it would have (Sasha, 2026-11-16), and 4 pt
               // closer still (Sasha, 2026-12-15).
               .padding(.bottom, -Self.phoneBadgeGapCut - 4)
           }
         }
-        .heroTextCrossfade(value: titleStatus?.text)
+        .heroTextCrossfade(value: titleStatus?.text(mediaItem.episodeNoun))
         titleBlock
         factsLine
       }
@@ -3417,13 +3417,13 @@ struct MediaItemHeroView: View {
     Group {
       if !FeatureFlags.heroStatusInFactsLine, let status = heroStatus {
         if statusClosesCaption {
-          TitleStatusBadge(status.text)
+          TitleStatusBadge(status.text(mediaItem.episodeNoun))
         } else {
-          statusBadge(status.text)
+          statusBadge(status.text(mediaItem.episodeNoun))
         }
       }
     }
-    .heroTextCrossfade(value: heroStatus?.text,
+    .heroTextCrossfade(value: heroStatus?.text(mediaItem.episodeNoun),
                        alignment: centersColumn ? .center : .leading)
   }
 
@@ -3639,7 +3639,7 @@ struct MediaItemHeroView: View {
   private var titleAccessibilityLabel: String {
     [mediaItem.displayTitle,
      captionCarriesCountry ? phoneCountry : nil,
-     statusClosesCaption ? heroStatus?.text : nil]
+     statusClosesCaption ? heroStatus?.text(mediaItem.episodeNoun) : nil]
       .compactMap { $0 }
       .joined(separator: ", ")
   }
@@ -4046,7 +4046,7 @@ struct MediaItemHeroView: View {
       AboutFlowLayout(spacing: Self.metaSpacing, lineSpacing: Self.contentSpacing / 2,
                       centersRows: centersColumn, cutsForFollowers: keepsLineRoom) {
         if let status {
-          TitleStatusBadge(status.text)
+          TitleStatusBadge(status.text(mediaItem.episodeNoun))
         }
         ForEach(blocks, id: \.self) { block in
           // Many genres stay on the row and end in «…» instead of moving down as a
@@ -4194,7 +4194,7 @@ struct MediaItemHeroView: View {
       ForEach(Array(zip(variants.indices.reversed(), variants)), id: \.0) { _, blocks in
         HStack(spacing: Self.metaSpacing) {
           if let status {
-            TitleStatusBadge(status.text)
+            TitleStatusBadge(status.text(mediaItem.episodeNoun))
           }
           // One text, so the details' fuller line morphs out of the listing's.
           Text(verbatim: blocks.joined(separator: Self.phoneFactsSeparator))
@@ -4431,16 +4431,16 @@ struct MediaItemHeroView: View {
     var lead: String = {
       if seasonCount > 1, let seasonNumber {
         if let name {
-          return String(format: "MediaItem_EpisodeLeadWithSeason".localized,
+          return String(format: "MediaItem_EpisodeLeadWithSeason".localized(mediaItem.episodeNoun),
                         seasonNumber, episode.number, name)
         }
-        return String(format: "MediaItem_EpisodeLeadSeasonNumber".localized,
+        return String(format: "MediaItem_EpisodeLeadSeasonNumber".localized(mediaItem.episodeNoun),
                       seasonNumber, episode.number)
       }
       if let name {
-        return String(format: "MediaItem_EpisodeLead".localized, episode.number, name)
+        return String(format: "MediaItem_EpisodeLead".localized(mediaItem.episodeNoun), episode.number, name)
       }
-      return String(format: "MediaItem_EpisodeLeadNumber".localized, episode.number)
+      return String(format: "MediaItem_EpisodeLeadNumber".localized(mediaItem.episodeNoun), episode.number)
     }()
     if let last = lead.last, !".!?…".contains(last) { lead += "." }
     let overview = EpisodeSpoilers.hidesDescription(of: episode) ? nil
@@ -5094,6 +5094,7 @@ struct MediaItemHeroView: View {
       choosesVersion: choosesKinoPubVersion,
       loading: playWaits ? loadingActions.union([.play]) : loadingActions,
       seasonCount: mediaItem.seasons?.count,
+      episodeNoun: mediaItem.episodeNoun,
       // «Смотреть» with the magnifying glass, not «Где смотреть»: the sheet it opens
       // lists the services and the sources that play here (Sasha, 2026-12-14).
       whereToWatchTitle: isExternalTitle ? "Play".localized : nil,
@@ -5331,7 +5332,7 @@ struct MediaItemHeroView: View {
         guard let episode = randomUnwatchedEpisode else { return }
         navigationState.push(.player(episode, token: UUID()))
       } label: {
-        Label("MediaAction_RandomEpisode", systemImage: "shuffle")
+        Label("MediaAction_RandomEpisode".localized(mediaItem.episodeNoun), systemImage: "shuffle")
       }
     }
   }
@@ -5420,12 +5421,12 @@ struct MediaItemHeroView: View {
           Button { [onDownloadAllEpisodes] in
             onDownloadAllEpisodes?()
           } label: {
-            Label("All Episodes", systemImage: "arrow.down.to.line")
+            Label("All Episodes".localized(mediaItem.episodeNoun), systemImage: "arrow.down.to.line")
           }
         }
         Divider()
         Toggle(isOn: AutoDownloads.shared.binding(for: mediaItem.id)) {
-          Label("Download New Episodes", systemImage: "arrow.down.circle.dotted")
+          Label("Download New Episodes".localized(mediaItem.episodeNoun), systemImage: "arrow.down.circle.dotted")
         }
       }
     }}
@@ -5798,7 +5799,7 @@ struct MediaItemHeroView: View {
           beginMarkWatched()
           onWatchedToggle()
         } label: {
-          Label("\("Mark Episode Watched".localized) · \(EpisodeText(season: season.number, number: episode.number).text(for: .contextMenu))",
+          Label("\("Mark Episode Watched".localized(mediaItem.episodeNoun)) · \(EpisodeText(season: season.number, number: episode.number, noun: mediaItem.episodeNoun).text(for: .contextMenu))",
                 systemImage: "checkmark")
         }
         if onSeasonWatchedToggle != nil {
@@ -5826,7 +5827,7 @@ struct MediaItemHeroView: View {
             beginMarkWatched()
             onMarkAllEpisodesWatched?()
           } label: {
-            Label("Mark All Episodes Watched", systemImage: "checkmark.circle.fill")
+            Label("Mark All Episodes Watched".localized(mediaItem.episodeNoun), systemImage: "checkmark.circle.fill")
           }
         }
       }
@@ -6142,10 +6143,10 @@ struct MediaItemHeroView: View {
 
   private func title(of mark: WatchedMark) -> String {
     switch mark {
-    case .episode(let number): String(format: "MediaItem_EpisodeLeadNumber".localized, number)
-    case .episodes(let range): String(format: "Library_EpisodeRange".localized, range.lowerBound, range.upperBound)
+    case .episode(let number): String(format: "MediaItem_EpisodeLeadNumber".localized(mediaItem.episodeNoun), number)
+    case .episodes(let range): String(format: "Library_EpisodeRange".localized(mediaItem.episodeNoun), range.lowerBound, range.upperBound)
     case .season(let season): String(format: "Menu_WholeSeason".localized, seasonLabels[season.id] ?? season.number)
-    case .all(let count): String(format: "Menu_AllEpisodesCount".localized, count)
+    case .all(let count): String(format: "Menu_AllEpisodesCount".localized(mediaItem.episodeNoun), count)
     }
   }
 

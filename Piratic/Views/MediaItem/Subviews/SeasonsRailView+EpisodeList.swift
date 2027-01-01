@@ -79,6 +79,7 @@ struct EpisodeListContent {
   static let specialsBlockID = "specials"
 
   var blocks: [EpisodeListBlock<EpisodeListItem>] = []
+  var noun: EpisodeNoun = .episode
   var seasons: [String: Season] = [:]
   var upcomingTab: SeasonTab?
   /// «2 сезона · 13 серий».
@@ -106,7 +107,7 @@ extension SeasonsRailView {
   @ViewBuilder
   var episodeListMenuItems: some View {
     Button { episodeListStart = .next } label: {
-      Label("TitleStatus_AllEpisodes", systemImage: "list.bullet")
+      Label("TitleStatus_AllEpisodes".localized(noun), systemImage: "list.bullet")
     }
     .accessibilityIdentifier("piratic.title.episodeList")
     Divider()
@@ -217,12 +218,13 @@ extension SeasonsRailView {
     let rows = listRows(chips: chips)
     let bySeason = Dictionary(grouping: rows.episodes + rows.specials) { $0.entry.season?.id }
     var content = EpisodeListContent()
+    content.noun = noun
 
     func add(_ season: Season, number: Int, count: Int? = nil) {
       let items = bySeason[season.id] ?? []
       let info = seasonCardInfo(seasonID: season.id, number: number, entries: items.map(\.entry),
                                 posterWidth: PickerSheetThumb.poster.size.width)
-      let episodes = info.episodes ?? count.flatMap { EpisodesLeftText($0)?.formatted() }
+      let episodes = info.episodes ?? count.flatMap { EpisodesLeftText($0, noun: noun)?.formatted() }
       let block = Self.listBlock(id: Self.blockID(season), info: info, episodes: episodes, rows: items)
       let out = items.filter(\.isOut)
       let watched = out.filter { $0.mark == .watched }.count
@@ -248,7 +250,7 @@ extension SeasonsRailView {
     // the seasons whose names have not come yet too.
     let count = knownEpisodeCount(rows.episodes.map(\.entry))
     let seasonCount = seasons.filter { $0.number != 0 && (!$0.episodes.isEmpty || isCatalogOnly) }.count
-    content.subtitle = [SeasonCountText(seasonCount)?.formatted(), EpisodesLeftText(count)?.formatted()]
+    content.subtitle = [SeasonCountText(seasonCount)?.formatted(), EpisodesLeftText(count, noun: noun)?.formatted()]
       .compactMap { $0 }.joined(separator: " · ").nilIfEmpty
 
     // On a page built from TMDB the announced season is one of `seasons`, listed above.
@@ -370,7 +372,7 @@ extension SeasonsRailView {
       break
     }
     return EpisodeListItem(id: Self.listID(entry.id), entry: entry, schedule: schedule,
-                           title: EpisodeText(season: nil, number: number, name: name).listItem(),
+                           title: EpisodeText(season: nil, number: number, name: name, noun: noun).listItem(),
                            date: date,
                            score: mark == .upcoming ? nil : Self.episodeScore(schedule, scores: scoresPreference),
                            runtime: seconds.flatMap { RuntimeText(seconds: $0).formatted(.medium) },
@@ -627,7 +629,7 @@ extension SeasonsRailView {
     default:
       var fromSource = false
       if case .unavailable(_, let schedule) = item.entry { fromSource = playsElsewhere(schedule) }
-      return MediaCard(unavailableEpisodeID: item.entry.id, number: item.entry.episodeNumber,
+      return MediaCard(unavailableEpisodeID: item.entry.id, number: item.entry.episodeNumber, noun: noun,
                        title: item.schedule?.name, episodeLabel: nil, dateLabel: nil,
                        stillURL: item.schedule?.still?.absoluteString,
                        backdropURLs: seriesBackdropURLs.map(\.absoluteString),
@@ -762,7 +764,7 @@ struct EpisodeListSheet: View {
     case .some(let mark) where mark != .watched && item.hasUnwatchedBefore:
       Menu {
         Section {
-          Button("EpisodeList_OnlyThis", systemImage: "checkmark.circle") { actions.mark(item) }
+          Button("EpisodeList_OnlyThis".localized(content.noun), systemImage: "checkmark.circle") { actions.mark(item) }
           Button("EpisodeList_PreviousToo", systemImage: "text.badge.checkmark") { actions.markUpTo(item) }
         } header: {
           Text(verbatim: item.title)

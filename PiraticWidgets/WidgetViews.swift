@@ -218,7 +218,7 @@ struct NewEpisodesWidgetView: View {
 
   /// «3 новые серии».
   private func count(_ series: WidgetFeed.Series) -> String {
-    let text = NewEpisodesCountText(series.left(at: entry.date))?.formatted(language: entry.language) ?? ""
+    let text = NewEpisodesCountText(series.left(at: entry.date), noun: series.isShow == true ? .issue : .episode)?.formatted(language: entry.language) ?? ""
     return text.prefix(1).uppercased() + text.dropFirst()
   }
 

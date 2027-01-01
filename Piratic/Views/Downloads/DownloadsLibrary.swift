@@ -350,8 +350,8 @@ enum DownloadWatched {
 }
 
 /// «6 серий».
-func episodeCount(_ count: Int) -> String {
-  String.localizedStringWithFormat("NewEpisodesCount".localized, count)
+func episodeCount(_ count: Int, _ noun: EpisodeNoun) -> String {
+  String.localizedStringWithFormat("NewEpisodesCount".localized(noun), count)
 }
 
 /// The pictures a download keeps on the device for a plane (`OfflineArtwork`): the

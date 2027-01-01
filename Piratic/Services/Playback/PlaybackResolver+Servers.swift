@@ -290,7 +290,7 @@ struct ServerPlaybackSource: PlaybackSource {
   /// files, each is a row.
   @MainActor func row(_ query: SourceQuery, in resolver: PlaybackResolver) -> VersionSource? {
     let (season, episode) = (query.season, query.episode)
-    let lacksIt = String(localized: episode == nil ? "VersionPicker_NoFilm" : "VersionPicker_NoEpisode")
+    let lacksIt = episode == nil ? "VersionPicker_NoFilm".localized : "VersionPicker_NoEpisode".localized(resolver.episodeNoun)
     var row = VersionSource(
       id: id, name: name, opening: opening(season: season, episode: episode, in: resolver),
       extent: query.countsSeries ? season.flatMap { extent(season: $0, in: resolver)?.text } : nil,
@@ -352,7 +352,7 @@ struct ServerPlaybackSource: PlaybackSource {
   }
 
   @MainActor func extent(season: Int, in resolver: PlaybackResolver) -> SourceExtent? {
-    SourceExtent(resolver.serverExtent(id, season: season))
+    SourceExtent(resolver.serverExtent(id, season: season), resolver.episodeNoun)
   }
 
   @MainActor func lead(next: EpisodeNumbers?, in resolver: PlaybackResolver) -> SourceLead? {
@@ -371,7 +371,7 @@ struct ServerPlaybackSource: PlaybackSource {
       return .failed(String(format: String(localized: "MediaItem_ServerPlayFailed"), name))
     }
     guard resolver.serverHas(id, season: numbers.season, episode: numbers.episode) else {
-      return .failed(String(format: String(localized: "MediaItem_ServerNoEpisode"), name, numbers.season, numbers.episode))
+      return .failed(String(format: "MediaItem_ServerNoEpisode".localized(resolver.episodeNoun), name, numbers.season, numbers.episode))
     }
     return await open(season: numbers.season, episode: numbers.episode, in: resolver)
   }

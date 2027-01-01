@@ -3289,7 +3289,8 @@ class PlayerManager: ObservableObject {
       // macOS window title / transport: S/E + name, not the bare series title (KP-35).
       let line = EpisodeText(season: episode.seasonNumber,
                              number: episode.number,
-                             name: episode.displayName)
+                             name: episode.displayName,
+                             noun: .of(episode.mediaId))
         .formatted(.medium)
       if !line.isEmpty { return line }
       if let seriesTitle = episode.seriesTitle, !seriesTitle.isEmpty { return seriesTitle }
@@ -4686,7 +4687,7 @@ extension PlayerManager {
       guard let number = playable[id] else { return }
       self?.playFromSource(season: number.season, episode: number.episode)
     }
-    tab.title = "Episodes".localized
+    tab.title = "Episodes".localized(.of(list.video.titleID))
     episodesTab = tab
     return tab
   }
@@ -4754,7 +4755,7 @@ extension PlayerManager {
                                     caption: copy.caption,
                                     status: base.status,
                                     timeLabel: base.timeLabel,
-                                    badgeText: "MediaItem_NextEpisode".localized))
+                                    badgeText: "MediaItem_NextEpisode".localized(.of(next.mediaId))))
       episodeByTile[next.id] = next
     }
     if let sourceNext { items.append(sourceNext.tile) }

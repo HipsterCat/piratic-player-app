@@ -216,7 +216,7 @@ final class NewEpisodesNotifier {
     let language = MediaLanguage.current
     let content = UNMutableNotificationContent()
     content.title = details.localizedTitle
-    let count = NewEpisodesCountText(announced.count)?.formatted() ?? ""
+    let count = NewEpisodesCountText(announced.count, noun: details.episodeNoun)?.formatted() ?? ""
     let countLine = count.prefix(1).uppercased() + count.dropFirst()
     if opens {
       content.body = announced.count == 1
@@ -225,7 +225,7 @@ final class NewEpisodesNotifier {
     } else if announced.count == 1 {
       let name = Self.episodeName(first.episode, season: first.season, schedule: schedule)
       content.body = EpisodeText(season: first.season, number: first.episode.number,
-                                 name: name, seasonCount: seasons.count).formatted(.long)
+                                 name: name, seasonCount: seasons.count, noun: details.episodeNoun).formatted(.long)
     } else {
       content.body = countLine
     }
@@ -246,7 +246,7 @@ final class NewEpisodesNotifier {
       return NewEpisodeCard.Episode(
         season: entry.season, episode: entry.episode.number,
         reference: EpisodeText(season: entry.season, number: entry.episode.number,
-                               seasonCount: seasons.count).formatted(.long, language: language),
+                               seasonCount: seasons.count, noun: details.episodeNoun).formatted(.long, language: language),
         name: EpisodeTitle.meaningful(Self.episodeName(entry.episode, season: entry.season, schedule: schedule),
                                       number: entry.episode.number),
         overview: listed?.overview.flatMap { $0.isEmpty ? nil : $0 },
@@ -259,7 +259,7 @@ final class NewEpisodesNotifier {
     let hidden = announced.count - rows.count
     var card = NewEpisodeCard(
       mediaId: details.id,
-      header: announced.count == 1 ? "NewEpisodes_One".localized : countLine,
+      header: announced.count == 1 ? "NewEpisodes_One".localized(details.episodeNoun) : countLine,
       series: details.localizedTitle,
       poster: Self.seriesPosterURL(details), episodes: Array(rows),
       more: hidden > 0 ? String(format: "NewEpisodes_More".localized, hidden) : nil,
@@ -371,7 +371,7 @@ final class NewEpisodesNotifier {
     if soapToken != nil {
       content.subtitle = String(format: "NewEpisodes_AvailableOn".localized, "soap4.me")
     }
-    let count = NewEpisodesCountText(episodes.count)?.formatted() ?? ""
+    let count = NewEpisodesCountText(episodes.count, noun: openingCard.episodeNoun)?.formatted() ?? ""
     let countLine = count.prefix(1).uppercased() + count.dropFirst()
     if opens {
       content.body = episodes.count == 1
@@ -380,7 +380,7 @@ final class NewEpisodesNotifier {
     } else if episodes.count == 1 {
       content.body = EpisodeText(season: first.seasonNumber, number: first.episodeNumber,
                                  name: EpisodeTitle.meaningful(first.name),
-                                 seasonCount: seasonCount).formatted(.long)
+                                 seasonCount: seasonCount, noun: openingCard.episodeNoun).formatted(.long)
     } else {
       content.body = countLine
     }
@@ -392,7 +392,8 @@ final class NewEpisodesNotifier {
       return NewEpisodeCard.Episode(
         season: entry.seasonNumber, episode: entry.episodeNumber,
         reference: EpisodeText(season: entry.seasonNumber, number: entry.episodeNumber,
-                               seasonCount: seasonCount).formatted(.long, language: language),
+                               seasonCount: seasonCount, noun: openingCard.episodeNoun)
+          .formatted(.long, language: language),
         name: EpisodeTitle.meaningful(entry.name, number: entry.episodeNumber),
         overview: entry.overview, durationSeconds: (entry.runtime ?? 0) * 60,
         aired: aired, airedText: ReleaseDayText(aired).formatted(language: language),
@@ -402,7 +403,7 @@ final class NewEpisodesNotifier {
     let poster = openingCard.coverURL.isEmpty ? nil : URL(string: openingCard.coverURL)
     var card = NewEpisodeCard(
       mediaId: id,
-      header: episodes.count == 1 ? "NewEpisodes_One".localized : countLine,
+      header: episodes.count == 1 ? "NewEpisodes_One".localized(openingCard.episodeNoun) : countLine,
       series: openingCard.title,
       poster: poster, episodes: rows,
       more: hidden > 0 ? String(format: "NewEpisodes_More".localized, hidden) : nil,
