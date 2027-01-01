@@ -83,6 +83,11 @@ struct LibraryShellView: View {
       await catalog.activate(model.selection)
     }
 #if os(tvOS)
+    // What the last account left moves into the device's own follows.
+    .onChange(of: KinoPubKeptLibrary.shared.unplacedFollows.map(\.itemID)) {
+      guard catalog.isLocal, model.selection == .watchlist else { return }
+      Task { await catalog.activate(.watchlist) }
+    }
     .task(id: calendarKey) {
       guard model.selection == .watchlist else { return }
       await SubscriptionCalendar.shared.refresh(cards: catalog.cards,

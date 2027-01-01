@@ -214,7 +214,16 @@ final class SubscriptionCalendar {
         if copy.askedAt == nil, followed.contains(copy.kinopubID) { continue }
       }
       guard let answer = Self.ref(follow).flatMap({ known[$0] }) else { continue }
-      if let released = answer.released() { LocalFollowCopies.shared.settle(follow.itemID, released: released) }
+      if let handed = LocalFollowCopies.shared.unsettled(follow.itemID) {
+        // An answer from long before would name the wrong episodes, for good: the number alone
+        // is right until a fresh one comes.
+        guard answer.askedAt > handed.at.addingTimeInterval(-24 * 60 * 60),
+              let released = answer.released(now: handed.at) else {
+          if handed.left > 0 { next[follow.itemID] = handed.left }
+          continue
+        }
+        LocalFollowCopies.shared.settle(follow.itemID, released: released)
+      }
       let progress = AppContext.shared.localProgressStore
       // Marked in the episode list or played to the end, on its page or on Кинопаб's.
       let watched = LocalFollowCopies.shared.watched(itemID: follow.itemID, progress: progress)

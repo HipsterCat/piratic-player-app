@@ -1910,11 +1910,13 @@ class HomeCatalog {
   /// Continue Watching as the page shows it: a typed page only its own kind; nil when empty.
   private var continueWatchingRow: MediaRow? {
     guard includesContinueWatching else { return nil }
-    let cards = paintedContinueWatchingCards().filter { card in
-      // Without kino.pub the row is what goes on without it: the viewer's own servers, and the
-      // titles started on this device from another source.
-      if authState.userState != .authorized, card.serverID == nil,
-         ExternalTitle(itemID: card.itemID) == nil { return false }
+    // Without kino.pub the row is what goes on without it: the viewer's own servers, and the
+    // titles started on this device from another source.
+    let isGuest = authState.userState != .authorized
+    let painted = Self.paintedContinueWatchingCards(store: store, localProgressStore: localProgressStore) {
+      !isGuest || $0.serverID != nil || ExternalTitle(itemID: $0.itemID) != nil
+    }
+    let cards = painted.filter { card in
       // Кинопаб's page goes on with Кинопаб's own titles.
       if service == .kinopub, card.serverID != nil || ExternalTitle(itemID: card.itemID) != nil { return false }
       switch contentType {
@@ -1955,7 +1957,8 @@ class HomeCatalog {
   /// Static because it is **the** Continue Watching list, not Home's copy of it: the
   /// player's Up Next tab reads the same cards.
   static func paintedContinueWatchingCards(store: ContentStore,
-                                           localProgressStore: LocalWatchProgressStore) -> [MediaCard] {
+                                           localProgressStore: LocalWatchProgressStore,
+                                           where isShown: (MediaCard) -> Bool = { _ in true }) -> [MediaCard] {
     let stored = store.cards(.continueWatching)
     let entries = localProgressStore.allEntries()
     // Every play this device made, payload or not, under the fetch's own rules — a title
@@ -2050,7 +2053,7 @@ class HomeCatalog {
     }
     let images = AppContext.shared.metadataService.images
     return withServerPlaces(painted, localProgressStore: localProgressStore, rules: rules, now: now)
-      .prefix(rules.maxItems).map { withEpisodeStill($0, images: images) }
+      .filter(isShown).prefix(rules.maxItems).map { withEpisodeStill($0, images: images) }
   }
 
   /// The card with a frame to bring up under the pointer or in focus, whichever source it
@@ -2519,14 +2522,20 @@ class HomeCatalog {
   /// signed in; a Кинопаб title opens its page, nothing plays it without the account.
   static func guestUnfinishedCard(_ title: KeptUnfinishedTitle) -> MediaCard {
     let item = title.item
-    if ExternalTitle(itemID: item.id) != nil, let entry = title.local,
+    var local = title.local
+    if let entry = local, entry.watch.isFinished, let next = KinoPubKeptLibrary.nextEpisode(after: entry) {
+      // From its start, and across a season's end: the count alone offers S1E9 after the last one.
+      local = LocalWatchEntry(item: entry.item, position: 0, duration: 0, season: next.season,
+                              episode: next.episode, updatedAt: entry.updatedAt)
+    }
+    if ExternalTitle(itemID: item.id) != nil, let entry = local,
        let card = card(for: item, detail: item.isEpisodicType ? nil : entry.item, history: nil,
                        finishedEpisodes: [:], local: entry, isInHistory: true, isInWatchlist: false,
                        cached: nil, versionInTitle: true) {
       return card
     }
     let named = WorkerTitles.known(item)
-    let entry = title.local
+    let entry = local
     let isSeries = item.isEpisodicType || entry?.season != nil
     return MediaCard(id: item.id, posterURL: item.posters.medium, title: named.localizedTitle,
                      progress: title.progress,

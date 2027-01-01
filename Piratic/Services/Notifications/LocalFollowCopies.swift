@@ -24,8 +24,8 @@ final class LocalFollowCopies {
     var watched: Set<EpisodeNumber> = []
     /// When it said so. Nil: only the id is known yet.
     var askedAt: Date?
-    /// Handed over by an account that left: how many episodes it still had to watch. Which
-    /// ones is settled once the calendar says what is out (`settle`).
+    /// Handed over by an account that left at `askedAt`: how many episodes it still had to
+    /// watch. Which ones is settled once the calendar says what was out then (`settle`).
     var left: Int?
   }
 
@@ -86,12 +86,15 @@ final class LocalFollowCopies {
     let keys = follows.compactMap { follow in follow.external.map { (follow.itemID, $0.tmdbKey) } }
     // No answer keeps what was known.
     if let found = await client.byTMDB(keys.map(\.1)) {
-      place(Dictionary(keys.compactMap { itemID, key in
+      // Handed over while the worker was asked: not among the follows it was asked about.
+      let asked = Set(keys.map(\.0))
+      let newer = copies.filter { !asked.contains($0.key) && $0.value.left != nil }.mapValues(\.kinopubID)
+      place(newer.merging(Dictionary(keys.compactMap { itemID, key in
         // Кинопаб can have several cards of one series: the one known here stays.
         found[key].flatMap { title in
           title.kinopubIDs.first { $0 == copies[itemID]?.kinopubID } ?? title.kinopubIDs.first
         }.map { (itemID, $0) }
-      }, uniquingKeysWith: { first, _ in first }))
+      }, uniquingKeysWith: { first, _ in first })) { _, placed in placed })
     }
     if let service {
       for itemID in due(among: released, force: force, now: now) {
@@ -108,17 +111,24 @@ final class LocalFollowCopies {
   }
 
   /// A series followed on Кинопаб becomes the device's own (`KinoPubKeptLibrary`).
-  func handOver(_ itemID: Int, kinopubID: Int, left: Int?, now: Date = Date()) {
+  func handOver(_ itemID: Int, kinopubID: Int, left: Int?, at leftAt: Date) {
     var copy = copies[itemID].flatMap { $0.kinopubID == kinopubID ? $0 : nil } ?? Copy(kinopubID: kinopubID)
     if let left {
       copy.left = left
-      copy.askedAt = now
+      copy.askedAt = leftAt
     }
     copies[itemID] = copy
     save()
   }
 
+  /// How many were left, until the calendar says which; and when that was.
+  func unsettled(_ itemID: Int) -> (left: Int, at: Date)? {
+    guard let copy = copies[itemID], let left = copy.left, let askedAt = copy.askedAt else { return nil }
+    return (left, askedAt)
+  }
+
   /// Кинопаб said only how many were left: everything out before those counts as watched.
+  /// `released`: what was out on the day it said so, not today.
   /// Without it a series followed for years came over with all of its episodes as new.
   func settle(_ itemID: Int, released: [Int: Int]) {
     guard let left = copies[itemID]?.left else { return }
@@ -142,6 +152,7 @@ final class LocalFollowCopies {
 
   func note(_ item: MediaItem, for itemID: Int, at now: Date) {
     copies[itemID]?.askedAt = now
+    copies[itemID]?.left = nil
     copies[itemID]?.watched = Set((item.seasons ?? []).flatMap { season in
       season.episodes.filter(\.isWatched).map {
         EpisodeNumber(season: KinoPubMediaMapping.seasonNumber(season), episode: $0.number)
