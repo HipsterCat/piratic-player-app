@@ -115,6 +115,24 @@ final class LaunchUITests: XCTestCase {
   }
 
   #if os(iOS)
+  /// Settings › Downloads: one best dub, or all of them in the chosen languages.
+  @MainActor
+  func testDownloadsTakeOneDubOrAll() throws {
+    for (best, name) in [("YES", "best"), ("NO", "all")] {
+      let app = XCUIApplication()
+      app.launchArguments = ["-PIRATICDetailFixture", "downloadsSettings", "-downloads.onlyBestTrack", best,
+                             "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+      app.launch()
+      let row = app.descendants(matching: .any)
+        .matching(NSPredicate(format: "label CONTAINS 'Озвучки и субтитры'")).firstMatch
+      XCTAssertTrue(row.waitForExistence(timeout: 20))
+      let languages = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Языки'")).firstMatch
+      XCTAssertEqual(languages.exists, best == "NO")
+      try shoot(app, "downloads-settings-\(name)")
+      app.terminate()
+    }
+  }
+
   /// Settings › Integrations › «Добавить по ссылке»: the whole way, from a link to a plugin
   /// connected and disconnected, against a plugin this test serves itself.
   @MainActor
