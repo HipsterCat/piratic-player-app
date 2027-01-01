@@ -106,17 +106,17 @@ let package = Package(
     .target(name: "ProviderJellyfin", dependencies: ["CoreMediaServers", "CoreModels", "PiraticMedia"]),
     .testTarget(name: "ProviderJellyfinTests", dependencies: ["CoreMediaServers", "CoreModels", "ProviderJellyfin"]),
 
-    .target(name: "ProviderSoap4me", dependencies: ["CoreModels", "PiraticMedia", "PiraticMetadata"]),
+    .target(name: "ProviderSoap4me", dependencies: ["CoreModels", "PiraticLogging", "PiraticMedia", "PiraticMetadata"]),
     .testTarget(name: "ProviderSoap4meTests", dependencies: ["CoreModels", "PiraticMedia", "PiraticMetadata", "ProviderSoap4me"]),
 
-    .target(name: "ProviderFilmix", dependencies: ["CoreModels", "PiraticMedia"]),
+    .target(name: "ProviderFilmix", dependencies: ["CoreModels", "PiraticLogging", "PiraticMedia"]),
     .testTarget(name: "ProviderFilmixTests", dependencies: ["CoreModels", "PiraticMedia", "ProviderFilmix"]),
 
     .target(name: "ProviderLampac", dependencies: ["CoreModels", "PiraticMedia"]),
     .testTarget(name: "ProviderLampacTests", dependencies: ["CoreModels", "PiraticMedia", "ProviderLampac"]),
 
     /// VK Видео and Rutube.
-    .target(name: "ProviderOnlineVideo", dependencies: ["CoreModels", "PiraticMedia"]),
+    .target(name: "ProviderOnlineVideo", dependencies: ["CoreModels", "PiraticLogging", "PiraticMedia"]),
     .testTarget(name: "ProviderOnlineVideoTests", dependencies: ["CoreModels", "ProviderOnlineVideo"]),
 
     .target(name: "ProviderPlex", dependencies: ["CoreMediaServers", "CoreModels", "PiraticMedia"]),

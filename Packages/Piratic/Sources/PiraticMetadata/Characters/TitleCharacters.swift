@@ -41,47 +41,104 @@ public struct VoiceCredit: Sendable, Hashable {
   public let language: String?
   /// The TMDB person this voice matched in the title's cast: opens the same person page.
   public var tmdbPersonId: Int?
+  /// MyAnimeList's id of the person: the worker finds their TMDB page by it where the title's
+  /// cast does not name them.
+  public let malPersonId: Int?
 
   public init(name: String, localizedName: String? = nil, photo: URL? = nil,
-              language: String? = nil, tmdbPersonId: Int? = nil) {
+              language: String? = nil, tmdbPersonId: Int? = nil, malPersonId: Int? = nil) {
     self.name = name
     self.localizedName = localizedName
     self.photo = photo
     self.language = language
     self.tmdbPersonId = tmdbPersonId
+    self.malPersonId = malPersonId
   }
 }
 
 public extension TitleCharacter {
-  /// Each voice matched to the title's cast by name (`TitleMetadata.normalize`, then
-  /// `soundKey`): the Russian name, TMDB id and photo kino.pub's page already has.
+  /// Each voice matched to the title's cast: the Russian name, TMDB id and photo kino.pub's
+  /// page already has. By name (`TitleMetadata.normalize`, then `soundKey`), then as a Japanese
+  /// name written in either alphabet, then by a close name on the same character: TMDB gives an
+  /// anime's cast in Russian and in Japanese characters only, MyAnimeList in Latin letters, and every
+  /// voice went without its TMDB person (Sasha, 2027-01-01: «а где подписаться?»).
   static func matched(_ characters: [TitleCharacter], cast: [CastMember]) -> [TitleCharacter] {
     guard !cast.isEmpty else { return characters }
-    var byName: [String: CastMember] = [:]
-    var bySound: [String: CastMember] = [:]
-    for member in cast {
+    var byName: [String: Int] = [:]
+    var bySound: [String: Int] = [:]
+    // Nil where two of the cast read the same: neither is the one.
+    var byRomaji: [String: Int?] = [:]
+    for (index, member) in cast.enumerated() {
       for spelling in [member.name, member.localizedName].compactMap({ $0 }) {
-        byName[TitleMetadata.normalize(spelling)] = byName[TitleMetadata.normalize(spelling)] ?? member
+        byName[TitleMetadata.normalize(spelling)] = byName[TitleMetadata.normalize(spelling)] ?? index
         let sound = TitleMetadata.soundKey(spelling)
-        if !sound.isEmpty { bySound[sound] = bySound[sound] ?? member }
+        if !sound.isEmpty { bySound[sound] = bySound[sound] ?? index }
+        guard let romaji = PersonNameMatch.romajiKey(spelling) else { continue }
+        if let known = byRomaji[romaji] {
+          if let known, known != index, !isSamePerson(cast[known], member) {
+            byRomaji.updateValue(nil, forKey: romaji)
+          }
+        } else {
+          byRomaji.updateValue(index, forKey: romaji)
+        }
       }
+    }
+    var byCharacter: [String: [Int]] = [:]
+    for (index, member) in cast.enumerated() {
+      for role in roleKeys(member.character) { byCharacter[role, default: []].append(index) }
+    }
+    /// «Ryuuga Nagaike» is the cast's «Руга Нагаике»: both voice Takeru Hidaka.
+    func closest(_ names: [String], as character: String) -> Int? {
+      let pool = roleKeys(character).flatMap { byCharacter[$0] ?? [] }
+      guard !pool.isEmpty else { return nil }
+      let queries = names.map(PersonNameMatch.Prepared.init)
+      let scored = pool.map { index in
+        (index, [cast[index].name, cast[index].localizedName].compactMap { $0 }
+          .map(PersonNameMatch.Prepared.init)
+          .flatMap { spelling in queries.map { PersonNameMatch.score($0, spelling) } }.max() ?? 0)
+      }
+      return scored.max { $0.1 < $1.1 }.flatMap { $0.1 >= PersonNameMatch.acceptScore ? $0.0 : nil }
+    }
+    func member(for voice: VoiceCredit, as character: String) -> CastMember? {
+      let names = [voice.name, voice.localizedName].compactMap { $0 }
+        .filter { !TitleMetadata.normalize($0).isEmpty }
+      let index = names.lazy.compactMap { byName[TitleMetadata.normalize($0)] }.first
+        ?? names.lazy.compactMap { bySound[TitleMetadata.soundKey($0)] }.first
+        ?? names.lazy.compactMap { PersonNameMatch.romajiKey($0).flatMap { byRomaji[$0] ?? nil } }.first
+        ?? closest(names, as: character)
+      return index.map { cast[$0] }
     }
     return characters.map { character in
       var character = character
       character.voices = character.voices.map { voice in
-        let spellings = [voice.name, voice.localizedName].compactMap { $0 }
-        let hit = spellings.lazy.compactMap { byName[TitleMetadata.normalize($0)] }.first
-          ?? spellings.lazy.compactMap { bySound[TitleMetadata.soundKey($0)] }.first
-        guard let hit else { return voice }
+        guard let hit = member(for: voice, as: character.name) else { return voice }
         var voice = voice
         voice.tmdbPersonId = voice.tmdbPersonId ?? hit.tmdbPersonId
         voice.photo = voice.photo ?? hit.photo
         // `CastMember.name` is Russian where the card has a Russian name.
-        if voice.localizedName == nil, hit.localizedName != nil { voice.localizedName = hit.name }
+        if voice.localizedName == nil, hit.localizedName != nil || isCyrillic(hit.name) {
+          voice.localizedName = hit.name
+        }
         return voice
       }
       return character
     }
+  }
+
+  /// The characters a credit names, each as one key in either alphabet: «Tanjiro Kamado (Child)
+  /// (voice)» is «Tanjirou Kamado», «Mr. Burns / Smithers (voice)» is both.
+  private static func roleKeys(_ raw: String?) -> [String] {
+    guard let raw else { return [] }
+    return raw.replacingOccurrences(of: #"\s*\([^)]*\)"#, with: "", options: .regularExpression)
+      .components(separatedBy: " / ").compactMap(PersonNameMatch.romajiKey)
+  }
+
+  private static func isSamePerson(_ a: CastMember, _ b: CastMember) -> Bool {
+    a.tmdbPersonId != nil && a.tmdbPersonId == b.tmdbPersonId
+  }
+
+  private static func isCyrillic(_ name: String) -> Bool {
+    name.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
   }
 
   /// Each actor's face in the role, by the caller's own key: the art of the first character
@@ -181,6 +238,16 @@ public extension TitleCharacter {
     return voices >= 3 && voices * 2 >= actors.count
   }
 
+  /// Whether someone's own credits are voices more than faces: «Актриса озвучки», not «Актриса»
+  /// (Sasha, 2027-01-01). An actor who voices now and then stays an actor.
+  static func isVoiceActor(_ credits: [PersonCredit]) -> Bool {
+    let acting = credits.filter { $0.roles.contains(.acting) }
+    let voices = acting.filter { credit in
+      isVoiceRole(credit.character) || credit.parts.contains { isVoiceRole($0.character) }
+    }.count
+    return voices * 2 > acting.count
+  }
+
   /// «Tanjiro Kamado (voice)», «(голос)», «(озвучка)».
   static func isVoiceRole(_ raw: String?) -> Bool {
     guard let raw else { return false }
@@ -255,19 +322,26 @@ public final class CharactersClient: Sendable {
   /// Characters and the trailers the same sources carry (MAL's PV, TheTVDB's YouTube links).
   /// Nil when the worker could not be asked.
   public func answer(_ query: CharactersQuery) async -> CharactersAnswer? {
-    guard let base = configuration.proxyBaseURL,
-          var components = URLComponents(url: base.appending(path: "v1/characters"), resolvingAgainstBaseURL: false)
-    else { return nil }
+    guard configuration.proxyBaseURL != nil else { return nil }
     let items = query.items
     guard items.count > 1 else { return CharactersAnswer(characters: [], trailers: []) }
+    guard let data = await payload(path: "v1/characters", items: items, cachePrefix: "characters/2/"),
+          let body = try? client.decode(CharactersDTO.self, from: data) else { return nil }
+    return CharactersAnswer(characters: body.titleCharacters, trailers: body.trailerRefs)
+  }
+
+  /// The worker's answer to one route, kept for a day.
+  func payload(path: String, items: [URLQueryItem], cachePrefix: String) async -> Data? {
+    guard let base = configuration.proxyBaseURL,
+          var components = URLComponents(url: base.appending(path: path), resolvingAgainstBaseURL: false)
+    else { return nil }
     components.queryItems = items
     guard let url = components.url else { return nil }
-    let key = "characters/2/" + items.map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
+    let key = cachePrefix + items.map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
     let entry = await cache.deduped(key: key, ttl: Self.ttl) { [client] in
       (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
     }
-    guard let entry, let body = try? client.decode(CharactersDTO.self, from: entry.payload) else { return nil }
-    return CharactersAnswer(characters: body.titleCharacters, trailers: body.trailerRefs)
+    return entry?.payload
   }
 }
 
@@ -285,6 +359,7 @@ struct CharactersDTO: Decodable {
     let name_ru: String?
     let image: String?
     let lang: String?
+    let mal: Int?
   }
   struct Character: Decodable {
     let name: String
@@ -321,7 +396,8 @@ struct CharactersDTO: Decodable {
         image: item.image.flatMap(URL.init(string:)), isMain: item.main ?? false,
         voices: (item.voices ?? []).map {
           VoiceCredit(name: $0.name, localizedName: $0.name_ru,
-                      photo: $0.image.flatMap(URL.init(string:)), language: $0.lang)
+                      photo: $0.image.flatMap(URL.init(string:)), language: $0.lang,
+                      malPersonId: $0.mal)
         })
     }
   }

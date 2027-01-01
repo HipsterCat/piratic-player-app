@@ -1,4 +1,6 @@
 import Foundation
+import PiraticLogging
+import PiraticMedia
 
 /// Whether the viewer has MyShows switched on in Settings › Integrations.
 public protocol MyShowsAccessProviding: Sendable {
@@ -427,7 +429,7 @@ public final class MyShowsSource: MetadataSource, Sendable {
                      forHTTPHeaderField: "User-Agent")
     let body: [String: Any] = ["jsonrpc": "2.0", "method": method, "params": params, "id": 1]
     request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-    guard let (data, response) = try? await session.data(for: request),
+    guard let (data, response) = try? await session.resolvedData(for: request),
           (response as? HTTPURLResponse)?.statusCode == 200,
           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
     if object["error"] != nil { return MetadataCache.Entry(payload: Data(), isNegative: true) }

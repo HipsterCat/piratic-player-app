@@ -20,6 +20,7 @@ public extension MediaCard {
   /// `id` is the caller's synthetic (negative) rail id, kept outside kino.pub's ids.
   init(unavailableEpisodeID id: Int,
        number: Int,
+       noun: EpisodeNoun = .episode,
        title: String?,
        episodeLabel: String?,
        dateLabel: String?,
@@ -33,6 +34,7 @@ public extension MediaCard {
     let still = pictures.first ?? ""
     let caption = Self.episodeCaption(name: title ?? "",
                                       number: number,
+                                      noun: noun,
                                       episodeLabel: episodeLabel,
                                       dateLabel: dateLabel,
                                       fallbackTitle: episodeLabel ?? "")
@@ -59,11 +61,12 @@ public extension MediaCard {
   /// so platforms cannot drift back to "name only, number on focus".
   package static func episodeCaption(name: String,
                                      number: Int,
+                                     noun: EpisodeNoun = .episode,
                                      episodeLabel: String?,
                                      dateLabel: String?,
                                      fallbackTitle: String) -> (title: String, meta: String?) {
     let meaningful = EpisodeTitle.meaningful(name, number: number)
-    let title = EpisodeText(season: nil, number: number, name: meaningful).listItem()
+    let title = EpisodeText(season: nil, number: number, name: meaningful, noun: noun).listItem()
     let meta = dateLabel.flatMap { $0.isEmpty ? nil : $0 }
     // Keep a non-empty title even if listItem somehow cannot form one.
     return (title.isEmpty ? (episodeLabel ?? fallbackTitle) : title, meta)

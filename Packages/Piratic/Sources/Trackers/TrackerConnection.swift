@@ -23,7 +23,7 @@ public struct TrackerConnection: Sendable {
   }
 
   public static let network: @Sendable (URLRequest) async throws -> (Data, Int) = { request in
-    let (data, response) = try await URLSession.shared.data(for: request)
+    let (data, response) = try await URLSession.shared.resolvedData(for: request)
     return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
   }
 

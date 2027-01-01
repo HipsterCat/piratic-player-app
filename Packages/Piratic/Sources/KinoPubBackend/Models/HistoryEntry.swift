@@ -31,6 +31,16 @@ public struct HistoryEntry: Codable, Hashable, Sendable {
       self.title = title
       self.posters = posters
       self.kinopoisk = kinopoisk
+      if type == "tvshow" { ShowTitles.shared.insert(id) }
+    }
+
+    public init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      self.init(id: try c.decode(Int.self, forKey: .id),
+                type: try c.decodeIfPresent(String.self, forKey: .type),
+                title: try c.decodeIfPresent(String.self, forKey: .title),
+                posters: try c.decodeIfPresent(Posters.self, forKey: .posters),
+                kinopoisk: try c.decodeIfPresent(Int.self, forKey: .kinopoisk))
     }
   }
 

@@ -110,7 +110,7 @@ public final class KinopoiskExtrasService: Sendable {
     let request = URLRequest(url: url)
     let activity = NetworkActivity.begin(request)
     defer { NetworkActivity.end(activity) }
-    let (data, response) = try await session.data(for: request)
+    let (data, response) = try await session.resolvedData(for: request)
     if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
       throw URLError(.badServerResponse)
     }

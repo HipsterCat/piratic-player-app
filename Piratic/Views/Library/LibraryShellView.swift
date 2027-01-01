@@ -505,16 +505,19 @@ struct LibraryShellView: View {
   private var sectionContent: some View {
     if catalog.cards.isEmpty && catalog.isLoading {
       LoadingIndicatorView()
+        .pageStateScrollRoot()
     } else if catalog.cards.isEmpty && catalog.loadFailed {
       UnavailableView(title: "Couldn't Load",
                       systemImage: "wifi.exclamationmark",
                       message: catalog.loadError?.userFacingMessage ?? "Check your connection and try again.".localized,
                       retryTitle: "Try Again",
                       onRetry: { Task { await catalog.refresh() } })
+        .pageStateScrollRoot()
     } else if let empty = paneEmpty(visibleCount: catalog.cards.count) {
       paneUnavailable(empty)
     } else if catalog.cards.isEmpty {
       LoadingIndicatorView()
+        .pageStateScrollRoot()
     } else {
       MediaCardsListView(
         cards: catalog.cards,
@@ -561,6 +564,7 @@ struct LibraryShellView: View {
                     message: empty.messageKey.localized,
                     retryTitle: catalog.canSearchOlderHistory ? "History_SearchOlder" : nil,
                     onRetry: catalog.canSearchOlderHistory ? { catalog.searchOlderHistory() } : nil)
+      .pageStateScrollRoot()
   }
 }
 
