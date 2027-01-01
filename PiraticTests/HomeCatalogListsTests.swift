@@ -127,9 +127,7 @@ final class HomeCatalogListsTests: XCTestCase {
   /// A page of nothing but anime adds no card, and a grid asks on only from a new one.
   func testAnAllAnimePageIsReadPast() async throws {
     func item(_ id: Int, anime: Bool) -> MediaItem {
-      var item = MediaItem.mock(id: id, type: "serial")
-      if anime { item.genres = [TypeClass(id: 25, title: "Аниме", shortTitle: nil)] }
-      return item
+      title(.serial, year: 2020, created: 0, id: id, genres: anime ? [TypeClass(id: 25, title: "Аниме")] : [])
     }
     let pages = [1: [item(1, anime: true), item(2, anime: true)], 2: [item(3, anime: true), item(4, anime: false)], 3: [item(5, anime: false)]]
     func read(_ page: Int) -> PaginatedData<MediaItem> {
@@ -194,9 +192,9 @@ final class HomeCatalogListsTests: XCTestCase {
     XCTAssertFalse(HomeCatalog.isBannerOutdated(drawnFrom: nil, latest: now))
   }
 
-  private func title(_ type: MediaType, year: Int, created: Int, updated: Int = 0) -> MediaItem {
-    MediaItem(id: 1, type: type.rawValue, subtype: "", title: "T", year: year, cast: "", director: "",
-              genres: [], countries: [], voice: nil, duration: KinoPubBackend.Duration(average: 0, total: 0), langs: 0, quality: 0,
+  private func title(_ type: MediaType, year: Int, created: Int, updated: Int = 0, id: Int = 1, genres: [TypeClass] = []) -> MediaItem {
+    MediaItem(id: id, type: type.rawValue, subtype: "", title: "T", year: year, cast: "", director: "",
+              genres: genres, countries: [], voice: nil, duration: KinoPubBackend.Duration(average: 0, total: 0), langs: 0, quality: 0,
               plot: "", imdb: 1, imdbRating: nil, imdbVotes: nil, kinopoisk: nil, kinopoiskRating: nil,
               kinopoiskVotes: nil, rating: 0, ratingVotes: 0, ratingPercentage: 0, views: 0, comments: 0,
               posters: Posters(small: "", medium: "", big: "", wide: ""), trailer: nil, finished: false,
