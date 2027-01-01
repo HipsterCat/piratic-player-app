@@ -24,6 +24,8 @@ final class TitleWaitingTests: XCTestCase {
     let counts = try XCTUnwrap(TitleWaitingClient.decode(Data(answer.utf8)))
     XCTAssertEqual(counts.map(\.source), ["imdb", "must"])
     XCTAssertEqual(counts.first?.count, 48_200)
+    XCTAssertFalse(TitleWaitingClient.isSettled(Data(answer.utf8)))
+    XCTAssertTrue(TitleWaitingClient.isSettled(Data(#"{"waiting":[],"missing":[]}"#.utf8)))
     XCTAssertNil(TitleWaitingClient.decode(Data(#"{"error":"bad_request"}"#.utf8)))
   }
 }

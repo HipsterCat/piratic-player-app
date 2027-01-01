@@ -22,6 +22,8 @@ public final class TitleWaitingClient: Sendable {
   private let client: MetadataHTTPClient
   private let cache: MetadataCache
   private static let ttl: TimeInterval = 60 * 60 * 6
+  /// A service did not answer in time: the worker asks it again within ten minutes.
+  private static let unsettledTTL: TimeInterval = 60 * 10
 
   public init(configuration: MetadataConfiguration,
               client: MetadataHTTPClient = MetadataHTTPClient(),
@@ -35,7 +37,9 @@ public final class TitleWaitingClient: Sendable {
   public func counts(for identity: MediaIdentity) async -> [WaitingCount]? {
     guard let base = configuration.proxyBaseURL, let url = Self.url(base: base, identity: identity) else { return nil }
     let key = "waiting/\(identity.linkedTMDB ?? identity.imdb ?? "")"
-    let entry = await cache.deduped(key: key, ttl: Self.ttl, serveStale: true) { [client] in
+    let held = await cache.entry(for: key, ttl: .infinity)
+    let ttl = held.map { Self.isSettled($0.payload) } == false ? Self.unsettledTTL : Self.ttl
+    let entry = await cache.deduped(key: key, ttl: ttl, serveStale: true) { [client] in
       (try? await client.getData(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
         .map { MetadataCache.Entry(payload: $0) }
     }
@@ -59,6 +63,12 @@ public final class TitleWaitingClient: Sendable {
     var components = URLComponents(url: base.appending(path: "v1/waiting"), resolvingAgainstBaseURL: false)
     components?.queryItems = items
     return components?.url
+  }
+
+  /// Every service the worker asked has answered.
+  static func isSettled(_ data: Data) -> Bool {
+    struct Answer: Decodable { let missing: [String]? }
+    return (try? JSONDecoder().decode(Answer.self, from: data))?.missing?.isEmpty ?? true
   }
 
   static func decode(_ data: Data) -> [WaitingCount]? {

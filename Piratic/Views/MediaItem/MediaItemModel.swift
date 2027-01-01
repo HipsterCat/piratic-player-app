@@ -1470,7 +1470,7 @@ final class MediaItemModel: PlaybackTitle {
   /// Not out yet, but seen: a festival film has real scores months before the cinemas (The
   /// Surgeon, 2027-01-01). IMDb takes no votes before a first showing, so its score, or
   /// Kinopoisk's, is the sign; such a title shows its scores, not who waits for it.
-  var isRatedBeforeRelease: Bool { isUnreleased && ExternalTitle.isRated(externalMetadata) }
+  var isRatedBeforeRelease: Bool { isUnreleased && ExternalTitle.isRated(externalMetadata, card: mediaItem) }
 
   /// In place of the year in the hero's facts, for a title not out yet: its day, its year,
   /// or «Скоро».
@@ -3722,7 +3722,7 @@ final class MediaItemModel: PlaybackTitle {
         await self?.showExternalProgress(progress, external: external, imdb: imdb, generation: generation)
       }
     )
-    if unreleased, ExternalTitle.isRated(all), generation == metadataLoadGeneration {
+    if unreleased, ExternalTitle.isRated(all, card: mediaItem), generation == metadataLoadGeneration {
       all = await metadataService.metadata(for: asking, only: ExternalTitle.ratedEarlySources,
                                            excluding: ExternalTitle.unaskedSources, base: all)
     }
@@ -6237,9 +6237,10 @@ struct ExternalTitle: Hashable, Sendable {
   /// What a title rated before its release is asked besides: the sources that go by its ids.
   static let ratedEarlySources: Set<MetadataSourceID> = [.criticsLive, .trakt, .douban, .simkl]
 
-  /// IMDb or Kinopoisk has a score of it.
-  static func isRated(_ meta: TitleMetadata) -> Bool {
-    (meta.relayedIMDbRating ?? 0) > 0 || (meta.relayedKinopoiskRating ?? 0) > 0
+  /// IMDb or Kinopoisk has a score of it, in the answers or on the card the page was opened from.
+  static func isRated(_ meta: TitleMetadata, card: MediaItem) -> Bool {
+    [meta.relayedIMDbRating, meta.relayedKinopoiskRating, card.imdbRating, card.kinopoiskRating]
+      .contains { ($0 ?? 0) > 0 }
   }
 
   /// Not out yet: TMDB's status says so («Planned», «In Production», «Post Production»,
