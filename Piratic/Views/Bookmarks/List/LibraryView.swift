@@ -352,6 +352,7 @@ struct BookmarkFoldersView: View {
 #if !os(tvOS)
   @State private var folderToDelete: Bookmark?
   @Environment(ErrorHandler.self) private var errorHandler
+  @Environment(\.dismiss) private var dismiss
 #endif
   @Environment(\.dynamicTypeSize) private var typeSize
   @State private var width: CGFloat = 390
@@ -399,7 +400,10 @@ struct BookmarkFoldersView: View {
       let known = BookmarkFoldersStore.shared.folders
       folders = folders.map { shown in known.first { $0.id == shown.id } ?? shown }
     }
-    .onBookmarkFolderDeleted { id in folders.removeAll { $0.id == id } }
+    .onBookmarkFolderDeleted { id in
+      folders.removeAll { $0.id == id }
+      if folders.isEmpty { dismiss() }
+    }
 #endif
     .platformNavigationTitle("BookmarkCollections".localized)
     .background(Color.Piratic.background)
