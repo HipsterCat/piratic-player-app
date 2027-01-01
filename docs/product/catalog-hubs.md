@@ -63,6 +63,10 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   birthplace with its flag and short state: «Sylvester Stallone · 80 лет · 🇺🇸 New York City, NY»; then
   the roles, one capital for the line, a little brighter. The birthday is with the whole biography
   (Sasha, 2026-12-26; `Birthplace`).
+- **prd** — The birthplace has the flag of today's country on every platform, before the place's own
+  words: «🇷🇺 Moscow, Russian SFSR, USSR [now Russia]» (Sasha, 2027-01-02). Born in a state that is no
+  more: today's country from the brackets, then the republic, then a well-known city; a place none of
+  them settles has no flag (`BirthCountry`).
 - **prd** — On Apple TV a company's page and a collection's have the same header: everything from the
   left margin, nothing centred, no focus on it. A company's logo stands over its name. The name is one
   size on all of them and on a person's, the lines under it one style; «Подписаться» is in the top right

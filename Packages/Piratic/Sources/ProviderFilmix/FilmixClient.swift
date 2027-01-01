@@ -24,6 +24,7 @@
 //
 
 import Foundation
+import PiraticLogging
 
 /// The Filmix entry of a title, as the worker matched it.
 public struct FilmixEntry: Codable, Sendable, Equatable {
@@ -168,7 +169,7 @@ public enum FilmixClient {
     if let runtime, runtime > 0 { items.append(URLQueryItem(name: "runtime", value: String(runtime))) }
     components?.queryItems = items
     guard let url = components?.url else { return nil }
-    let (data, response) = try await session.data(from: url)
+    let (data, response) = try await session.resolvedData(for: URLRequest(url: url))
     guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw FilmixError.unreachable }
     return try? JSONDecoder().decode(FilmixEntry.self, from: data)
   }
@@ -229,7 +230,7 @@ public enum FilmixClient {
     let data: Data
     let response: URLResponse
     do {
-      (data, response) = try await session.data(for: request)
+      (data, response) = try await session.resolvedData(for: request)
     } catch is CancellationError {
       throw CancellationError()
     } catch {

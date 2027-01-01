@@ -126,21 +126,27 @@ final class TVSourceStore {
       add(TVSource(kind: .playlist, name: Self.defaultName(for: url), url: url))
     }
     // `-PIRATICAddJellyfin "<url>|<user>|<password>"`: signs in to a test server and adds it
-    // for this launch only, in memory. An Emby server too: it is told by its answer.
-    if let parts = UserDefaults.standard.string(forKey: "PIRATICAddJellyfin")?.components(separatedBy: "|"),
-       parts.count == 3, let url = URL(string: parts[0]) {
+    // for this launch only, in memory. An Emby server too: it is told by its answer. Several
+    // servers are separated by «;»; each goes by the name it gives itself.
+    let testServers = (UserDefaults.standard.string(forKey: "PIRATICAddJellyfin") ?? "")
+      .components(separatedBy: ";").map { $0.components(separatedBy: "|") }
+      .compactMap { parts in parts.count == 3 ? URL(string: parts[0]).map { (url: $0, user: parts[1], password: parts[2]) } : nil }
+    if !testServers.isEmpty {
       Task {
-        let client = JellyfinClient(baseURL: url)
-        guard let info = try? await client.publicInfo(),
-              let session = try? await client.signIn(user: parts[1], password: parts[2]) else { return }
-        let kind: TVSource.Kind = info.product == .emby ? .emby : .jellyfin
-        var source = TVSource(kind: kind, name: kind.title, url: url, accountID: session.userID,
-                              userName: session.userName, token: session.token)
-        // The same id with every launch, so that what is kept of its library is met again.
-        let bytes = Array((url.absoluteString.utf8.reversed() + Array(repeating: UInt8(0), count: 16)).prefix(16))
-        source.id = NSUUID(uuidBytes: bytes) as UUID
-        unsaved.insert(source.id)
-        add(source)
+        // One after another: the rows keep the order of the argument.
+        for server in testServers {
+          let client = JellyfinClient(baseURL: server.url)
+          guard let info = try? await client.publicInfo(),
+                let session = try? await client.signIn(user: server.user, password: server.password) else { continue }
+          let kind: TVSource.Kind = info.product == .emby ? .emby : .jellyfin
+          var source = TVSource(kind: kind, name: info.serverName ?? kind.title, url: server.url, accountID: session.userID,
+                                userName: session.userName, token: session.token)
+          // The same id with every launch, so that what is kept of its library is met again.
+          let bytes = Array((server.url.absoluteString.utf8.reversed() + Array(repeating: UInt8(0), count: 16)).prefix(16))
+          source.id = NSUUID(uuidBytes: bytes) as UUID
+          unsaved.insert(source.id)
+          add(source)
+        }
       }
     }
 #endif

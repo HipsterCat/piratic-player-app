@@ -210,7 +210,7 @@ enum SubtitleHTTP {
     request.timeoutInterval = 15
     let activity = NetworkActivity.begin(request)
     defer { NetworkActivity.end(activity) }
-    let (data, response) = try await session.data(for: request)
+    let (data, response) = try await session.resolvedData(for: request)
     guard let http = response as? HTTPURLResponse else { throw ExternalSubtitleError.httpStatus(-1) }
     switch http.statusCode {
     case 200..<300: return data

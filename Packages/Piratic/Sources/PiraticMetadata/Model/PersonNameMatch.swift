@@ -260,6 +260,57 @@ public enum PersonNameMatch: Sendable {
     }
   }
 
+  // MARK: - Japanese names
+
+  /// A Japanese name as one key, whether it is written in Russian letters («Дзюнъити Сувабэ»,
+  /// «Саяка Хаши») or in Latin ones («Junichi Suwabe», «Satou Takuya»): both are brought to one
+  /// syllable spelling without long vowels, the surname first or last. Names of other languages
+  /// get a key too, which only their own exact copy shares. Nil in any other script.
+  public static func romajiKey(_ name: String) -> String? {
+    // «й» is kept whole: folding takes its breve for a diacritic.
+    let lowered = name.lowercased().precomposedStringWithCanonicalMapping
+    var words: [String] = [""]
+    for character in lowered {
+      if character.isWhitespace {
+        words.append("")
+      } else if let latin = polivanov[character] {
+        words[words.count - 1] += latin
+      } else if let long = longVowels[character] {
+        words[words.count - 1] += long
+      } else if character.isASCII, character.isLetter {
+        words[words.count - 1].append(character)
+      } else if character.isLetter {
+        return nil
+      }
+      // «ъ» between syllables, hyphens and apostrophes say nothing.
+    }
+    let keys = words.filter { !$0.isEmpty }.map { word in
+      romajiFolds.reduce(word) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+    }
+    return keys.isEmpty ? nil : keys.sorted().joined(separator: " ")
+  }
+
+  /// The letters of the Russian system for Japanese, and «ш», «ч», «щ», which fans write in it.
+  private static let polivanov: [Character: String] = [
+    "а": "a", "б": "b", "в": "w", "г": "g", "д": "d", "е": "e", "ё": "yo", "ж": "j", "з": "z",
+    "и": "i", "й": "i", "к": "k", "л": "l", "м": "m", "н": "n", "о": "o", "п": "p", "р": "r",
+    "с": "s", "т": "t", "у": "u", "ф": "f", "х": "h", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "sh",
+    "ъ": "", "ы": "i", "ь": "", "э": "e", "ю": "yu", "я": "ya",
+  ]
+
+  private static let longVowels: [Character: String] = [
+    "ā": "a", "ī": "i", "ū": "u", "ē": "e", "ō": "o", "â": "a", "î": "i", "û": "u", "ê": "e", "ô": "o",
+  ]
+
+  /// In this order: «shi» is «si» and «sho» is «syo» in both alphabets, «дз» is «z» and «j».
+  private static let romajiFolds: [(String, String)] = [
+    ("dz", "z"), ("shi", "si"), ("she", "sye"), ("shy", "sy"), ("sh", "sy"),
+    ("tch", "ch"), ("chi", "ti"), ("chy", "ty"), ("ch", "ty"), ("ts", "t"),
+    ("ji", "zi"), ("jy", "zy"), ("j", "zy"), ("fu", "hu"), ("mb", "nb"), ("mp", "np"),
+    ("ohk", "ok"), ("uhk", "uk"), ("ohn", "on"), ("oht", "ot"),
+    ("ou", "o"), ("oo", "o"), ("uu", "u"),
+  ]
+
   // MARK: - Distances
 
   /// Token `i` of `a` against token `j` of `b`.

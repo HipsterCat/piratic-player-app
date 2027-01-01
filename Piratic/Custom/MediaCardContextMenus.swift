@@ -256,7 +256,8 @@ enum MediaCardContextMenus {
       let episodeLabel = EpisodeText(
         season: watchedSubmenu.season,
         number: watchedSubmenu.episode,
-        seasonCount: watchedSubmenu.seasonCount
+        seasonCount: watchedSubmenu.seasonCount,
+        noun: card.episodeNoun
       ).text(for: .contextMenu)
       let seasonLabel = SeasonText(watchedSubmenu.season)
         .formatted(MediaSurface.contextMenu.textLength)
@@ -267,7 +268,7 @@ enum MediaCardContextMenus {
         children: [
           MediaCardContextAction(
             id: "mark-episode-watched",
-            title: "\("Mark Episode Watched".localized) · \(episodeLabel)",
+            title: "\("Mark Episode Watched".localized(card.episodeNoun)) · \(episodeLabel)",
             systemImage: "checkmark",
             handler: watchedSubmenu.onMarkEpisode
           ),
@@ -279,7 +280,7 @@ enum MediaCardContextMenus {
           ),
           MediaCardContextAction(
             id: "mark-all-episodes-watched",
-            title: "Mark All Episodes Watched".localized,
+            title: "Mark All Episodes Watched".localized(card.episodeNoun),
             systemImage: "checkmark.circle.fill",
             handler: watchedSubmenu.onMarkAllEpisodes
           )

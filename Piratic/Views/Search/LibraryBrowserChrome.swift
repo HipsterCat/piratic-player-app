@@ -360,6 +360,51 @@ struct LibraryFiltersButton: View {
 
 #endif
 
+/// What the viewer's own lists say under the page's title, as «Подписки» says «445 серий»:
+/// «12 фильмов и сериалов» (Sasha, 2027-01-01). Only a whole list's number, never that of the
+/// pages loaded so far. An empty list says nothing.
+enum TitleCountText {
+  /// `kind`: the list holds nothing else. `onlyIsSeries`: what a list of one title holds.
+  static func titles(_ count: Int, kind: MediaKindFilter = .all, onlyIsSeries: Bool? = nil) -> String {
+    guard count > 0 else { return "" }
+    var kind = kind
+    // Russian's «one» is 21 and 61 too («61 фильм и сериал»), so a lone title is named by what
+    // it is, and «Всего 1» until that is known.
+    if count == 1, kind == .all {
+      guard let onlyIsSeries else { return String(format: "Catalog_Total".localized, "1") }
+      kind = onlyIsSeries ? .series : .movies
+    }
+    let key = switch kind {
+    case .all: "Collection.TitleCount %lld"
+    case .series: "SeriesCount"
+    case .movies: "FilmsCount"
+    }
+    return String.localizedStringWithFormat(key.localized, count)
+  }
+
+  /// «12 серий · 3 фильма»: together the number the menu has beside «Загружено».
+  static func downloads(episodes: Int, films: Int) -> String {
+    [episodes > 0 ? episodeCount(episodes, .episode) : nil, films > 0 ? titles(films, kind: .movies) : nil]
+      .compactMap { $0 }.joined(separator: " · ")
+  }
+}
+
+extension View {
+  /// The count under the page's title, where the system has a line for it. nil while it is not
+  /// known: the Mac centres a title that stands alone, so the line is held empty and the title
+  /// does not move when the number comes.
+  @ViewBuilder
+  func titleCount(_ text: String?) -> some View {
+#if os(macOS)
+    navigationSubtitle(text ?? "\u{00A0}")
+#elseif os(iOS)
+    navigationSubtitle(text ?? "")
+#else
+    self
+#endif
+  }
+}
+
 /// The icon left of a sort field, one for every Sort menu off the TV, by the field's title key.
 enum SortMenuIcon {
   static func symbol(for titleKey: String) -> String {

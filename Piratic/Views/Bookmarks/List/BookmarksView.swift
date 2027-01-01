@@ -38,12 +38,15 @@ struct BookmarksView: View {
   var bookmarksRows: some View {
     if catalog.rows.isEmpty && !catalog.isLoaded {
       LoadingIndicatorView()
+        .pageStateScrollRoot()
     } else if catalog.rows.isEmpty && catalog.loadFailed {
       UnavailableView(loadError: catalog.loadError) {
         Task { await catalog.refresh() }
       }
+      .pageStateScrollRoot()
     } else if catalog.rows.isEmpty {
       UnavailableView(title: "No Bookmarks", systemImage: "bookmark", takesFocus: true)
+        .pageStateScrollRoot()
     } else {
       rows
     }
