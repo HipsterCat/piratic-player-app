@@ -2677,10 +2677,11 @@ final class MediaItemModel: PlaybackTitle {
     if hero.externalMetadata.scoreStates != states { hero.externalMetadata.scoreStates = states }
   }
 
-  /// The pass is over: nobody is asked any more.
+  /// The pass is over: nobody is asked any more. A site still waited for never answered, so
+  /// its card says «Нет ответа», not «Оценок нет».
   private func stopAwaitingScores() {
     guard hero.externalMetadata.scoreStates.values.contains(.awaited) else { return }
-    hero.externalMetadata.scoreStates = hero.externalMetadata.scoreStates.filter { $0.value != .awaited }
+    hero.externalMetadata.scoreStates = hero.externalMetadata.scoreStates.mapValues { $0 == .awaited ? .unanswered : $0 }
   }
 
   /// A reload's partial step with what the page already showed under it, so scores and
@@ -3188,8 +3189,11 @@ final class MediaItemModel: PlaybackTitle {
         if asking.imdb == nil, let linked = await metadataService.linkedIdentity(for: asking) {
           asking = linked
         }
-        guard asking.imdb != nil || asking.linkedTMDB != nil else {
-          Logger.metadata.info("TMDB skip kinopub=\(self.mediaItemId): no imdb id, nothing linked")
+        // A Kinopoisk id is enough: a Russian film with no IMDb or TMDB page was asked of
+        // nobody, and its Kinopoisk card said «Оценок нет» over 7.2 from 821 votes
+        // («Ну, Новый год, погоди!», Sasha 2027-01-01).
+        guard asking.canFindTMDB || (asking.kinopoisk ?? 0) > 0 else {
+          Logger.metadata.info("metadata skip kinopub=\(self.mediaItemId): no imdb or kinopoisk id, nothing linked")
           return
         }
         Logger.metadata.info(
@@ -3317,8 +3321,9 @@ final class MediaItemModel: PlaybackTitle {
 
   private func showEarlyMetadata(_ early: TitleMetadata, asking: MediaIdentity, generation: Int,
                                  drawnMilliseconds: Int) {
-    // Without TMDB the caller asks again by the worker's ids; nothing to draw yet.
-    guard generation == metadataLoadGeneration, early.tmdbId != nil else { return }
+    // Without TMDB the caller asks again by the worker's ids; nothing to draw yet. A title
+    // TMDB cannot be asked about is drawn from the others.
+    guard generation == metadataLoadGeneration, early.tmdbId != nil || !asking.canFindTMDB else { return }
     earlyDrawnMilliseconds = drawnMilliseconds
     var early = early
     identity = asking
@@ -3342,7 +3347,8 @@ final class MediaItemModel: PlaybackTitle {
   /// result redoes what the late sources changed.
   private func showProgressMetadata(_ progress: TitleMetadata, asking: MediaIdentity, generation: Int) {
     // Nothing drawn early (no TMDB yet): the caller may ask again by the worker's ids.
-    guard generation == metadataLoadGeneration, earlyMetadata != nil, progress.tmdbId != nil else { return }
+    guard generation == metadataLoadGeneration, earlyMetadata != nil,
+          progress.tmdbId != nil || !asking.canFindTMDB else { return }
     var progress = progress
     if (mediaItem.imdb ?? 0) <= 0 { progress.linkedIMDb = asking.imdb }
     externalMetadata = withConcertRatings(interim(progress))
