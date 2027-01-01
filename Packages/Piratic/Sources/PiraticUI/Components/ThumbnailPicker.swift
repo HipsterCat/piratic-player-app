@@ -78,7 +78,8 @@ public struct ThumbnailPicker<Value: Hashable, Thumbnail: View>: View {
             .font(.callout)
             .fontWeight(isSelected ? .semibold : .regular)
             .foregroundStyle(isSelected ? .primary : .secondary)
-            .multilineTextAlignment(.center)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
         }
         .contentShape(.rect)
       }

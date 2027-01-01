@@ -102,12 +102,7 @@ struct WatchlistView: View {
             SettingsGearToolbarItem(label: "Settings".localized) { showsSettings = true }
           }
         }
-        .sheet(isPresented: $showsSettings) {
-          settings
-            .environment(\.isSettingsSheet, true)
-            // An open sheet does not follow the root from Dark to Light.
-            .piraticAppearancePreference()
-        }
+        .settingsSheet(isPresented: $showsSettings) { settings }
 #endif
   }
 
