@@ -121,10 +121,10 @@ final class IntegrationsTests: XCTestCase {
 
   func testWhatGoesWhere() {
     XCTAssertEqual(Set(Integration.trackers), Set(Integration.allCases.filter { $0.tracking != nil }))
-    XCTAssertEqual(Integration.Tracked.watchingNow.trackers, [.trakt, .wetrakr])
+    XCTAssertEqual(Integration.Tracked.watchingNow.trackers, [.trakt, .wetrakr, .cub])
     XCTAssertEqual(Integration.Tracked.watched.trackers, Integration.trackers)
-    XCTAssertEqual(Integration.Tracked.bookmarks.trackers, [.trakt])
-    XCTAssertEqual(Integration.Tracked.ratings.trackers, Integration.trackers.filter { $0 != .myShows })
+    XCTAssertEqual(Integration.Tracked.bookmarks.trackers, [.trakt, .cub])
+    XCTAssertEqual(Integration.Tracked.ratings.trackers, Integration.trackers.filter { $0 != .myShows && $0 != .cub })
     XCTAssertEqual(Integration.trakt.trackingSwitches.count, 3)
     XCTAssertEqual(Integration.simkl.trackingSwitches.count, 2)
     XCTAssertEqual(Integration.myShows.trackingSwitches.count, 1)
@@ -138,6 +138,14 @@ final class IntegrationsTests: XCTestCase {
     defaults.set(false, forKey: "simklHistoryEnabled")
     XCTAssertFalse(Integration.simkl.isTracking(.watched))
     XCTAssertTrue(Integration.simkl.isTracking(.ratings))
+  }
+
+  func testCUBIsToldOfBookmarksOnlyWhenAsked() {
+    defaults.set("sasha", forKey: "cubUsername")
+    XCTAssertTrue(Integration.cub.isTracking(.watched))
+    XCTAssertFalse(Integration.cub.isTracking(.bookmarks))
+    defaults.set(true, forKey: "cubBookmarksEnabled")
+    XCTAssertTrue(Integration.cub.isTracking(.bookmarks))
   }
 
   /// `Packages/Piratic`.
