@@ -71,6 +71,57 @@ final class ConnectionTestTests: XCTestCase {
     XCTAssertEqual(outcome, .works(host: "cdn", milliseconds: 100, megabitsPerSecond: 20))
   }
 
+  func testServerSpeedFallsBackToTheSpareMachine() async {
+    let outcome = await ConnectionTest.speed(of: .russia) { request, _ in
+      guard request.url!.host!.contains("msk-static-06") else { return Self.broken(.timedOut) }
+      var sample = Self.sample(200, [1, 2, 3])
+      (sample.transferred, sample.transfer) = (5_000_000, 1)
+      return sample
+    }
+    XCTAssertEqual(outcome, .works(host: "speed.msk-static-06.cdntogo.net", milliseconds: 100, megabitsPerSecond: 40))
+  }
+
+  func testAChangeIsSuggestedOnlyAfterASecondLook() async {
+    func measure(_ speeds: [Double]) async -> (outcomes: [ConnectionTest.VideoServer: ConnectionTest.Outcome], asked: Int) {
+      let asked = Counter()
+      let outcomes = await ConnectionTest.servers(current: .netherlands, using: { _, _ in
+        var sample = Self.sample(200, [1, 2, 3])
+        (sample.transferred, sample.transfer) = (5_000_000, 40 / speeds[await asked.next()])
+        return sample
+      }, update: { _, _ in })
+      return (outcomes, await asked.count)
+    }
+    let chance = await measure([10, 40, 50, 20])
+    XCTAssertEqual(ConnectionTest.advice(chance.outcomes, current: .netherlands), .keep(.netherlands))
+    XCTAssertEqual(chance.asked, 4)
+    let real = await measure([10, 40, 12, 20])
+    XCTAssertEqual(ConnectionTest.advice(real.outcomes, current: .netherlands), .choose(.russia))
+    let fine = await measure([40, 40])
+    XCTAssertEqual(fine.asked, 2, "nothing to change, nothing more to download")
+  }
+
+  func testServerAdviceKeepsWhatWorks() {
+    func advice(_ netherlands: Double?, _ russia: Double?, _ current: ConnectionTest.VideoServer?) -> ConnectionTest.ServerAdvice? {
+      func outcome(_ speed: Double?) -> ConnectionTest.Outcome {
+        speed.map { .works(host: "a", milliseconds: 1, megabitsPerSecond: $0) } ?? .failed(host: "a", .silent)
+      }
+      return ConnectionTest.advice([.netherlands: outcome(netherlands), .russia: outcome(russia)], current: current)
+    }
+    XCTAssertEqual(advice(8, 40, .netherlands), .choose(.russia))
+    XCTAssertEqual(advice(nil, 30, .netherlands), .choose(.russia))
+    XCTAssertEqual(advice(30, 200, .netherlands), .keep(.netherlands), "fast enough for 4K")
+    XCTAssertEqual(advice(10, 13, .netherlands), .keep(.netherlands), "not clearly faster")
+    XCTAssertEqual(advice(40, 8, .netherlands), .keep(.netherlands))
+    XCTAssertEqual(advice(40, 8, nil), .choose(.netherlands))
+    XCTAssertEqual(advice(90, 50, nil), .either)
+    XCTAssertEqual(advice(4, 3, .russia), .allSlow)
+    XCTAssertEqual(advice(1.1, 2.6, .netherlands), .allSlow, "a slow line, not a slow server")
+    XCTAssertEqual(advice(nil, 0.2, .netherlands), .allSlow)
+    XCTAssertEqual(advice(4, 3, nil), .allSlow)
+    XCTAssertEqual(advice(nil, nil, .russia), .noneAnswers)
+    XCTAssertNil(ConnectionTest.advice([:], current: nil))
+  }
+
   func testVerdict() {
     let ok = ConnectionTest.Outcome.works(host: "a", milliseconds: 1, megabitsPerSecond: nil)
     let bad = ConnectionTest.Outcome.failed(host: "a", .silent)
@@ -120,4 +171,12 @@ private final class EndlessProtocol: URLProtocol {
   }
 
   override func stopLoading() { lock.withLock { isStopped = true } }
+}
+
+private actor Counter {
+  private(set) var count = 0
+  func next() -> Int {
+    defer { count += 1 }
+    return count
+  }
 }

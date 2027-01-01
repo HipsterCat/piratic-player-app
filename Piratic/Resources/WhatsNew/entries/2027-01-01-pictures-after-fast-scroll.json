@@ -1,7 +1,0 @@
-{
-  "date": "2027-01-01",
-  "kind": "fixed",
-  "platforms": ["iphone", "ipad", "mac", "tv"],
-  "ru": ["После быстрой прокрутки картинки больше не остаются серыми надолго"],
-  "en": ["Pictures no longer stay grey for long after a fast scroll"]
-}

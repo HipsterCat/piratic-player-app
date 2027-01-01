@@ -114,6 +114,66 @@ final class LaunchUITests: XCTestCase {
     #endif
   }
 
+  /// Settings › Network › «Тест соединения»: a guest's run on the real network, then a made-up
+  /// account on the slower server, where one press chooses the other and nothing is sent.
+  @MainActor
+  func testConnectionTest() throws {
+    for (servers, name) in [("NO", "guest"), ("YES", "choose")] {
+      let app = XCUIApplication()
+      app.launchArguments = ["-PIRATICConnectionTestServers", servers, "-PIRATICNoWhatsNew", "YES",
+                             "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+      #if os(tvOS)
+      app.launchArguments += ["-PIRATICInitialTab", "settings", "-PIRATICSettingsPage", "server"]
+      #else
+      app.launchArguments += ["-PIRATICDetailFixture", "networkSettings"]
+      #endif
+      app.launch()
+      func element(_ text: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+      }
+      func press(_ text: String) {
+        #if os(tvOS)
+        for _ in 0..<12 where !hasFocus(text) {
+          XCUIRemote.shared.press(.down)
+          Thread.sleep(forTimeInterval: 0.7)
+        }
+        XCTAssertTrue(hasFocus(text), "never reached \(text)")
+        XCUIRemote.shared.press(.select)
+        #else
+        app.buttons[text].firstMatch.tap()
+        #endif
+      }
+      #if os(tvOS)
+      func hasFocus(_ text: String) -> Bool {
+        app.descendants(matching: .any)
+          .matching(NSPredicate(format: "hasFocus == YES AND label CONTAINS %@", text)).firstMatch.exists
+      }
+      #endif
+      XCTAssertTrue(element("Проверить соединение").waitForExistence(timeout: 30))
+      Thread.sleep(forTimeInterval: 3)
+      press("Проверить соединение")
+      let hint = app.descendants(matching: .any).matching(NSPredicate(
+        format: "label CONTAINS 'для вас быстрее' OR label CONTAINS 'подходят оба' OR label CONTAINS 'серверами видео' OR label CONTAINS 'Ни один сервер'")).firstMatch
+      XCTAssertTrue(hint.waitForExistence(timeout: 150), "no word on the servers")
+      Thread.sleep(forTimeInterval: 1)
+      try shoot(app, "connection-\(name)")
+      #if os(tvOS)
+      XCTAssertTrue(hasFocus("Проверить соединение"), "focus left the button while rows filled")
+      #endif
+      if servers == "YES" {
+        press("Выбрать «Нидерланды»")
+        XCTAssertTrue(element("вам подходит, менять").waitForExistence(timeout: 5))
+        XCTAssertFalse(element("Выбрать «Нидерланды»").exists)
+        Thread.sleep(forTimeInterval: 1)
+        try shoot(app, "connection-chosen")
+        #if os(tvOS)
+        XCTAssertTrue(hasFocus("Сервер видео, Россия"), "focus was lost with the button")
+        #endif
+      }
+      app.terminate()
+    }
+  }
+
   #if os(iOS)
   /// Settings › Downloads: one best dub, or all of them in the chosen languages.
   @MainActor

@@ -1187,6 +1187,12 @@ public enum Artwork {
 }
 
 extension MediaCardContextPreviewSpec {
+  /// Decoded already, nothing is fetched for it.
+  var standIn: PlatformImage? {
+    guard waitsWithCover else { return nil }
+    return artworkURLs.lazy.compactMap { Artwork.standIn(for: $0) }.first
+  }
+
   func loadImage() async -> PlatformImage? {
     if reusesShelfArtwork {
       for url in artworkURLs {

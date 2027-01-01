@@ -354,6 +354,11 @@ class PlayerManager: ObservableObject {
   /// What this playback asked the system player for, and the viewer's picks since — the
   /// line a pick of their own is told apart by (`noteViewerPicks`, `PickWatch`).
   private var audioPicks = PickWatch<AudioTrackSignature>()
+  /// The API row playing now, codec and all: what a move between two copies of one dub is
+  /// told by (`noteDolbyChoice`).
+  private var openedAudioRow: AudioTrackInfo?
+  /// It has been seen playing: until then another row is the selection still on its way.
+  private var sawOpenedAudioRow = false
   /// The dubs a playing download holds (`playableOptions`); nil for a stream.
   private var downloadedAudio: [AVMediaSelectionOption]?
   private var subtitlePicks = PickWatch<SubtitleChoiceSignature>()
@@ -542,6 +547,19 @@ class PlayerManager: ObservableObject {
     return sourceChain[sourceIndex]
   }
 
+  /// The CDN's `hls` link, the last of the chain, carries one dub, and the link says which:
+  /// the one this title opens with rather than the first. Asked again on every prepare, so a
+  /// dub picked meanwhile is the one a reload brings. Other links come back as they are.
+  private func voiced(_ link: URL) -> URL {
+    guard watchMode == .media, !(playItem is ExternalVideo), SingleVoiceStream.isLink(link) else { return link }
+    let rows = playItem.audioTracks
+    let dub = preflight.plan(for: playItem, profile: trackProfile).decision.audio
+      .map { DolbyPreference.track(for: $0, in: rows) }
+    let voiced = SingleVoiceStream.link(link, audio: dub?.index)
+    Logger.app.notice("tracks · one-dub link: item=\(self.playItem.id) audio=\(dub?.index ?? 0) of \(rows.count)")
+    return voiced
+  }
+
   /// The scopes this playback teaches and reads. A trailer teaches nothing; the rest is
   /// `PlaybackPreflight`'s to decide, so a card and the player read the same history.
   private var trackScopes: [TrackMemoryScope] {
@@ -690,7 +708,7 @@ class PlayerManager: ObservableObject {
       sourceIndex = 0
     }
 
-    guard let source = fileURL else {
+    guard let source = fileURL.map(voiced) else {
       Logger.app.error("No playable URL for item \(self.playItem.id) in \(String(describing: self.watchMode)) mode")
       playbackState = .failed("No playable link for this item".localized)
       return
@@ -854,6 +872,8 @@ class PlayerManager: ObservableObject {
     configureExternalMetadata()
 #endif
     audibleGroup = nil
+    openedAudioRow = nil
+    sawOpenedAudioRow = false
     didChooseDefaultAudio = false
     configureDefaultAudioWhenReady()
 #if os(tvOS)
@@ -3631,7 +3651,10 @@ extension PlayerManager {
         self.trackPreferences.noteMenu(menu, in: self.trackScopes)
 
         let refreshed = self.refreshPlan(audioMenu: menu)
-        let chosen = refreshed.decision.audio.flatMap { self.option(for: $0, in: group) }
+        // The dub is decided; AC-3 or AAC of it is the output's question.
+        let opened = refreshed.decision.audio.map { DolbyPreference.track(for: $0, in: menu) }
+        self.openedAudioRow = opened
+        let chosen = opened.flatMap { self.option(for: $0, in: group) }
         if let chosen {
           item.select(chosen, in: group)
         }
@@ -3907,9 +3930,28 @@ extension PlayerManager {
     if let pick = audioPicks.observe(currentAudioSignature, settling: settling) {
       viewerPicked(audio: pick)
     }
+    noteDolbyChoice()
     if let pick = subtitlePicks.observe(currentSubtitleSignature, settling: settling) {
       viewerPicked(subtitle: pick)
     }
+  }
+
+  /// The same dub in its other codec is no new dub, so the history has nothing to write; that
+  /// this device is better off without AC-3, or with it again, is kept apart.
+  private func noteDolbyChoice() {
+    guard audioPicks.isSettled, let opened = openedAudioRow, let group = audibleGroup,
+          let option = currentAudioOption,
+          let index = group.options.firstIndex(where: { $0 == option }),
+          let row = AudioRenditions.pairing(group.options, apiTracks: apiAudioTracks, naming: renditionNaming)[index] else { return }
+    if row == opened {
+      sawOpenedAudioRow = true
+      return
+    }
+    guard sawOpenedAudioRow else { return }
+    openedAudioRow = row
+    guard let avoids = DolbyTwin.avoidsDolby(after: opened, picked: row) else { return }
+    DolbyPreference.avoidsDolby = avoids
+    Logger.app.notice("tracks · the viewer picked \(avoids ? "AAC over AC-3" : "AC-3 over AAC", privacy: .public)")
   }
 
   /// The system's menu may list every dub of the stream a download was made from. One that
