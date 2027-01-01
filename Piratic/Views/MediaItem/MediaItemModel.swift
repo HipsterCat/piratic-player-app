@@ -3584,7 +3584,11 @@ final class MediaItemModel: PlaybackTitle {
       sourceTrailers = extra
       checkTitlePageVideos(meta, generation: generation)
     }
-    let list = found.isEmpty ? TitleCharacter.fromVoiceCast(meta.cast) : TitleCharacter.matched(found, cast: meta.cast)
+    // Off the main actor: an anime of hundreds of voices is compared with a cast as long.
+    let list = await Task.detached(priority: .userInitiated) { [found] in
+      found.isEmpty ? TitleCharacter.fromVoiceCast(meta.cast) : TitleCharacter.matched(found, cast: meta.cast)
+    }.value
+    guard generation == metadataLoadGeneration else { return }
     if list != characters { characters = list }
   }
 

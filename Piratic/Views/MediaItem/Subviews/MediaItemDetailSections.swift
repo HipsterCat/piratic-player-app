@@ -1760,7 +1760,8 @@ extension VoiceCredit {
   /// The voice actor's person page, asked by both spellings.
   func person(sourceItemID: Int?) -> MediaPerson {
     MediaPerson(name: displayName, role: .actor, photoURL: photo, tmdbPersonId: tmdbPersonId,
-                catalogNames: [localizedName, name].compactMap { $0 }, sourceItemID: sourceItemID)
+                catalogNames: [localizedName, name].compactMap { $0 }, sourceItemID: sourceItemID,
+                malPersonId: malPersonId)
   }
 }
 
