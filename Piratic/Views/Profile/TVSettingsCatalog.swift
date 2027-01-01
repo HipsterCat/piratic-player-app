@@ -42,6 +42,7 @@ final class TVSettingsCatalog {
   private let isSignedIn: () -> Bool
   /// Settings › Network › Check Servers: each API host's time to answer.
   private let probe = APIHostProbe()
+  private let personalMirror = PersonalMirrorEntry()
   /// Puts a SwiftUI page in a hosting controller with the environment it needs: hosted
   /// controllers do not inherit SwiftUI's.
   private let host_: (AnyView) -> UIViewController
@@ -549,7 +550,70 @@ final class TVSettingsCatalog {
              kind: .toggle(key: kind.settingsKey))
     }))
     sections.append(TSKSection(title: "API server".localized, rows: apiRows))
+    sections.append(TSKSection(rows: [
+      TSKRow(title: "PersonalMirror_Title".localized,
+             description: "PersonalMirror_Footer".localized,
+             kind: .action(pushes: false) { [unowned self] in
+               if let personal = AppContext.apiHosts.personal {
+                 self.confirmMirrorRemoval(personal)
+               } else {
+                 self.presentMirrorAlert()
+               }
+             },
+             trailingValue: snapshot.personal?.label),
+    ]))
     return sections
+  }
+
+  /// The address, typed here or from the iPhone's keyboard. One that does not answer brings
+  /// the alert back with the reason and the address still in it.
+  private func presentMirrorAlert(draft: String = "", failure: String? = nil) {
+    let alert = UIAlertController(title: "PersonalMirror_Title".localized,
+                                  message: failure ?? "PersonalMirror_Footer".localized, preferredStyle: .alert)
+    alert.addTextField { field in
+      field.placeholder = "name.example.com"
+      field.text = draft
+      field.keyboardType = .URL
+      field.autocorrectionType = .no
+      field.autocapitalizationType = .none
+    }
+    alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+    let add = UIAlertAction(title: "PersonalMirror_Add".localized, style: .default) { [weak self, weak alert] _ in
+      let text = alert?.textFields?.first?.text ?? ""
+      Task { @MainActor in
+        guard let self, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        switch await self.personalMirror.check(text) {
+        case .added: self.host.reloadPages()
+        case .unfamiliar(let url): self.confirmMirror(url)
+        case .notFound: self.presentMirrorAlert(draft: text, failure: "PersonalMirror_NotFound".localized)
+        }
+      }
+    }
+    alert.addAction(add)
+    alert.preferredAction = add
+    host.presentPopup(alert)
+  }
+
+  private func confirmMirror(_ url: URL) {
+    let alert = UIAlertController(title: "PersonalMirror_Confirm_Title".localized,
+                                  message: PersonalMirrorEntry.confirmation(for: url), preferredStyle: .alert)
+    alert.addAction(UIAlertAction(title: "PersonalMirror_Add".localized, style: .default) { [weak self] _ in
+      AppContext.apiHosts.setPersonal(url)
+      self?.host.reloadPages()
+    })
+    alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+    host.presentPopup(alert)
+  }
+
+  private func confirmMirrorRemoval(_ mirror: APIHostPool.Host) {
+    let alert = UIAlertController(title: "PersonalMirror_Title".localized, message: mirror.label,
+                                  preferredStyle: .alert)
+    alert.addAction(UIAlertAction(title: "PersonalMirror_Remove".localized, style: .destructive) { [weak self] _ in
+      AppContext.apiHosts.setPersonal(nil)
+      self?.host.reloadPages()
+    })
+    alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+    host.presentPopup(alert)
   }
 
   private func syncSections() -> [TSKSection] {

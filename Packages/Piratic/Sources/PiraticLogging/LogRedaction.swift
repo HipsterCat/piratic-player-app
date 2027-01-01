@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import Synchronization
 
 public enum LogRedaction {
 
@@ -19,9 +20,23 @@ public enum LogRedaction {
     "uid", "account_email"  // a private Lampac server's viewer id
   ]
 
+  private static let hiddenHosts = Mutex<Set<String>>([])
+
+  /// A host that names the viewer (their own Кинопаб mirror): logs are shared, so they say
+  /// `personal-mirror` in its place.
+  public static func hide(host: String?) {
+    guard let host = host?.lowercased() else { return }
+    hiddenHosts.withLock { _ = $0.insert(host) }
+  }
+
   /// `url` with every sensitive query value replaced by `***`; the rest unchanged.
   public static func redacted(_ url: URL?) -> String {
-    guard let url else { return "?" }
+    guard var url else { return "?" }
+    if let host = url.host?.lowercased(), hiddenHosts.withLock({ $0.contains(host) }),
+       var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+      components.host = "personal-mirror"
+      url = components.url ?? url
+    }
     guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
           let items = components.queryItems, !items.isEmpty else {
       return url.absoluteString
