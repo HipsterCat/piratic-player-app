@@ -374,6 +374,8 @@ struct MainView: View {
       .sheet(isPresented: $showsSettings) {
         settings
           .environment(\.isSettingsSheet, true)
+          // An open sheet does not follow the root from Dark to Light.
+          .piraticAppearancePreference()
       }
 #endif
   }

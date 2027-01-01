@@ -37,11 +37,13 @@ public struct ThumbnailPicker<Value: Hashable, Thumbnail: View>: View {
         Text(title)
         Spacer(minLength: 0)
         HStack(alignment: .top, spacing: ThumbnailMetrics.spacing) { tiles }
+          // Or the row's spacer takes half the width and the names are squeezed.
+          .fixedSize()
       }
       VStack(alignment: .leading, spacing: 12) {
         Text(title)
         HStack(alignment: .top, spacing: 0) {
-          tiles.frame(maxWidth: .infinity)
+          tiles.frame(minWidth: ThumbnailMetrics.size.width, maxWidth: .infinity)
         }
       }
     }
