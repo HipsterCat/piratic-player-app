@@ -41,6 +41,12 @@ enum SettingsDetailRoute: Hashable {
   case languageList(PlaybackLanguageList.Kind)
   /// Downloads › the dubs and subtitles a download takes along.
   case downloadLanguages
+#if !os(macOS)
+  /// About › its pages; the Mac shows them in the info popup.
+  case whatsNew
+  case dataSources
+  case licenses
+#endif
 #if DEBUG
   case streamSurvey
   /// Opens the in-process UI lab (iOS). macOS uses `openWindow` instead.

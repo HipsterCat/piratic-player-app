@@ -29,7 +29,7 @@ struct SettingsRootView: View {
   /// Profile by default on the split (Sasha, Settings UX).
   @State private var selectedCategory: SettingsCategory? = Self.initialCategory
   @State private var detailPath: [SettingsDetailRoute] = []
-  @State private var compactPath = NavigationPath()
+  @State private var compactPath = Self.initialCompactPath
   @State private var searchText = ""
   @State private var isSearchPresented = false
 #endif
@@ -51,6 +51,17 @@ struct SettingsRootView: View {
 #endif
     return .account
   }
+
+#if os(iOS) || os(visionOS)
+  /// On iPhone the same argument pushes the pane over the list.
+  private static var initialCompactPath: NavigationPath {
+    var path = NavigationPath()
+#if DEBUG
+    if UserDefaults.standard.string(forKey: "PIRATICSettingsCategory") != nil { path.append(initialCategory) }
+#endif
+    return path
+  }
+#endif
 
   var body: some View {
 #if os(macOS)
@@ -489,6 +500,17 @@ struct SettingsRootView: View {
       DownloadLanguagesView()
 #if os(iOS) || os(visionOS)
         .navigationTitle("DownloadsSettings_Languages")
+#endif
+#if !os(macOS)
+    case .whatsNew:
+      WhatsNewPage()
+        .navigationTitle("What's new")
+    case .dataSources:
+      DataSourcesPage()
+        .navigationTitle("Data sources")
+    case .licenses:
+      AboutTextPage { OpenSourceLicensesView() }
+        .navigationTitle("Licenses")
 #endif
 #if DEBUG
     case .streamSurvey:

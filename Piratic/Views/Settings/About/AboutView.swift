@@ -3,84 +3,244 @@
 //  Piratic
 //
 //  About on iOS, iPadOS and macOS (tvOS draws the same rows in TVSettingKit,
-//  `TVSettingsCatalog.aboutSections`): the version as plain text, What's New and the
-//  licences in the shared info popup.
+//  `TVSettingsCatalog.aboutSections`): the app's icon, the version as plain text; What's
+//  New, the data sources and the licences are pages on iOS, the shared info popup on the Mac.
 //
 
-import SwiftUI
+import PiraticMedia
 import PiraticUI
+import SwiftUI
 
+#if !os(tvOS)
 struct AboutView: View {
+#if os(macOS)
   @AppStorage("selectedLanguage") private var selectedLanguage: String = (
     Locale.current.language.languageCode?.identifier ?? "ru"
   )
   @State private var showsHistory = false
   @State private var showsLicenses = false
+  @State private var showsSources = false
+#endif
+#if DEBUG
+  private let look = AboutLook(rawValue: UserDefaults.standard.string(forKey: "PIRATICAboutLook") ?? "") ?? .icon
+#else
+  private let look = AboutLook.icon
+#endif
 
   var body: some View {
-    List {
-      Section {
-        VStack(spacing: 12) {
-          Image(systemName: "play.rectangle.fill")
-            .font(.title)
-            .foregroundStyle(.secondary)
-
-          Text(Bundle.main.appDisplayName)
-            .font(.title3.weight(.semibold))
+    Form {
+      switch look {
+      case .icon:
+        Section {
+          versionRows
+        } header: {
+          AboutIconHeader()
+        } footer: {
+          macButtons
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
+      case .card:
+        Section {
+          AboutCardHeader()
+        } footer: {
+          macButtons
+        }
+      case .banner:
+        Section {
+          AboutBannerHeader()
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.black)
+        } footer: {
+          macButtons
+        }
       }
 
-      Section {
-        LabeledContent("Version") {
-          Text(verbatim: "\(Bundle.main.appVersionLong) (\(Bundle.main.appBuild))")
-#if !os(tvOS)
-            .textSelection(.enabled)
-#endif
-        }
-        // The version stays 1.0.1 build after build: the day and time it was built tell
-        // which commits it has (Sasha, 2026-12-14: «думаешь у меня версия старая?»).
-        if let builtAt = LogExport.builtAt {
-          LabeledContent("Built") {
-            Text(builtAt, format: .dateTime.day().month(.wide).year().hour().minute())
-#if !os(tvOS)
-              .textSelection(.enabled)
-#endif
-          }
-        }
 #if !os(macOS)
-        aboutActions
-#endif
-      } footer: {
-#if os(macOS)
-        SettingsGroupFooter {
-          EmptyView()
-        } buttons: {
-          aboutActions
-        }
-#endif
-      }
-
       Section {
-        DataSourcesAttributionView()
+        pageRow("What's new", icon: "sparkles", color: .orange, route: .whatsNew)
+        pageRow("Data sources", icon: "square.stack.3d.up.fill", color: .blue, route: .dataSources)
+        pageRow("Licenses", icon: "doc.text.fill", color: .gray, route: .licenses)
       }
+#endif
     }
+    .formStyle(.grouped)
     .platformNavigationTitle("About")
   }
 
   @ViewBuilder
-  private var aboutActions: some View {
-    Button("What's new") { showsHistory = true }
-      .infoPopup(Text("What's new"), isPresented: $showsHistory) {
-        ChangelogHistory(languageCode: selectedLanguage)
+  private var versionRows: some View {
+    LabeledContent("Version") {
+      Text(verbatim: AboutVersion.number)
+        .textSelection(.enabled)
+    }
+    // The version stays 1.0.1 build after build: the day and time it was built tell
+    // which commits it has (Sasha, 2026-12-14: «думаешь у меня версия старая?»).
+    if let builtAt = AboutVersion.builtAt {
+      LabeledContent("Built") {
+        Text(verbatim: builtAt)
+          .textSelection(.enabled)
       }
-    Button("Licenses") { showsLicenses = true }
-      .infoPopup(Text("Licenses"), isPresented: $showsLicenses) {
-        OpenSourceLicensesView()
+    }
+  }
+
+#if os(macOS)
+  private var macButtons: some View {
+    SettingsGroupFooter {
+      EmptyView()
+    } buttons: {
+      Button("What's new") { showsHistory = true }
+        .infoPopup(Text("What's new"), isPresented: $showsHistory) {
+          ChangelogHistory(languageCode: selectedLanguage)
+        }
+      Button("Data sources") { showsSources = true }
+        .infoPopup(Text("Data sources"), isPresented: $showsSources) {
+          DataSourcesAttributionView()
+        }
+      Button("Licenses") { showsLicenses = true }
+        .infoPopup(Text("Licenses"), isPresented: $showsLicenses) {
+          OpenSourceLicensesView()
+        }
+    }
+  }
+#else
+  private var macButtons: some View { EmptyView() }
+
+  /// A page of its own, so the row has the system's arrow (Sasha, 2027-01-01).
+  private func pageRow(_ title: LocalizedStringKey, icon: String, color: Color,
+                       route: SettingsDetailRoute) -> some View {
+    NavigationLink(value: route) {
+      if look == .icon {
+        Text(title)
+      } else {
+        Label {
+          Text(title)
+        } icon: {
+          SettingsIconView(systemImage: icon, color: color)
+        }
       }
+    }
+  }
+#endif
+}
+
+enum AboutLook: String {
+  case icon, card, banner
+}
+
+enum AboutVersion {
+  static var number: String { "\(Bundle.main.appVersionLong) (\(Bundle.main.appBuild))" }
+
+  static var builtAt: String? {
+    LogExport.builtAt?.formattedForDisplay(.dateTime.day().month(.wide).year().hour().minute())
   }
 }
+
+/// The app's own icon: the Dock's on the Mac, the Home Screen's elsewhere.
+struct AboutAppIcon: View {
+  var size: CGFloat
+
+  var body: some View {
+#if os(macOS)
+    // AppKit's icon has clear margins around the plate; the frame is the plate's.
+    Image(nsImage: NSApplication.shared.applicationIconImage)
+      .resizable()
+      .frame(width: size * 1.24, height: size * 1.24)
+      .frame(width: size, height: size)
+      .accessibilityHidden(true)
+#else
+    Image("piratic_icon")
+      .resizable()
+      .interpolation(.high)
+      .frame(width: size, height: size)
+      .accessibilityHidden(true)
+#endif
+  }
+}
+
+/// The icon and the name in the middle, above the rows, on the page itself.
+private struct AboutIconHeader: View {
+  var body: some View {
+    VStack(spacing: 12) {
+      AboutAppIcon(size: 96)
+      Text(verbatim: Bundle.main.appDisplayName)
+        .font(.title2.weight(.bold))
+        .foregroundStyle(Color.Piratic.text)
+    }
+    .frame(maxWidth: .infinity)
+    .padding(.bottom, 20)
+    .textCase(nil)
+    .accessibilityElement(children: .combine)
+  }
+}
+
+private struct AboutCardHeader: View {
+  var body: some View {
+    HStack(spacing: 16) {
+      AboutAppIcon(size: 72)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(verbatim: Bundle.main.appDisplayName)
+          .font(.title2.weight(.bold))
+        Group {
+          Text("Version \(AboutVersion.number)")
+          if let builtAt = AboutVersion.builtAt { Text(verbatim: builtAt) }
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+        .textSelection(.enabled)
+      }
+    }
+    .padding(.vertical, 6)
+  }
+}
+
+private struct AboutBannerHeader: View {
+  var body: some View {
+    VStack(spacing: 4) {
+      Image("about_mark")
+        .resizable()
+        .scaledToFit()
+        .frame(height: 150)
+        .accessibilityHidden(true)
+      Text(verbatim: Bundle.main.appDisplayName)
+        .font(.title.weight(.bold))
+        .foregroundStyle(.white)
+      Group {
+        Text("Version \(AboutVersion.number)")
+        if let builtAt = AboutVersion.builtAt { Text(verbatim: builtAt) }
+      }
+      .font(.subheadline)
+      .foregroundStyle(.white.opacity(0.65))
+      .textSelection(.enabled)
+    }
+    .frame(maxWidth: .infinity)
+    .padding(.vertical, 24)
+    .background(LinearGradient(colors: [Color(white: 0.17), .black], startPoint: .top, endPoint: .bottom))
+  }
+}
+
+#if !os(macOS)
+/// The popup's text as a page of Settings.
+struct AboutTextPage<Content: View>: View {
+  @ViewBuilder var content: Content
+
+  var body: some View {
+    ScrollView {
+      content
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
+    }
+  }
+}
+
+struct WhatsNewPage: View {
+  @AppStorage("selectedLanguage") private var selectedLanguage: String = (
+    Locale.current.language.languageCode?.identifier ?? "ru"
+  )
+
+  var body: some View {
+    AboutTextPage { ChangelogHistory(languageCode: selectedLanguage) }
+  }
+}
+#endif
 
 #if os(macOS)
 import AppKit
@@ -154,4 +314,5 @@ struct MacWhatsNewWindowContent: View {
     .frame(minWidth: 420, idealWidth: 520, minHeight: 360, idealHeight: 620)
   }
 }
+#endif
 #endif
