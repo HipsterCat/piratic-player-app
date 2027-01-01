@@ -91,6 +91,8 @@ public struct LampacProvider: PlaybackProvider {
     case source
     /// Picked from its list by name; `sameYear` false when its year is the next one or unknown.
     case name(sameYear: Bool)
+    /// By the name alone, the year unknown: the source could not show its list.
+    case nameAlone
   }
 
   public let balancer: LampacBalancer
@@ -129,7 +131,9 @@ public struct LampacProvider: PlaybackProvider {
     let byIDs = balancer.urlByIDs.map { (url: $0, proof: Proof.ids) }
     guard target.isReleased else { return balancer.answersAnyID ? [] : [byIDs].compactMap { $0 } }
     guard balancer.opensAnyNamesake else { return [(balancer.url, .source)] }
-    return [byIDs, (url: balancer.urlOfNamesakes, proof: .source)].compactMap { $0 }
+    // VeoVeo's list fails in Lampac of December 2026 (500: `Spider` counts what it has not made
+    // yet), so what it opens by the name comes last, and only by its length.
+    return [byIDs, (url: balancer.urlOfNamesakes, proof: .source), (url: balancer.url, proof: .nameAlone)].compactMap { $0 }
   }
 
   /// The entry of a source's list that is the title. Asked by ids alone, a list is no answer.
@@ -142,6 +146,8 @@ public struct LampacProvider: PlaybackProvider {
   private func walk(to target: LampacTarget) async -> Walk {
     var last = Walk.missing(seasons: [])
     for start in starts(for: target) {
+      // The list answered without the title: its name alone tells no more.
+      if case .nameAlone = start.proof, case .missing = last { break }
       last = await walk(to: target, from: start.url, start.proof)
       if case .found = last { return last }
       if case .missing(let seasons) = last, !seasons.isEmpty { return last }
@@ -190,18 +196,26 @@ public struct LampacProvider: PlaybackProvider {
   private static func needsLength(_ target: LampacTarget, _ proof: Proof) -> Bool {
     guard target.season == nil, target.episode == nil else { return false }
     if !target.isReleased { return true }
-    if case .name = proof { return (target.minutes ?? 0) > 0 }
-    return false
+    return switch proof {
+    case .ids, .source: false
+    case .name: (target.minutes ?? 0) > 0
+    case .nameAlone: true
+    }
   }
 
   private func hasItsLength(_ request: PlaybackRequest, _ target: LampacTarget, _ proof: Proof) async -> Bool {
-    guard let seconds = await service.length(request) else { return target.isReleased }
+    guard let seconds = await service.length(request) else {
+      if case .nameAlone = proof { return false }
+      return target.isReleased
+    }
     return Self.isLength(seconds / 60, of: target, proof)
   }
 
-  /// A director's cut may be a third longer; a namesake of the next year is told by less. A film
-  /// not out yet often has only its trailer under its ids.
+  /// A director's cut may be a third longer; a namesake of the next year is told by less, and
+  /// one of any year by two minutes (The Surgeon of 2022 is 89, the one of 2027 is 92). A film not
+  /// out yet often has only its trailer under its ids.
   private static func isLength(_ minutes: Double, of target: LampacTarget, _ proof: Proof) -> Bool {
+    if case .nameAlone = proof { return target.minutes.map { abs(minutes - Double($0)) <= 2 } ?? false }
     guard let known = target.minutes, known > 0 else { return minutes >= 40 }
     let share = if case .name(sameYear: false) = proof { 0.1 } else { 0.35 }
     return abs(minutes - Double(known)) <= max(5, Double(known) * share)
@@ -336,6 +350,7 @@ public struct LampacProvider: PlaybackProvider {
   public func playback(of target: LampacTarget, lines: Int? = nil) async throws -> PlaybackRequest {
     var failure = Failure.notFound
     for start in starts(for: target) {
+      if case .nameAlone = start.proof, failure == .notFound { break }
       do {
         return try await open(target, from: start.url, start.proof, voice: voice, lines: lines)
       } catch let error as Failure { failure = error }

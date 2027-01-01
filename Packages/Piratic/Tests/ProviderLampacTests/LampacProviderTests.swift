@@ -239,6 +239,18 @@ final class LampacProviderTests: XCTestCase {
     }
   }
 
+  /// VeoVeo's list answers 500, so its namesake is told by the length alone.
+  func testWithoutAListTheNameNeedsTheExactLength() async throws {
+    for (known, minutes, expected) in [(133, 134, true), (92, 89, false), (92, nil, false), (nil, 92, false)] as [(Int?, Double?, Bool)] {
+      let lampac = try source("veoveo", minutes: minutes) { $0.contains("title") && !$0.contains("similar") ? Self.anyFilm : nil }
+      let target = LampacTarget(titles: ["T"], year: 2025, minutes: known)
+      let facts = await lampac.facts(for: target)
+      XCTAssertEqual(facts.state == .found, expected, "\(minutes ?? -1) for \(known ?? -1)")
+      let failed = await failure(lampac, target)
+      XCTAssertEqual(failed == nil, expected, "\(minutes ?? -1) for \(known ?? -1)")
+    }
+  }
+
   func testAFilmNotOutYetNeedsProof() async throws {
     let target = LampacTarget(titles: ["Хирург", "The Surgeon"], year: 2026, minutes: 92, isReleased: false)
     func state(_ lampac: LampacProvider, _ target: LampacTarget) async -> LampacSourceFacts.State {
