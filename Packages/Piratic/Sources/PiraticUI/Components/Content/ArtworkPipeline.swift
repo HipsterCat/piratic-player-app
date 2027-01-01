@@ -75,8 +75,9 @@ public enum Artwork {
   /// the cache is created with and the number on the screen are the same one.
   ///
   /// Scales with `ProcessInfo.physicalMemory`: ~1/16 of RAM on tvOS/iOS (192 MB on a
-  /// 3 GB Apple TV 4K, matching Plozz), ~1/32 on Mac. Floors keep Apple TV HD and
-  /// small iPhones from going below a working set; caps keep a 5K iMac from eating RAM.
+  /// 3 GB Apple TV 4K, matching Plozz), a flat 256 MB on Mac. Floors keep Apple TV HD and
+  /// small iPhones from going below a working set. The Mac's was up to 512 MB, but Core
+  /// Animation keeps a second copy of what was drawn, which this budget does not count.
   public static let memoryByteLimit: Int = memoryByteLimit(
     physicalMemory: ProcessInfo.processInfo.physicalMemory
   )
@@ -84,13 +85,14 @@ public enum Artwork {
   /// - Parameter physicalMemory: injected so tests can pin a device class without
   ///   reading this process.
   public static func memoryByteLimit(physicalMemory: UInt64) -> Int {
-    let megabytes = Int(physicalMemory / (1024 * 1024))
 #if os(tvOS)
+    let megabytes = Int(physicalMemory / (1024 * 1024))
     return clampMemoryMegabytes(megabytes / 16, minimum: 64, maximum: 192) * 1024 * 1024
 #elseif os(iOS) || os(visionOS)
+    let megabytes = Int(physicalMemory / (1024 * 1024))
     return clampMemoryMegabytes(megabytes / 16, minimum: 128, maximum: 256) * 1024 * 1024
 #else
-    return clampMemoryMegabytes(megabytes / 32, minimum: 256, maximum: 512) * 1024 * 1024
+    return 256 * 1024 * 1024
 #endif
   }
 
@@ -940,6 +942,9 @@ public enum Artwork {
   private enum CacheEvictionObserver {
     static var started = false
     static var tokens: [any NSObjectProtocol] = []
+#if os(macOS)
+    static var idleTrim: Task<Void, Never>?
+#endif
   }
 
   /// Snapshot the screen scale on the main actor for **signposts** (`pixelSize`
@@ -1047,8 +1052,34 @@ public enum Artwork {
         }
       }
     ]
+#elseif os(macOS)
+    // A Mac app is never suspended and gets no background notice: left open behind other
+    // apps, it kept every picture of the session. What is on screen is held by its views.
+    let center = NotificationCenter.default
+    CacheEvictionObserver.tokens = [
+      center.addObserver(forName: NSApplication.didResignActiveNotification,
+                         object: nil, queue: .main) { _ in
+        MainActor.assumeIsolated {
+          CacheEvictionObserver.idleTrim?.cancel()
+          CacheEvictionObserver.idleTrim = Task { @MainActor in
+            try? await Task.sleep(for: inactiveTrimDelay)
+            guard !Task.isCancelled else { return }
+            trimMemoryForBackground()
+          }
+        }
+      },
+      center.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                         object: nil, queue: .main) { _ in
+        MainActor.assumeIsolated { CacheEvictionObserver.idleTrim?.cancel() }
+      }
+    ]
 #endif
   }
+
+#if os(macOS)
+  /// How long the Mac app is behind other apps before its decoded pictures go.
+  static let inactiveTrimDelay: Duration = .seconds(5 * 60)
+#endif
 
   /// Drop every decoded image. Memory warning: the process is about to be jetsam'd.
   public static func trimMemoryForWarning() {
@@ -1629,20 +1660,26 @@ private struct TopAlignedFillProcessor: ImageProcessing, Sendable {
           target.width >= 4, target.height >= 4,
           target.width <= 8192, target.height <= 8192 else { return image }
 #if os(macOS)
-    let src = image.size
-    guard src.width > 0, src.height > 0 else { return image }
+    // A bitmap of exactly `target` pixels. `NSImage.lockFocus` drew at the screen's scale:
+    // on a Retina Mac a 1920 px banner became 3840 px, four times the memory (26.6 MB each,
+    // and as much again in Core Animation's copy; Sasha's memory graph, 2027-01-01).
+    guard let source = ArtworkSRGB.cgImage(of: image), source.width > 0, source.height > 0,
+          let space = CGColorSpace(name: CGColorSpace.sRGB),
+          let context = CGContext(data: nil, width: Int(target.width), height: Int(target.height),
+                                  bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                  bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue
+                                    | CGBitmapInfo.byteOrder32Little.rawValue) else { return image }
+    let src = CGSize(width: source.width, height: source.height)
     let scale = max(target.width / src.width, target.height / src.height)
     let draw = CGRect(x: (target.width - src.width * scale) / 2,
-                      y: target.height - src.height * scale, // AppKit origin is bottom-left; top align
+                      y: target.height - src.height * scale, // origin is bottom-left; top align
                       width: src.width * scale,
                       height: src.height * scale)
-    let out = NSImage(size: target)
-    out.lockFocus()
-    NSColor.black.setFill()
-    NSRect(origin: .zero, size: target).fill()
-    image.draw(in: draw, from: .zero, operation: .copy, fraction: 1)
-    out.unlockFocus()
-    return out
+    context.setFillColor(CGColor(gray: 0, alpha: 1))
+    context.fill(CGRect(origin: .zero, size: target))
+    context.interpolationQuality = .high
+    context.draw(source, in: draw)
+    return context.makeImage().map { NSImage(cgImage: $0, size: target) } ?? image
 #else
     let src = image.size
     guard src.width > 0, src.height > 0 else { return image }

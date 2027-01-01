@@ -128,7 +128,7 @@ final class ArtworkPipelineTests: XCTestCase {
     XCTAssertEqual(Artwork.memoryByteLimit(physicalMemory: 8 * gb), 256 * 1024 * 1024)
 #else
     XCTAssertEqual(Artwork.memoryByteLimit(physicalMemory: 8 * gb), 256 * 1024 * 1024)
-    XCTAssertEqual(Artwork.memoryByteLimit(physicalMemory: 32 * gb), 512 * 1024 * 1024)
+    XCTAssertEqual(Artwork.memoryByteLimit(physicalMemory: 64 * gb), 256 * 1024 * 1024)
 #endif
   }
 
@@ -151,6 +151,31 @@ final class ArtworkPipelineTests: XCTestCase {
     let pixels = Artwork.pixelSize(forPoints: CGSize(width: 1920, height: 1080), mode: .fill)
     XCTAssertLessThanOrEqual(max(pixels.width, pixels.height), 1920 + 0.5)
   }
+
+#if os(macOS)
+  /// The Retina Mac's banners were drawn at twice the asked width: four times the memory.
+  func testTopFillDrawsTheAskedPixelsFromTheTop() throws {
+    let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+    let context = try XCTUnwrap(CGContext(data: nil, width: 1920, height: 1080, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+    context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: 1920, height: 1080))
+    context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+    context.fill(CGRect(x: 0, y: 980, width: 1920, height: 100))
+    var image = NSImage(cgImage: try XCTUnwrap(context.makeImage()), size: CGSize(width: 1920, height: 1080))
+
+    let request = Artwork.request(URL(string: "https://example.com/banner.jpg")!,
+                                  size: CGSize(width: 1728, height: 820), mode: .fillTop)
+    for processor in request.processors { image = try XCTUnwrap(processor.process(image)) }
+
+    let drawn = try XCTUnwrap(ArtworkSRGB.cgImage(of: image))
+    XCTAssertEqual(drawn.width, 1920)
+    XCTAssertEqual(CGFloat(drawn.width) / CGFloat(drawn.height), 1728.0 / 820, accuracy: 0.01)
+    let top = try XCTUnwrap(NSBitmapImageRep(cgImage: drawn).colorAt(x: 960, y: 50))
+    XCTAssertGreaterThan(top.redComponent, 0.9)
+    XCTAssertLessThan(top.blueComponent, 0.1)
+  }
+#endif
 
   func testPixelSizeCapsFitAt1280() {
     Artwork.cacheDisplayScale(2)

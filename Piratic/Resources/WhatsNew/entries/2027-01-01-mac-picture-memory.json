@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "improved",
+  "platforms": ["mac"],
+  "ru": ["Приложение занимает меньше памяти: картинки баннеров больше не хранятся вчетверо крупнее нужного"],
+  "en": ["The app takes less memory: banner pictures are no longer kept four times larger than needed"]
+}
