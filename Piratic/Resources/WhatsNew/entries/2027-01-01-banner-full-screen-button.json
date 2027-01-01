@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad"],
+  "ru": ["Кнопка трейлера на весь экран исчезает сразу, как баннер ушёл при прокрутке"],
+  "en": ["The trailer's full-screen button goes away as soon as you scroll past the banner"]
+}
