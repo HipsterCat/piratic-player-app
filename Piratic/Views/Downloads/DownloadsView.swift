@@ -1059,11 +1059,6 @@ struct DownloadsHeldBackNote: View {
 
 // MARK: - Rows
 
-/// Row title: episode marker inside a series section, else the title itself.
-@MainActor private func downloadHeadline(_ meta: DownloadMeta) -> String {
-  meta.episodeLabel ?? meta.recordedTitle
-}
-
 /// A download's poster: the worker's route for the title in the cover language, as on every
 /// other page; the file stored with the download only without a worker. The stored one is
 /// the Kinopoisk one-sheet picked at download time, English for a title that was new then.
@@ -1072,38 +1067,60 @@ func downloadPosterURL(_ meta: DownloadMeta) -> String? {
     ?? [meta.posterUrl, meta.imageUrl].compactMap { $0 }.first { !$0.isEmpty }
 }
 
-/// Artwork beside a download row, at the row's own type size.
-private struct DownloadArtwork: View {
-  let url: String
-  @ScaledMetric(relativeTo: .body) private var height: CGFloat = 54
+/// A title's name that opens its page, the chevron after it as in a shelf's heading.
+struct DownloadTitleLink: View {
+  let title: String
+  let isSeries: Bool
+  let open: () -> Void
 
   var body: some View {
-    ArtworkImage(url: URL(string: url)) { phase in
-      if let image = phase.image {
-        image.resizable().aspectRatio(contentMode: .fill)
-      } else {
-        Color.secondary.opacity(0.15)
+    Button(action: open) {
+      HStack(spacing: 4) {
+        Text(verbatim: title)
+          .fontWeight(.semibold)
+          .lineLimit(1)
+        Image(systemName: "chevron.forward")
+          .font(.caption.weight(.semibold))
+          .foregroundStyle(.secondary)
       }
+      .contentShape(Rectangle())
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(Text(verbatim: title))
     }
-    .frame(width: height * 2 / 3, height: height)
-    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-    .accessibilityHidden(true)
+    .buttonStyle(.plain)
+    .help(Text((isSeries ? "Downloads_OpenSeries" : "Downloads_OpenTitle").localized))
   }
 }
 
 /// One download in flight: title, what it is and how far, and the ring that pauses it —
-/// the TV app's Activity row. Used by the Downloads list and the Mac's Activity window.
+/// the TV app's Activity row, in the Mac's list of downloads in progress.
 struct DownloadActivityRow: View {
+  enum Place: Equatable {
+    /// Says its own title, the episode under it.
+    case alone
+    /// Under its series' name: the episode only.
+    case underSeries(showsSeason: Bool)
+  }
+
   let activity: DownloadActivity
   @ObservedObject var center: DownloadsCenter
-  var showsArtwork = false
+  var place: Place = .alone
+  let openTitle: () -> Void
 
   var body: some View {
     HStack(spacing: 12) {
-      if showsArtwork { DownloadArtwork(url: downloadPosterURL(activity.meta) ?? "") }
       VStack(alignment: .leading, spacing: 2) {
-        Text(downloadHeadline(activity.meta))
-          .lineLimit(1)
+        switch place {
+        case .alone:
+          DownloadTitleLink(title: activity.meta.recordedTitle, isSeries: activity.meta.isEpisode, open: openTitle)
+          if let episode = activity.meta.episodeLabel {
+            Text(verbatim: episode)
+              .lineLimit(1)
+          }
+        case .underSeries(let showsSeason):
+          Text(verbatim: activity.meta.episodeLabel(showsSeason: showsSeason) ?? activity.meta.recordedTitle)
+            .lineLimit(1)
+        }
         HStack(spacing: 6) {
           if let mark = activity.meta.qualityMark { MediaBadgeImages([mark]) }
           if !status.isEmpty { Text(verbatim: status).lineLimit(1) }
@@ -1125,15 +1142,12 @@ struct DownloadActivityRow: View {
       Spacer(minLength: 8)
       DownloadActivityControl(activity: activity, center: center)
     }
-    .accessibilityElement(children: activity.phase == .failed ? .contain : .combine)
+    // A name that opens a page is an element of its own: one press would mean two things.
+    .accessibilityElement(children: activity.phase == .failed || place == .alone ? .contain : .combine)
   }
 
-  /// The list is flat, so an episode says its series first; a failure's reason follows below.
-  private var status: String {
-    let title = activity.meta.episode == nil && activity.meta.metadata.season == nil ? nil : activity.meta.recordedTitle
-    let state = activity.phase == .failed ? nil : downloadStatusText(activity)
-    return [title, state].compactMap { $0 }.joined(separator: " · ")
-  }
+  /// A failure's reason has its own line below.
+  private var status: String { activity.phase == .failed ? "" : downloadStatusText(activity) }
 }
 
 /// What another source of the title that has it offers after a failure: «Скачать из Plex», or
@@ -1213,6 +1227,7 @@ struct DownloadActivityControl: View {
 struct DownloadActivityMenuItems: View {
   let activity: DownloadActivity
   @ObservedObject var center: DownloadsCenter
+  let openTitle: () -> Void
 
   var body: some View {
     if activity.isActive {
@@ -1234,6 +1249,10 @@ struct DownloadActivityMenuItems: View {
       Label("Cancel Download", systemImage: "xmark")
     }
     .systemDestructiveTint()
+    Divider()
+    Button(action: openTitle) {
+      Label((activity.meta.isEpisode ? "Downloads_OpenSeries" : "Downloads_OpenTitle").localized, systemImage: "info")
+    }
   }
 }
 

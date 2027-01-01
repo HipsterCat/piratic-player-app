@@ -314,6 +314,13 @@ enum LocalBookmarkHome {
     BookmarkQuickAdd.defaultFolder(in: folders) ?? (folders.count == 1 ? folders.first : nil)
   }
 
+  /// Whether «Закладки» is a sidebar row of its own beside these folders: always when none is
+  /// known (before the account's first answer, or an account without any), otherwise only for
+  /// the device's bookmarks that no folder takes in.
+  static func needsOwnRow(beside folders: [Bookmark], hasLocalBookmarks: Bool) -> Bool {
+    folders.isEmpty || (hasLocalBookmarks && folder(in: folders) == nil)
+  }
+
   static func holds(_ folderID: Int) -> Bool {
     folder(in: BookmarkFoldersStore.shared.folders)?.id == folderID
   }

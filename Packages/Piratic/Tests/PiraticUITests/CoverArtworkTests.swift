@@ -3,6 +3,7 @@
 //
 
 import XCTest
+import Nuke
 import PiraticMetadata
 @testable import PiraticUI
 
@@ -343,6 +344,19 @@ final class WorkerWideCardTests: XCTestCase {
     XCTAssertEqual([item.focusImageURL?.absoluteString, item.focusFallbackImageURL?.absoluteString], stills)
     XCTAssertEqual(TVUIKitMediaItemCell.pictureLadder(for: item).suffix(2).map(\.absoluteString), stills)
 #endif
+  }
+
+  @MainActor
+  func testATrailersPeekWaitsWithTheCoverOfItsCard() throws {
+    var card = MediaCard(id: 1, posterURL: medium, title: "Криминал",
+                         landscapeImageURL: "https://covers.example/peek-waits-\(UUID().uuidString).jpg")
+    card.trailer = MediaCardTrailer(tmdbKey: "tv/243214", youTubeKey: "peek-waits", youTubeName: "Official Trailer")
+    let peek = MediaCardContextPreviewSpec.from(card: card, surface: .shelf)
+    XCTAssertNil(peek.standIn)
+
+    let cover = PlatformImage()
+    Artwork.remember(cover, for: try XCTUnwrap(card.artworkLadder.first))
+    XCTAssertTrue(peek.standIn === cover)
   }
 
   func testATrailerYouTubeDoesNotHaveKeepsTheTitlesPicture() {

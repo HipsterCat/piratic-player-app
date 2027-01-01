@@ -77,6 +77,12 @@ class BookmarksCatalog: ObservableObject {
       return
     }
 
+    // The last run's folders and their kept rows first: the list of folders is a request.
+    if folders.isEmpty {
+      folders = Self.shown(BookmarkFoldersStore.shared.folders)
+      assembleRows()
+      isLoaded = !rows.isEmpty
+    }
     await fetchFolders()
 
     // Cached rows first — instant paint on a warm store, still empty on a cold one.
@@ -109,9 +115,7 @@ class BookmarksCatalog: ObservableObject {
       // Unfiltered into the shared store: an empty folder is still one you can file a
       // title in from a card menu, even though this screen has nothing to draw for it.
       BookmarkFoldersStore.shared.adopt(fetched)
-      folders = fetched
-        .filter { LocalBookmarkHome.isFilled($0) }
-        .recentlyUpdatedFirst()
+      folders = Self.shown(fetched)
       foldersFetchFailed = false
       foldersError = nil
     } catch {
@@ -120,6 +124,10 @@ class BookmarksCatalog: ObservableObject {
       foldersFetchFailed = true
       foldersError = error
     }
+  }
+
+  private static func shown(_ folders: [Bookmark]) -> [Bookmark] {
+    folders.filter { LocalBookmarkHome.isFilled($0) }.recentlyUpdatedFirst()
   }
 
   /// A folder the service still counts but returns nothing for never draws — a bare
