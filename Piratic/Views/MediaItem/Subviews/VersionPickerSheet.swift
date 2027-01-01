@@ -882,7 +882,7 @@ struct TVMenuSheet<Rows: View>: View {
     .contentMargins(.horizontal, 72, for: .scrollContent)
     // A scroll view has no height of its own: its content's and margins', up to what the
     // screen holds.
-    .onScrollGeometryChange(for: CGFloat.self) {
+    .onScrollReading(for: CGFloat.self) {
       $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
     } action: { _, height in
       contentHeight = height

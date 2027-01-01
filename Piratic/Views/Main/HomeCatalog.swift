@@ -11,6 +11,9 @@ import PiraticMetadata
 import PiraticUI
 import OSLog
 import PiraticLogging
+#if os(tvOS)
+import Trackers
+#endif
 import Combine
 import Observation
 
@@ -1154,11 +1157,32 @@ class HomeCatalog {
   /// A poster's trailer (`FeatureFlag.tvPosterTrailers`), found as the banner's.
   private func posterTrailer(_ cardID: Int) async -> HeroTrailerStream? {
     guard FeatureFlags.tvPosterTrailersEnabled,
-          let card = pageRows.lazy.flatMap(\.cards).first(where: { $0.id == cardID && !$0.opensCollection }),
-          let stream = await bannerTrailerURL(itemID: card.itemID) else { return nil }
-    KnownTrailers.shared.note(stream, itemID: card.itemID)
+          let card = pageRows.lazy.flatMap(\.cards).first(where: { $0.id == cardID && !$0.opensCollection })
+    else { return nil }
+    if let stream = await bannerTrailerURL(itemID: card.itemID) {
+      KnownTrailers.shared.note(stream, itemID: card.itemID)
+      return stream
+    }
+    guard !Task.isCancelled else { return nil }
+    return await posterShort(itemID: card.itemID)
+  }
+
+  /// A title with no trailer: a viewer's cut of it from CUB, an early one (`CubShots.opening`).
+  /// Not noted in `KnownTrailers`: it is no trailer, the title page must not offer it as one.
+  private func posterShort(itemID: Int) async -> HeroTrailerStream? {
+    if let known = posterShorts[itemID] { return known }
+    var external = ExternalTitle(itemID: itemID)
+    if external == nil {
+      external = await metadataService.catalogTitles?.byKinopub(itemID)?.ids["tmdb"].flatMap(ExternalTitle.init(tmdbKey:))
+    }
+    // Only an answer is remembered, «none» included.
+    guard let external, !Task.isCancelled,
+          let shots = await CubShots.shots(tmdbID: external.tmdbID, isSeries: external.isSeries) else { return nil }
+    let stream = CubShots.opening(of: shots).map { HeroTrailerStream(url: $0.videoURL) }
+    posterShorts[itemID] = .some(stream)
     return stream
   }
+  @ObservationIgnored private var posterShorts: [Int: HeroTrailerStream?] = [:]
 #endif
 
   private func bannerTrailerURL(itemID: Int) async -> HeroTrailerStream? {

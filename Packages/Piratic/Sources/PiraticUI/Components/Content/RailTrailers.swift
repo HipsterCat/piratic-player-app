@@ -81,7 +81,7 @@ private struct RailTrailerObserver: ViewModifier {
         let scrolling = phase != .idle
         if state.isScrolling != scrolling { state.isScrolling = scrolling }
       }
-      .onScrollGeometryChange(for: Int.self) { [count = cards.count] geometry in
+      .onScrollReading(for: Int.self) { [count = cards.count] geometry in
         let insets = geometry.contentInsets
         return RailTrailers.settledIndex(
           offset: geometry.contentOffset.x + insets.leading,
