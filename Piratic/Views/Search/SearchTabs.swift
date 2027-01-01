@@ -435,7 +435,7 @@ struct SourceSearchResults: View {
       } else if search.isLoading || search.answeredQuery != search.query {
         LoadingIndicatorView()
       } else {
-        ContentUnavailableView.search(text: search.query)
+        SearchFoundNothing(text: search.query)
       }
     } else {
       let cards = cards
