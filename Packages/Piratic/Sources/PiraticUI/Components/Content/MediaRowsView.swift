@@ -338,6 +338,10 @@ public struct MediaRowsView: View {
   /// The hero is still under the navigation bar / window toolbar: its titles and
   /// buttons go light over the picture.
   @State private var heroUnderBar = true
+#if os(iOS)
+  /// Light picture under the clock; read by `HeroUnderChrome` alone.
+  @State private var heroTopShade = HeroTopShade()
+#endif
 #if os(macOS)
   /// The rubber band at the page's top, for the hero's picture to fill.
   @State private var heroStretch = HeroStretch()
@@ -510,6 +514,9 @@ public struct MediaRowsView: View {
 #else
     .modifier(HeroUnderChrome(isActive: showsHero, heroUnderBar: heroUnderBar,
                               profile: heroProfile))
+#if os(iOS)
+    .environment(\.heroTopShade, heroTopShade)
+#endif
 #endif
   }
 
@@ -946,6 +953,7 @@ private struct HeroUnderChrome: ViewModifier {
 #if os(iOS)
   /// On screen, not under a pushed page or in a tab not chosen.
   @State private var isShown = false
+  @Environment(\.heroTopShade) private var topShade
 #endif
 
   func body(content: Content) -> some View {
@@ -955,7 +963,7 @@ private struct HeroUnderChrome: ViewModifier {
 #if os(iOS) || os(visionOS)
     content
 #if os(iOS)
-      .preference(key: StatusBarOverDarkKey.self, value: isShown && showsArtworkUnderBar)
+      .preference(key: StatusBarOverDarkKey.self, value: isShown && showsArtworkUnderBar && topShade?.isBright != true)
       .onAppear { isShown = true }
       .onDisappear { isShown = false }
 #endif
