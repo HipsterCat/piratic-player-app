@@ -560,6 +560,33 @@ final class DownloadsCenter: ObservableObject {
     isLiveOrStarting(key: "\(itemID)|\(video.map(String.init) ?? "-")|\(season.map(String.init) ?? "-")")
   }
 
+  /// Whether a menu's «Скачать» has nothing left to do: queued, on its way, paused or on the
+  /// device (Sasha, 2027-01-01: it stood under «Пауза» of the same download). One that failed
+  /// can be asked for again.
+  func holds(itemID: Int, season: Int?, video: Int?) -> Bool {
+    func matches(_ meta: DownloadMeta) -> Bool {
+      Self.names(meta, itemID: itemID, season: season, video: video)
+    }
+    return starting.values.contains(where: matches)
+      || waitingSources.contains { matches($0.meta) }
+      || activities.contains { $0.phase != .failed && matches($0.meta) }
+      || hlsManager.activeDownloads.contains { matches($0.meta) }
+      || downloadManager.activeDownloads.values.contains { matches($0.metadata) }
+      || downloaded.contains { matches($0.meta) }
+  }
+
+  /// Whether some of these episodes are not `holds`: «Скачать сезон» has something to take.
+  func lacksSome(of episodes: [Episode], itemID: Int, season: Int) -> Bool {
+    episodes.contains { !holds(itemID: itemID, season: season, video: $0.number) }
+  }
+
+  /// A film's card may not know its video's number: then any download of the film is it. An
+  /// episode needs both numbers.
+  static func names(_ meta: DownloadMeta, itemID: Int, season: Int?, video: Int?) -> Bool {
+    guard meta.id == itemID, meta.metadata.season == season else { return false }
+    return meta.metadata.video == video || season == nil && (video == nil || meta.metadata.video == nil)
+  }
+
   /// By `HLSDownloadKey`.
   func isLiveOrStarting(key: String) -> Bool {
     starting[key] != nil

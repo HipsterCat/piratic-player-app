@@ -361,8 +361,8 @@ public extension TVUIKitMediaItem {
       return EpisodeText(season: season, number: episode).text(for: .historyRow)
     }()
     let caption: String? = {
-      // How big the series is; its name is on the cover (Sasha, 2026-12-26).
-      if let group = card.playGroup { return group.caption ?? card.title }
+      // How many episodes are folded in it; the series' name is on the cover.
+      if let group = card.playGroup { return group.caption }
       if let playedEpisode { return playedEpisode }
       // «Трейлеры и тизеры»: the name; the day it comes out is on the picture.
       if stackedCaption || card.trailer != nil { return card.title }

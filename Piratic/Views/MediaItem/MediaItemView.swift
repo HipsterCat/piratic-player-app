@@ -755,8 +755,8 @@ struct MediaItemView: View {
         // `-PIRATICOpenDownloadSheet YES`: a series' Download sheet, for its screenshots.
         if UserDefaults.standard.bool(forKey: "PIRATICOpenDownloadSheet") {
           Self.downloadPressed(itemModel, showsSheet: $showsDownloadSheet)
-        } else if TitleEditorSection.launch != nil {
-          imageAdminActions?.onEdit()
+        } else if let section = TitleEditorSection.launch {
+          imageAdminActions?.onEdit(section)
         }
       }
 #endif
@@ -904,8 +904,7 @@ struct MediaItemView: View {
     guard paintsPage else { return nil }
     let item = itemModel.hero.mediaItem
     let target = TitleImagePickerTarget(kinopubID: item.id, imdb: item.imdb,
-                                        title: item.displayTitle, section: TitleEditorSection.launch ?? .overview,
-                                        kinopoisk: item.kinopoisk,
+                                        title: item.displayTitle, kinopoisk: item.kinopoisk,
                                         overview: item.id > 0 ? itemModel.handTexts.source(of: item).plot : nil)
     return imageAdminActions(target: target, kinopoisk: item.kinopoisk, trailers: trailerOptions)
   }
@@ -916,7 +915,11 @@ struct MediaItemView: View {
       target: target,
       kinopoisk: kinopoisk,
       images: appContext.metadataService.images,
-      onEdit: { editorTarget = target },
+      onEdit: { section in
+        var target = target
+        target.section = section
+        editorTarget = target
+      },
       onArtworkChanged: { await itemModel.resetLocalCache() },
       report: { itemModel.hero.hudToast = $0 },
       trailers: trailers,

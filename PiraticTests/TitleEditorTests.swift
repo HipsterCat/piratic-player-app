@@ -53,6 +53,7 @@ final class TitleEditorTests: XCTestCase {
 
   func testSections() {
     XCTAssertEqual(TitleEditorSection.all.map(\.id), ["info", "ids", "overview", "logo", "poster", "cover"])
+    XCTAssertEqual(TitleEditorSection.menuRows.map(\.section), [.info, .ids, .overview])
     XCTAssertEqual(TitleEditorSection(id: "poster"), .image(.poster))
     // A cover and a backdrop share a section.
     XCTAssertEqual(TitleEditorSection(id: "backdrop"), .image(.cover))
