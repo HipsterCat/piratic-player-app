@@ -1707,6 +1707,14 @@ extension TitleCharacter {
   }
 }
 
+extension KnownRole {
+  var displayName: String {
+    let name = TitleCharacter.roleName(AppLanguage.resolvedStoredCode() == "ru" ? (localizedName ?? name) : name)
+    // Wikidata's label for an unnamed part is a common noun: «toymaker».
+    return name.prefix(1).uppercased() + name.dropFirst()
+  }
+}
+
 /// The characters row's header and cards, the same on every platform. With the characters'
 /// art it is «Персонажи»: the art, the character's name, the voice under it; a character
 /// without art keeps its initials. Without art it is «Актёры озвучки»: the actor's photo and
@@ -2073,7 +2081,7 @@ struct CastAvatarView: View {
     String(
       name.split(separator: " ")
         .prefix(2)
-        .compactMap { $0.first }
+        .compactMap { $0.first { $0.isLetter || $0.isNumber } }
         .map { String($0).uppercased() }
         .joined()
         .prefix(2)
