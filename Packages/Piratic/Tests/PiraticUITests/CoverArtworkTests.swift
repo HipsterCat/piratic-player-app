@@ -345,6 +345,19 @@ final class WorkerWideCardTests: XCTestCase {
 #endif
   }
 
+  @MainActor
+  func testATrailersPeekWaitsWithTheCoverOfItsCard() throws {
+    var card = MediaCard(id: 1, posterURL: medium, title: "Криминал",
+                         landscapeImageURL: "https://covers.example/peek-waits-\(UUID().uuidString).jpg")
+    card.trailer = MediaCardTrailer(tmdbKey: "tv/243214", youTubeKey: "peek-waits", youTubeName: "Official Trailer")
+    let peek = MediaCardContextPreviewSpec.from(card: card, surface: .shelf)
+    XCTAssertNil(peek.standIn)
+
+    let cover = PlatformImage()
+    Artwork.remember(cover, for: try XCTUnwrap(card.artworkLadder.first))
+    XCTAssertTrue(peek.standIn === cover)
+  }
+
   func testATrailerYouTubeDoesNotHaveKeepsTheTitlesPicture() {
     var card = MediaCard(id: 1, posterURL: medium, title: "Асока", landscapeImageURL: wide)
     let ladder = card.artworkLadder

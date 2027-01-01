@@ -27,6 +27,9 @@ public struct MediaCardContextPreviewSpec: Equatable, Sendable {
   /// Secondary line under the title — `2026 · Drama`, `В закладках`, `1h 55m`, …
   public let subtitle: String?
   let reusesShelfArtwork: Bool
+  /// A trailer's peek: the title's cover, already on the card, stands in while the video's
+  /// own picture is on its way, so a slow connection never leaves a spinner there.
+  let waitsWithCover: Bool
   /// A poster or banner title: the footer says what the card under the finger said, by
   /// the same Settings › Карточки switches (original title, year, genre, country, scores),
   /// not a line of its own (Sasha, 2026-12-18: «упускает то что было на карточке»).
@@ -38,7 +41,8 @@ public struct MediaCardContextPreviewSpec: Equatable, Sendable {
   }
 
   private init(artworkURLs: [URL], aspect: CardAspect, title: String, subtitle: String?,
-               reusesShelfArtwork: Bool, captionCard: MediaCard?) {
+               reusesShelfArtwork: Bool, waitsWithCover: Bool = false, captionCard: MediaCard?) {
+    self.waitsWithCover = waitsWithCover
     self.captionCard = captionCard
     self.artworkURLs = artworkURLs
     self.aspect = aspect
@@ -48,6 +52,12 @@ public struct MediaCardContextPreviewSpec: Equatable, Sendable {
       let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
       return trimmed.isEmpty ? nil : trimmed
     }
+  }
+
+  /// Decoded already, nothing is fetched for it.
+  @MainActor var standIn: PlatformImage? {
+    guard waitsWithCover else { return nil }
+    return artworkURLs.lazy.compactMap { Artwork.standIn(for: $0) }.first
   }
 
   /// Max art box while loading / before we know the bitmap's ratio.
@@ -97,6 +107,7 @@ public struct MediaCardContextPreviewSpec: Equatable, Sendable {
         title: name ?? card.title,
         subtitle: [name == nil ? nil : card.title, card.overlayLabel].compactMap { $0 }.joined(separator: " · "),
         reusesShelfArtwork: false,
+        waitsWithCover: true,
         captionCard: nil)
     }
 
@@ -230,10 +241,12 @@ public struct MediaCardContextPreview: View {
   @State private var image: Image?
   @State private var artFrame: CGSize
   @State private var loadFailed = false
+  @State private var isLoaded = false
 
   public init(spec: MediaCardContextPreviewSpec) {
     self.spec = spec
     _artFrame = State(initialValue: spec.artSize)
+    _image = State(initialValue: spec.standIn.map(Image.init(platformImage:)))
   }
 
   public var body: some View {
@@ -247,6 +260,9 @@ public struct MediaCardContextPreview: View {
             image
               .resizable()
               .scaledToFill()
+              // The cover cross-fades into the video's picture.
+              .id(isLoaded)
+              .transition(.opacity)
           } else if !loadFailed {
             ProgressView()
               .controlSize(.regular)
@@ -292,14 +308,18 @@ public struct MediaCardContextPreview: View {
 
   @MainActor
   private func loadArt() async {
-    image = nil
+    image = spec.standIn.map(Image.init(platformImage:))
     loadFailed = false
+    isLoaded = false
     artFrame = spec.artSize
     let loaded = await spec.loadImage()
     guard !Task.isCancelled else { return }
     if let loaded {
       artFrame = spec.artDisplaySize(forImageSize: loaded.size)
-      image = Image(platformImage: loaded)
+      withAnimation(spec.waitsWithCover ? .easeInOut(duration: 0.25) : nil) {
+        isLoaded = true
+        image = Image(platformImage: loaded)
+      }
     } else {
       loadFailed = true
     }
