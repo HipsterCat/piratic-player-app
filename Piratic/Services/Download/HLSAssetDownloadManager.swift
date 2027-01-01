@@ -428,8 +428,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   /// dub's forced subtitles: each selection more is a playlist more to ask Кинопаб for.
   private func bestSelections(of meta: DownloadMeta, preferred: AVMediaSelection,
                               audible: AVMediaSelectionGroup?,
-                              legible: AVMediaSelectionGroup?) async -> [AVMediaSelection] {
-    if let audible { await RenditionNames.load(audible) }
+                              legible: AVMediaSelectionGroup?) -> [AVMediaSelection] {
     let profile = PlaybackSession.trackProfile(for: meta)
     let audio = audible?.options ?? []
     let subtitles = legible?.options ?? []
@@ -483,13 +482,14 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     }
 
     let audibleGroup = try? await asset.loadMediaSelectionGroup(for: .audible)
+    // Before anything ranks a dub by name.
+    if let audibleGroup { await RenditionNames.load(audibleGroup) }
     let legibleGroup = try? await asset.loadMediaSelectionGroup(for: .legible)
 
     guard !Task.isCancelled else { return false }
     var mediaSelections: [AVMediaSelection] = []
     if narrow || DownloadLanguages.onlyBest {
-      let best = await bestSelections(of: meta, preferred: preferred, audible: audibleGroup, legible: legibleGroup)
-      guard !Task.isCancelled else { return false }
+      let best = bestSelections(of: meta, preferred: preferred, audible: audibleGroup, legible: legibleGroup)
       mediaSelections = narrow ? Array(best.prefix(1)) : best
     } else if let baseSelection = preferred.mutableCopy() as? AVMutableMediaSelection {
       let wanted = DownloadTrackFilter()
