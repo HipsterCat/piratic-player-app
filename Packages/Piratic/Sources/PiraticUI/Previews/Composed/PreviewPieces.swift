@@ -115,7 +115,7 @@ struct PreviewEpisodeRail: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       SectionHeader(title: "2 сезон", count: "\(PreviewSample.episodes.count)", showsChevron: true, leadingInset: inset)
-      BlockRail(inset: inset, snapLimit: .never) {
+      BlockRail(inset: inset) {
         ForEach(PreviewSample.episodes) { card in
           PreviewWideCard(card: card).frame(width: PreviewLayout.episodeWidth)
         }

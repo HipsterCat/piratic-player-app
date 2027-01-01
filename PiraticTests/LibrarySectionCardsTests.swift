@@ -101,7 +101,7 @@ final class LibrarySectionCardsTests: XCTestCase {
   /// what is listed once the last page is in.
   @MainActor
   func testFolderTitleCountIsTheWholeFolders() async {
-    func items(_ ids: Range<Int>) -> [MediaItem] { ids.map { MediaItem.mock(id: $0) } }
+    @Sendable func items(_ ids: Range<Int>) -> [MediaItem] { ids.map { MediaItem.mock(id: $0) } }
     let folder = Bookmark(id: 77_001, title: "F", views: 0, count: "25", created: 0, updated: 0)
     let model = BookmarkModel(bookmark: folder,
                               itemsService: VideoContentServiceMock(bookmarkItems: { _, page in

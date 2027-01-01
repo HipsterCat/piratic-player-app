@@ -4759,7 +4759,7 @@ final class MediaItemModel: PlaybackTitle {
   private static let collectionShelfLimit = 3
 
   /// Something of this title was played or marked here or on kino.pub: only then does
-  /// «…» offer «Убрать из Недавно просмотренных». It used to be there on every page, even
+  /// «…» offer «Удалить из истории просмотров». It used to be there on every page, even
   /// for titles never watched (Sasha, 2026-12-16).
   var isInWatchHistory: Bool {
     if external != nil { return false }  // nothing of kino.pub's to remove
