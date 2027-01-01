@@ -213,17 +213,18 @@ final class SubscriptionCalendar {
         // Followed there and not in its list: watched to the end, until Кинопаб names the episodes.
         if copy.askedAt == nil, followed.contains(copy.kinopubID) { continue }
       }
-      guard let answer = Self.ref(follow).flatMap({ known[$0] }) else { continue }
+      let answer = Self.ref(follow).flatMap { known[$0] }
       if let handed = LocalFollowCopies.shared.unsettled(follow.itemID) {
-        // An answer from long before would name the wrong episodes, for good: the number alone
-        // is right until a fresh one comes.
-        guard answer.askedAt > handed.at.addingTimeInterval(-24 * 60 * 60),
+        // With no answer yet, or one from long before, which would name the wrong episodes for
+        // good, the number alone is right: the series stays in the list while the calendar loads.
+        guard let answer, answer.askedAt > handed.at.addingTimeInterval(-24 * 60 * 60),
               let released = answer.released(now: handed.at) else {
           if handed.left > 0 { next[follow.itemID] = handed.left }
           continue
         }
         LocalFollowCopies.shared.settle(follow.itemID, released: released)
       }
+      guard let answer else { continue }
       let progress = AppContext.shared.localProgressStore
       // Marked in the episode list or played to the end, on its page or on Кинопаб's.
       let watched = LocalFollowCopies.shared.watched(itemID: follow.itemID, progress: progress)
@@ -246,6 +247,7 @@ final class SubscriptionCalendar {
   private func followMarks() {
     withObservationTracking {
       _ = EpisodeMarkStore.shared.marks
+      _ = LocalFollowCopies.shared.copies
     } onChange: { [weak self] in
       Task { @MainActor in
         self?.countLocalEpisodes()

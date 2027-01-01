@@ -659,7 +659,7 @@ enum MediaCardContextMenus {
       surface: surface,
       bookmarkFolders: folderOptions,
       onPlay: onPlay,
-      onDownload: menu.canDownload(card) ? { menu.download(card) } : nil,
+      onDownload: menu.offersDownload(card) ? { menu.download(card) } : nil,
       onPlayTrailer: { menu.playTrailer(card, pushRoute: pushRoute) },
       onGoToTitle: includeGoToTitle ? { pushRoute(.detailsById(card.itemID)) } : nil,
       onOpenInNewWindow: newWindowAction(

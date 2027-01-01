@@ -60,6 +60,43 @@ final class LocalFollowCopiesTests: XCTestCase {
     XCTAssertEqual(copies.watched(itemID: follow, marks: marks, progress: progress), [])
   }
 
+  /// «Футурама»: nine seasons marked on Кинопаб's page took nine episodes off the count, for
+  /// the one finished record each season's mark leaves here.
+  func testASeasonsMarkOnKinoPubsPageCountsEveryEpisodeAtOnce() {
+    let marks = EpisodeMarkStore(defaults: defaults, cloud: nil)
+    let copies = LocalFollowCopies(defaults: defaults)
+    let progress = progress()
+    copies.place([follow: kinopub])
+    var item = MediaItem.mock(id: kinopub)
+    item.seasons = nil
+    copies.take(item)
+    XCTAssertNil(copies.copies[follow]?.askedAt, "no episodes in it: nothing was said")
+
+    func season(watched: Int) -> Season {
+      Season(id: 1, title: "", number: 1, watching: SeasonWatching(status: 0), episodes: (1...9).map {
+        Episode(id: 10 + $0, title: "", thumbnail: "", duration: 2_400, tracks: 1, number: $0, ac3: 0,
+                audios: [], watched: watched, watching: EpisodeWatching(status: 0, time: 0),
+                subtitles: [], files: [])
+      })
+    }
+    progress.recordFinished(mediaId: kinopub, duration: 2400, season: 1, episode: 9)
+    XCTAssertEqual(copies.watched(itemID: follow, marks: marks, progress: progress), [number(9)])
+    item.seasons = [season(watched: 1)]
+    copies.take(item)
+    XCTAssertEqual(copies.watched(itemID: follow, marks: marks, progress: progress), Set((1...9).map(number)))
+    XCTAssertEqual(LocalFollowCopies(defaults: defaults).copies, copies.copies, "kept for the next launch")
+
+    progress.recordUnwatched(mediaId: kinopub, duration: 2400, season: 1, episode: 9)
+    item.seasons = [season(watched: 0)]
+    copies.take(item)
+    XCTAssertEqual(copies.watched(itemID: follow, marks: marks, progress: progress), [])
+
+    item = MediaItem.mock(id: 5)
+    item.seasons = [season(watched: 1)]
+    copies.take(item)
+    XCTAssertEqual(copies.watched(itemID: follow, marks: marks, progress: progress), [], "another series")
+  }
+
   func testAskedAFewAtATimeTheLongestAgoFirst() {
     let copies = LocalFollowCopies(defaults: defaults)
     copies.place(Dictionary(uniqueKeysWithValues: (1...7).map { (-$0, $0) }))

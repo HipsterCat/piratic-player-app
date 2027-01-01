@@ -840,8 +840,8 @@ final class TVPageGeometryUITests: XCTestCase {
     app.terminate()
   }
 
-  /// History has no Sort. «Объединять сериалы» in its View Options makes every series one
-  /// card; Select opens it out into its episodes with focus staying put, and again closes it.
+  /// History has no Sort. «Объединять сериалы» in its View Options folds episodes of a
+  /// series in a row into one card; Select opens the page of those episodes, and Menu comes back to the card.
   func testLibraryHistoryCombinesShows() throws {
     let app = XCUIApplication()
     app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", "dark",
@@ -869,21 +869,22 @@ final class TVPageGeometryUITests: XCTestCase {
       press(.down, wait: 1)
       XCTAssertFalse(options.hasFocus, "Down never entered the cards")
     }
-    // A series' «3 сезона, 27 серий»; an episode's own line says «серия».
+    // A folded run's «1 сезон, 6 серий»; an episode's own line says «серия».
     let totals = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", ".*\\d+ (серий|серии).*"))
     XCTAssertEqual(totals.count, 0)
     try switchCombining("lib-history-1-menu")
     for _ in 0..<6 { press(.left, wait: 0.4); if sidebarRowHasFocus(in: app) { press(.right, wait: 1); break } }
     try shoot(app, name: "lib-history-2-combined")
     let combined = totals.count
-    XCTAssertGreaterThan(combined, 0, "no card says how big its series is")
+    XCTAssertGreaterThan(combined, 0, "no card counts its episodes")
 
     press(.select, wait: 2)
     try shoot(app, name: "lib-history-3-opened")
-    XCTAssertTrue(app.collectionViews["piratic.page.library"].exists, "Select left History")
-    XCTAssertFalse(sidebarRowHasFocus(in: app), "opening out lost focus: \(focusDescription(app))")
-    press(.select, wait: 2)
+    XCTAssertTrue(app.collectionViews["piratic.page.historyRun"].waitForExistence(timeout: 5), "Select opened no list")
+    press(.menu, wait: 2)
     try shoot(app, name: "lib-history-4-closed")
+    XCTAssertTrue(app.collectionViews["piratic.page.library"].exists, "Menu left History")
+    XCTAssertFalse(sidebarRowHasFocus(in: app), "coming back lost focus: \(focusDescription(app))")
     XCTAssertEqual(totals.count, combined)
 
     try switchCombining("lib-history-5-menu-on")
