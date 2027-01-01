@@ -162,8 +162,8 @@ public enum ConnectionTest {
     let (best, other) = (ranked[0], ranked[1])
     guard speed(best) > 0 else { return .noneAnswers }
     let isClear = speed(best) >= speed(other) * clearlyFaster
+    if speed(other) > 0, speed(best) < slowMegabits { return .allSlow }
     if isClear, speed(other) < plentyMegabits, current != best { return .choose(best) }
-    if speed(best) < slowMegabits { return .allSlow }
     return current.map { .keep($0) } ?? .either
   }
 

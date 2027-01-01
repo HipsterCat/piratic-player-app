@@ -96,6 +96,8 @@ final class ConnectionTestTests: XCTestCase {
     XCTAssertEqual(advice(40, 8, nil), .choose(.netherlands))
     XCTAssertEqual(advice(90, 50, nil), .either)
     XCTAssertEqual(advice(4, 3, .russia), .allSlow)
+    XCTAssertEqual(advice(1.1, 2.6, .netherlands), .allSlow, "a slow line, not a slow server")
+    XCTAssertEqual(advice(nil, 3, .russia), .keep(.russia))
     XCTAssertEqual(advice(4, 3, nil), .allSlow)
     XCTAssertEqual(advice(nil, nil, .russia), .noneAnswers)
     XCTAssertNil(ConnectionTest.advice([:], current: nil))
