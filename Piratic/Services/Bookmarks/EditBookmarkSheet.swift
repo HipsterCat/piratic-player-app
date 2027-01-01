@@ -5,7 +5,8 @@
 //  «Изменить закладку» — Safari's Edit Bookmark sheet, opened from the chevron of the
 //  «Добавлено в Закладки ⌄» banner (Sasha, 2026-12-07, with Safari iOS screenshots):
 //  the trash leading, the ✓ trailing, the title's card, «Папки» with the folder it is in
-//  checked and «Показать все места…», which opens «Новая папка» and every folder.
+//  checked and «Показать все места…», which opens «Новая папка» and every folder. With no
+//  other folder to show, «Новая папка» stands there instead.
 //  One location, as in Safari: ✓ leaves the title in the checked folder alone.
 //
 
@@ -93,7 +94,7 @@ struct EditBookmarkSheet: View {
         Section {
           ForEach(checkedFolders) { folderRow($0) }
 #if !os(macOS)
-          if canPick {
+          if canPick, hasOtherFolders {
             showAllButton
               .frame(maxWidth: .infinity)
           }
@@ -106,11 +107,16 @@ struct EditBookmarkSheet: View {
           if canPick {
             HStack {
               Spacer()
-              showAllButton
+              if hasOtherFolders { showAllButton } else { newFolderButton }
             }
           }
 #endif
         }
+#if !os(macOS)
+        if canPick, !hasOtherFolders {
+          newFolderSection
+        }
+#endif
       }
     }
     .formStyle(.grouped)
@@ -148,15 +154,11 @@ struct EditBookmarkSheet: View {
 
   private func card(_ subject: BookmarkSubject) -> some View {
     HStack(spacing: 14) {
-      Group {
+      // The plate stays under the poster: a title nobody has a poster for leaves no hole.
+      ZStack {
+        ArtworkPlate()
         if !subject.posters.isEmpty {
           FallbackRemoteImage(urls: subject.posters, contentMode: .fill, size: Self.posterSize)
-        } else {
-          Image(systemName: "film")
-            .font(.title2)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(.quaternary)
         }
       }
       .frame(width: Self.posterSize.width, height: Self.posterSize.height)
@@ -253,6 +255,9 @@ struct EditBookmarkSheet: View {
     let symbol: String
   }
 
+  /// «Закладки» wears the sidebar's and the banner's glyph, not Safari's book.
+  private static let bookmarksGlyph = "bookmark"
+
   private static let posterSize = CGSize(width: 44, height: 66)
 
   private var subject: BookmarkSubject? {
@@ -262,15 +267,18 @@ struct EditBookmarkSheet: View {
   /// A TMDB title lives only in the device's list: nothing to move it to.
   private var canPick: Bool { !banner.isLocal }
 
+  /// Something for «Показать все места…» to show beside the checked folder.
+  private var hasOtherFolders: Bool { orderedFolders.contains { $0.id != selected } }
+
   /// «Закладки» first, as Safari keeps its Bookmarks on top; the rest newest first.
   private var orderedFolders: [Folder] {
     if banner.isLocal {
-      return [Folder(id: LocalBookmarkStore.folderID, title: LocalBookmarkHome.title, symbol: "book")]
+      return [Folder(id: LocalBookmarkStore.folderID, title: LocalBookmarkHome.title, symbol: Self.bookmarksGlyph)]
     }
     let all = folders.folders.recentlyUpdatedFirst()
     let main = BookmarkQuickAdd.defaultFolder(in: all)
     let rest = all.filter { $0.id != main?.id }
-    return (main.map { [$0] } ?? []).map { Folder(id: $0.id, title: $0.title, symbol: "book") }
+    return (main.map { [$0] } ?? []).map { Folder(id: $0.id, title: $0.title, symbol: Self.bookmarksGlyph) }
       + rest.map { Folder(id: $0.id, title: $0.title, symbol: "folder") }
   }
 
@@ -278,7 +286,7 @@ struct EditBookmarkSheet: View {
   private var checkedFolders: [Folder] {
     let rows = orderedFolders.filter { $0.id == selected }
     return rows.isEmpty
-      ? [Folder(id: banner.folderID, title: banner.folderTitle, symbol: "book")]
+      ? [Folder(id: banner.folderID, title: banner.folderTitle, symbol: Self.bookmarksGlyph)]
       : rows
   }
 
