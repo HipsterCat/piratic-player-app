@@ -116,6 +116,9 @@ class LibraryCatalog: ObservableObject {
   /// Picker contents, loaded once the user is authorized.
   @Published public private(set) var genres: [MediaGenre] = []
   @Published public private(set) var countries: [Country] = []
+  /// The pickers are for another type now. They stay up until the new ones are in: the active
+  /// filters are named by them (`ActiveFilterChips`).
+  private var pickersAreStale = false
   @Published public private(set) var pagination: Pagination?
   private var authState: AuthState
   private var errorHandler: ErrorHandler
@@ -265,7 +268,7 @@ class LibraryCatalog: ObservableObject {
     // A person's credits take the full filter bar like any catalog, so their pickers
     // load too — the genre list is scoped to the credits' type below. Silent
     // revalidation leaves the pickers as they are: they are chrome, not the listing.
-    if !silent, (genres.isEmpty || countries.isEmpty) {
+    if !silent, (pickersAreStale || genres.isEmpty || countries.isEmpty) {
       await loadPickerData()
       guard generation == loadGeneration, !Task.isCancelled else { return }
     }
@@ -416,6 +419,7 @@ class LibraryCatalog: ObservableObject {
 
   /// Pickers are chrome: if they fail the listing still works, so this never raises.
   private func loadPickerData() async {
+    pickersAreStale = false
     // kino.pub's public config first: genres labelled by set in its own order, and
     // countries in its popularity order (piratic-watch docs/player-app/providers/kinopub/references.md). The API
     // lists are the fallback. A single-type catalog keeps only that type's genre set.
@@ -515,7 +519,7 @@ class LibraryCatalog: ObservableObject {
   func applyExternalFilter(_ filter: LibraryFilter) {
     query = ""
     self.filter = filter
-    genres = []
+    pickersAreStale = true
     Task { await refresh() }
   }
 
@@ -533,8 +537,10 @@ class LibraryCatalog: ObservableObject {
     // Wipe genre picks only when the transform didn't set them (live type
     // change); Filter & Sort ✓ applies a whole draft that may keep picks.
     if typeChanged {
-      genres = []
-      if !genresWereTouched {
+      pickersAreStale = true
+      // Any type again: whatever genre was picked is among them.
+      let isAnyType = updated.contentType == nil && updated.contentTypes.isEmpty
+      if !genresWereTouched, !isAnyType {
         self.filter.genreID = nil
         self.filter.genreIDs = []
       }
@@ -555,7 +561,7 @@ class LibraryCatalog: ObservableObject {
     filter = LibraryFilter(sort: filter.sort,
                            sortDescending: filter.sortDescending,
                            person: filter.person)
-    genres = []
+    pickersAreStale = true
     Task { await refresh() }
   }
 

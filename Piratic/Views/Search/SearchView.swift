@@ -54,6 +54,8 @@ struct SearchView: View {
 #endif
   @State private var navigationTitleText: String = "Search".localized
   private var tabs: SearchTabs { .shared }
+  /// Кинопаб's near misses for a query with a typing error.
+  @State private var similar = SimilarTitles()
 #if !os(tvOS)
   /// The sort of what is not Kinopub's listing: the common list and the sources' tabs.
   @ObservedObject private var sourceFilters = SearchTabs.shared.filters
@@ -254,6 +256,7 @@ struct SearchView: View {
         let entries = (try? await appContext.contentService.autocomplete(query: query)) ?? []
         guard !Task.isCancelled else { return }
         tvAutocomplete = entries
+        similar.take(entries, for: query)
       }
     }
   }
@@ -543,6 +546,7 @@ struct SearchView: View {
     if isGuest, !catalog.isSearching { return tvGuestBrowseSections }
     let results = tvResults
     let filters = tvFilterRow
+    let similar = tvSimilar(besides: results)
     // The first letters: the listing's matches, then — apart, under a title, so a
     // filtered listing is never diluted — what else on the device matches.
     if letterFilter != nil {
@@ -567,7 +571,7 @@ struct SearchView: View {
       // emptied the page is undone from there (`TVPageStatus` shows under chip rows).
       return (catalog.isLoading || tvGuestLoading)
         ? [filters, .placeholder(id: "results", title: nil, kind: .poster, columns: 6, flow: .grid)].compactMap { $0 }
-        : [filters].compactMap { $0 }
+        : [filters, similar].compactMap { $0 }
     }
     // Browsing (empty field): the catalog in the chosen order, as one grid.
     guard catalog.isSearching else {
@@ -589,14 +593,27 @@ struct SearchView: View {
     guard groups.count > 1 else {
       return [filters, cards, .posters(id: "results", title: nil, flow: .grid, caption: .always,
                                        loadsMore: isGuest ? TitleSearch.shared.canLoadMore && !TitleSearch.shared.loadFailed : catalog.hasMorePages,
-                                       omittedCaptionGenreIDs: omitted, cards: results)]
+                                       omittedCaptionGenreIDs: omitted, cards: results), similar]
         .compactMap { $0 }
     }
     return [filters, cards].compactMap { $0 } + groups.map { kind, cards in
       let omitted = kind.redundantCaptionGenreID.map { Set([$0]) } ?? []
       return TVPageSection.posters(id: "kind.\(kind.rawValue)", title: kind.titleKey.localized,
                                    caption: .always, omittedCaptionGenreIDs: omitted, cards: cards)
-    }
+    } + [similar].compactMap { $0 }
+  }
+
+  /// «Похожие названия» under a search that found little, once every side has answered: a row
+  /// that came before the results would be pushed down by them.
+  private func tvSimilar(besides results: [MediaCard]) -> TVPageSection? {
+    guard !isGuest, catalog.isSearching, !catalog.isLoading, catalog.filter.kinds.isEmpty,
+          catalog.searchField == nil || catalog.searchField == .title,
+          catalog.itemsQuery == catalog.searchQuery || catalog.loadFailed else { return nil }
+    let search = TitleSearch.shared
+    guard tab != .all || search.answeredQuery == catalog.searchQuery || search.loadFailed else { return nil }
+    let cards = similar.cards(for: catalog.searchQuery, besides: results, images: appContext.metadataService.images)
+    return cards.isEmpty ? nil : .posters(id: "similar", title: "Search_Similar".localized, flow: .grid,
+                                          caption: .always, cards: cards)
   }
 
   /// Results by kino.pub's kinds, in the Type menu's order. A title the server did not
@@ -627,7 +644,8 @@ struct SearchView: View {
       return source.isLoading || source.answeredQuery != source.query ? .content : .message("No Results".localized)
     }
     if isGuest { return tvGuestStatus }
-    let empty = tvResults.isEmpty
+    let results = tvResults
+    let empty = results.isEmpty && tvSimilar(besides: results) == nil
     if catalog.loadFailed && empty { return authState.kinopubFailure(catalog.loadError) }
     if empty && !catalog.isLoading {
       if !catalog.isSearching, letterFilter == nil, catalog.filter.hasActiveFilters {
@@ -686,6 +704,8 @@ struct SearchView: View {
           sourceResults(source)
         } else if showsUnifiedResults {
           unifiedResults
+        } else if showsSimilarInKinopub {
+          kinopubResultsWithSimilar
         } else if waitsForKinopub {
           LoadingIndicatorView()
         } else if catalog.loadFailed && catalog.items.isEmpty {
@@ -731,6 +751,8 @@ struct SearchView: View {
 #if os(macOS)
       // Finder/Photos: compact trailing toolbar field + suggestion menu; not under-tab chrome.
       .macToolbarSearch()
+      // Another source's tab is not narrowed by them.
+      .activeFiltersBar(catalog, isShown: sourceSearch == nil)
       .searchTabsBar(signedIn: true, isShown: showsTabs)
       // Where the query looks is the field's magnifier menu (`macSearchField`), as in
       // Notes — not a scope bar under the toolbar.
@@ -743,7 +765,9 @@ struct SearchView: View {
       // While the field is in use: searching, the bar's toolbar with its Filters button is gone
       // with the large title (Sasha 2026-12-13: «Пилюли под полем ввода когда запрос, сверху
       // тулбар остается как прежде когда неактивен»).
-      .modifier(SearchPillsBar(signedIn: true, showsSource: showsTabs, hasQuery: hasQuery) {
+      .modifier(SearchPillsBar(signedIn: true, showsSource: showsTabs, hasQuery: hasQuery,
+                               activeFilters: sourceSearch == nil ? catalog.activeFilters : [],
+                               onRemoveFilter: { catalog.remove($0) }) {
         if sourceSearch == nil {
           FilterBarMenus(catalog: catalog, showsSearchField: true, sourceSort: sourceSort)
         } else {
@@ -820,6 +844,9 @@ struct SearchView: View {
       .task { await cardMenu.refreshFolders() }
       .mediaCardNewFolderAlert(cardMenu)
       .modifier(OpensLinkedTitle(search: tabs.search(for: tab) ?? .shared, signedIn: true))
+#if !os(tvOS)
+      .task(id: similarQuery) { await similar.load(similarQuery, pause: Self.similarPause) }
+#endif
       .onChange(of: navigationState.pendingSearch) { _, pending in
         guard let pending else { return }
         navigationState.pendingSearch = nil
@@ -927,66 +954,113 @@ struct SearchView: View {
     let cards = sourceFilters.sorted(unifiedCards, hits: titleSearch.hits, links: titleSearch.links)
     let people = titleSearch.people
     let tmdbWaiting = titleSearch.answeredQuery != titleSearch.query && !titleSearch.loadFailed
-    if cards.isEmpty && people.isEmpty {
+    let similar = tmdbWaiting ? [] : similarCards(besides: cards)
+    if cards.isEmpty && people.isEmpty && similar.isEmpty {
       if tmdbWaiting || titleSearch.isLoading || catalog.isLoading {
         LoadingIndicatorView()
       } else {
         SearchFoundNothing(text: catalog.searchQuery)
       }
     } else {
-      MediaCardsListView(
-        cards: cards,
-        onLoadMoreContent: { card in
-          guard card.id == cards.last?.id else { return }
-          if titleSearch.canLoadMore, !titleSearch.isLoading { titleSearch.loadNextPage() }
-          if let last = catalog.items.last { catalog.loadMoreContent(after: last) }
-        },
-        navigationLinkProvider: { card in
-          if card.id > 0 {
-            if let item = catalog.items.first(where: { $0.id == card.id }) {
-              return SearchRoutesLinkProvider().link(for: item)
-            }
-            return Route.detailsById(card.id)
-          }
-          return titleSearch.item(for: card).map { Route.details($0) } ?? Route.detailsById(card.id)
-        },
-        contextMenuProvider: { card in
-          if let item = catalog.items.first(where: { $0.id == card.id }) {
-            return MediaCardContextMenus.entries(for: item, menu: cardMenu,
-                                                 pushRoute: { navigationState.push($0) },
-                                                 openURL: { openURL($0) })
-          }
-          if card.id > 0 {
-            return MediaCardContextMenus.entries(for: card, surface: .shelf, menu: cardMenu,
-                                                 pushRoute: { navigationState.push($0) },
-                                                 openURL: { openURL($0) })
-          }
-          return MediaCardContextMenus.externalEntries(
-            for: card,
-            menu: cardMenu,
-            onGoToTitle: { if let item = titleSearch.item(for: card) { navigationState.push(.details(item)) } },
-            openURL: { openURL($0) },
-            pushRoute: { navigationState.push($0) })
-        },
-        sections: MediaCardSection.titles(cards, title: MediaCardSection.searchTitle(besidePeople: !people.isEmpty)),
-        pagination: unifiedPagination(count: cards.count),
-        onRetryPagination: {
-          if titleSearch.loadFailed { titleSearch.retry() }
-          if catalog.paginationFailed { catalog.retryPagination() }
-          // kino.pub's first page failed (its API down): TMDB's answer stays up meanwhile.
-          if catalog.loadFailed { Task { await catalog.refresh() } }
-        },
-        header: people.isEmpty ? nil : { inset in
-          AnyView(SearchPeopleRail(title: "Search_People", people: people, inset: inset))
-        },
-        offersListLayout: true
-      )
+      resultsList(cards, people: people, similar: similar, pagination: unifiedPagination(count: cards.count))
       // A sort asks a few more pages, one at a time, as on a source's tab.
       .onChange(of: SortFill(isSorted: sourceFilters.filter.sort != .recentlyAdded, loaded: titleSearch.cards.count,
                              isLoading: titleSearch.isLoading), initial: true) { _, state in
         if state.isSorted, !state.isLoading { titleSearch.fillForFilter() }
       }
     }
+  }
+
+  /// The found titles as cards, people over them, near misses under them.
+  private func resultsList(_ cards: [MediaCard], people: [TitleSearch.Person], similar: [MediaCard],
+                           pagination: PaginationState) -> some View {
+    MediaCardsListView(
+      cards: cards,
+      onLoadMoreContent: { card in
+        guard card.id == cards.last?.id else { return }
+        if tab == .all, titleSearch.canLoadMore, !titleSearch.isLoading { titleSearch.loadNextPage() }
+        if let last = catalog.items.last { catalog.loadMoreContent(after: last) }
+      },
+      navigationLinkProvider: { card in
+        if card.id > 0 {
+          if let item = catalog.items.first(where: { $0.id == card.id }) {
+            return SearchRoutesLinkProvider().link(for: item)
+          }
+          return Route.detailsById(card.id)
+        }
+        return titleSearch.item(for: card).map { Route.details($0) } ?? Route.detailsById(card.id)
+      },
+      contextMenuProvider: { card in
+        if let item = catalog.items.first(where: { $0.id == card.id }) {
+          return MediaCardContextMenus.entries(for: item, menu: cardMenu,
+                                               pushRoute: { navigationState.push($0) },
+                                               openURL: { openURL($0) })
+        }
+        if card.id > 0 {
+          return MediaCardContextMenus.entries(for: card, surface: .shelf, menu: cardMenu,
+                                               pushRoute: { navigationState.push($0) },
+                                               openURL: { openURL($0) })
+        }
+        return MediaCardContextMenus.externalEntries(
+          for: card,
+          menu: cardMenu,
+          onGoToTitle: { if let item = titleSearch.item(for: card) { navigationState.push(.details(item)) } },
+          openURL: { openURL($0) },
+          pushRoute: { navigationState.push($0) })
+      },
+      sections: MediaCardSection.search(cards, besidePeople: !people.isEmpty, similar: similar),
+      pagination: pagination,
+      onRetryPagination: {
+        if tab == .all, titleSearch.loadFailed { titleSearch.retry() }
+        if catalog.paginationFailed { catalog.retryPagination() }
+        // kino.pub's first page failed (its API down): TMDB's answer stays up meanwhile.
+        if catalog.loadFailed { Task { await catalog.refresh() } }
+      },
+      header: people.isEmpty ? nil : { inset in
+        AnyView(SearchPeopleRail(title: "Search_People", people: people, inset: inset))
+      },
+      offersListLayout: true
+    )
+  }
+
+  // MARK: Similar names
+
+#if os(macOS)
+  /// The Mac's query is a finished one.
+  private static let similarPause: Swift.Duration = .zero
+#else
+  private static let similarPause = TitleSearch.typingPause
+#endif
+
+  /// What Кинопаб's keyless search is asked; empty where its names are not wanted.
+  private var similarQuery: String {
+    guard showsTabs, sourceSearch == nil, !namesOneTitle else { return "" }
+    return fieldText.trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  /// Once Кинопаб's own search has answered the same text (or failed), so nothing that comes
+  /// later pushes them down. A filter or «В актёрах» narrows the page; these would not be.
+  private func similarCards(besides shown: [MediaCard]) -> [MediaCard] {
+    let query = catalog.searchQuery
+    guard !catalog.isLoading, catalog.itemsQuery == query || catalog.loadFailed,
+          !catalog.filter.hasActiveFilters, catalog.searchField == nil || catalog.searchField == .title else { return [] }
+    return similar.cards(for: query, besides: shown, images: appContext.metadataService.images)
+  }
+
+  private var kinopubCards: [MediaCard] {
+    let images = appContext.metadataService.images
+    return catalog.items.map { UnifiedSearch.entry($0, images: images).card }
+  }
+
+  /// «Кинопаб»'s tab found little: the same list, with the near misses under it.
+  private var showsSimilarInKinopub: Bool {
+    tab == .kinopub && catalog.isSearching && catalog.items.count <= SimilarTitles.fewResults
+      && !similarCards(besides: kinopubCards).isEmpty
+  }
+
+  private var kinopubResultsWithSimilar: some View {
+    let cards = kinopubCards
+    return resultsList(cards, people: [], similar: similarCards(besides: cards), pagination: catalog.paginationState)
   }
 
   private struct SortFill: Equatable {
@@ -1014,6 +1088,8 @@ struct SearchView: View {
   /// The sources' tabs are `tvBody`'s scope bar; the SwiftUI fallback page has none.
   private var sourceSearch: TitleSearch? { nil }
   private func sourceResults(_ search: TitleSearch) -> some View { EmptyView() }
+  private var showsSimilarInKinopub: Bool { false }
+  private var kinopubResultsWithSimilar: some View { EmptyView() }
   private var waitsForKinopub: Bool { false }
 #endif
 
@@ -1518,7 +1594,8 @@ enum TVSearchFilters {
       title: facetsLabel ?? "Filters".localized,
       // Filled once something in it is set — the label beside it says what.
       systemImage: facetsLabel == nil ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill",
-      menu: .init(nodes: facetNodes(filter, episodic: kinds.isEmpty || kinds.contains(where: \.isEpisodic))),
+      menu: .init(nodes: facetNodes(filter, episodic: kinds.isEmpty || kinds.contains(where: \.isEpisodic),
+                                     offersAdded: catalog.offersAddedFilter)),
       isActive: facetsLabel != nil,
       showsTitle: facetsLabel != nil
     )
@@ -1627,6 +1704,10 @@ enum TVSearchFilters {
       let status = "Status_Finished".localized
       parts.append(parts.isEmpty ? status : status.lowercased())
     }
+    if let days = filter.createdWithinDays {
+      let added = LibraryFilter.addedTitle(days: days)
+      parts.append(parts.isEmpty ? added : added.lowercased())
+    }
     return parts.isEmpty ? nil : parts.joined(separator: ", ")
   }
 
@@ -1644,7 +1725,7 @@ enum TVSearchFilters {
 
   /// Quality and — while an episodic type is on — status, as submenus with their
   /// value as the second line.
-  private static func facetNodes(_ filter: LibraryFilter, episodic: Bool) -> [TVPageChip.MenuNode] {
+  private static func facetNodes(_ filter: LibraryFilter, episodic: Bool, offersAdded: Bool) -> [TVPageChip.MenuNode] {
     // "Любое" first and checked by default.
     let quality = TVPageChip.MenuNode.submenu(
       title: "Quality".localized,
@@ -1661,6 +1742,15 @@ enum TVSearchFilters {
                             subtitle: (filter.finishedOnly ? "Status_Finished" : "All").localized,
                             children: [option("status.all", "All".localized, !filter.finishedOnly),
                                        option("status.finished", "Status_Finished".localized, filter.finishedOnly)]))
+    }
+    if offersAdded {
+      let picked = filter.createdWithinDays
+      nodes.append(.submenu(title: "Filter_Added".localized,
+                            subtitle: picked.map(LibraryFilter.addedPeriodTitle) ?? "Added_Any".localized,
+                            children: [option("added.any", "Added_Any".localized, picked == nil)]
+                              + LibraryFilter.addedChoices(picked: picked).map {
+                                option("added.\($0)", LibraryFilter.addedPeriodTitle(days: $0), picked == $0)
+                              }))
     }
     return nodes
   }
@@ -1750,6 +1840,10 @@ enum TVSearchFilters {
     let parts = option.split(separator: ".").map(String.init)
     if parts.count == 2, parts[0] == "status" {
       catalog.update { $0.finishedOnly = parts[1] == "finished" }
+      return
+    }
+    if parts.count == 2, parts[0] == "added" {
+      catalog.update { $0.createdWithinDays = Int(parts[1]) }
       return
     }
     if parts.count == 2, parts[0] == "q" {

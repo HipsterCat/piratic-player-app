@@ -2142,6 +2142,7 @@ struct FilterCatalogTabView: View {
         .toolbar {
           LibraryFiltersToolbar(catalog: catalog, showingFilters: $showingFilters)
         }
+        .activeFiltersBar(catalog)
         .catalogGridChrome()
         .sheet(isPresented: $showingFilters) {
           LibraryFilterSheet(catalog: catalog)

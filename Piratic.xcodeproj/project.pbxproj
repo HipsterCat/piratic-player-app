@@ -382,6 +382,8 @@
 		FD6E3F6B592CFA2F098ACE01 /* SearchTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9974583BEC1624FE8B4AE01 /* SearchTabs.swift */; };
 		FD6E3F6B592CFA2F098ACD0F /* TitleSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9974583BEC1624FE8B49623 /* TitleSearch.swift */; };
 		A1C5E5B00000000000005E01 /* SearchSuggestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C5E5B00000000000005E02 /* SearchSuggestions.swift */; };
+		A1C5E5B00000000000005F11 /* ActiveFilterChips.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C5E5B00000000000005F12 /* ActiveFilterChips.swift */; };
+		A1C5E5B00000000000005F01 /* SimilarTitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C5E5B00000000000005F02 /* SimilarTitles.swift */; };
 		A1C5E5B00000000000005E11 /* MacSearchDropDown.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C5E5B00000000000005E12 /* MacSearchDropDown.swift */; };
 		A1CDA1E00000000000005E11 /* MacCommandPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1CDA1E00000000000005E12 /* MacCommandPalette.swift */; };
 		A1CDA1E10000000000005E11 /* MacCommandPaletteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1CDA1E10000000000005E12 /* MacCommandPaletteView.swift */; };
@@ -911,6 +913,8 @@
 		F9974583BEC1624FE8B4AE01 /* SearchTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchTabs.swift; sourceTree = "<group>"; };
 		F9974583BEC1624FE8B49623 /* TitleSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleSearch.swift; sourceTree = "<group>"; };
 		A1C5E5B00000000000005E02 /* SearchSuggestions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchSuggestions.swift; sourceTree = "<group>"; };
+		A1C5E5B00000000000005F12 /* ActiveFilterChips.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActiveFilterChips.swift; sourceTree = "<group>"; };
+		A1C5E5B00000000000005F02 /* SimilarTitles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimilarTitles.swift; sourceTree = "<group>"; };
 		A1C5E5B00000000000005E12 /* MacSearchDropDown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSearchDropDown.swift; sourceTree = "<group>"; };
 		A1CDA1E00000000000005E12 /* MacCommandPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacCommandPalette.swift; sourceTree = "<group>"; };
 		A1CDA1E10000000000005E12 /* MacCommandPaletteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacCommandPaletteView.swift; sourceTree = "<group>"; };
@@ -2213,6 +2217,8 @@
 				F9974583BEC1624FE8B4AE01 /* SearchTabs.swift */,
 				F9974583BEC1624FE8B49623 /* TitleSearch.swift */,
 				A1C5E5B00000000000005E02 /* SearchSuggestions.swift */,
+				A1C5E5B00000000000005F12 /* ActiveFilterChips.swift */,
+				A1C5E5B00000000000005F02 /* SimilarTitles.swift */,
 				A1C5E5B00000000000005E12 /* MacSearchDropDown.swift */,
 				A1CDA1E00000000000005E12 /* MacCommandPalette.swift */,
 				A1CDA1E10000000000005E12 /* MacCommandPaletteView.swift */,
@@ -2961,6 +2967,8 @@
 				FD6E3F6B592CFA2F098ACE01 /* SearchTabs.swift in Sources */,
 				FD6E3F6B592CFA2F098ACD0F /* TitleSearch.swift in Sources */,
 				A1C5E5B00000000000005E01 /* SearchSuggestions.swift in Sources */,
+				A1C5E5B00000000000005F11 /* ActiveFilterChips.swift in Sources */,
+				A1C5E5B00000000000005F01 /* SimilarTitles.swift in Sources */,
 				A1C5E5B00000000000005E11 /* MacSearchDropDown.swift in Sources */,
 				A1CDA1E00000000000005E11 /* MacCommandPalette.swift in Sources */,
 				A1CDA1E10000000000005E11 /* MacCommandPaletteView.swift in Sources */,

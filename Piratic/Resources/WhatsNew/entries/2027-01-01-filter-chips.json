@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Каждый включённый фильтр виден над списком, и его можно убрать отдельно"],
+  "en": ["Each active filter shows above the list and can be removed on its own"]
+}
