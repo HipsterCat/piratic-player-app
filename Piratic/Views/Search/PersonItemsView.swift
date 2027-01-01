@@ -67,6 +67,10 @@ struct PersonItemsView: View {
   /// MyAnimeList's roles are in, or none were asked for: the grid waits for them as for the
   /// catalogue, `creditsGrace` at most.
   @State private var voicesAnswered = false
+  /// The characters they have played, with a picture in the role (TheTVDB); nil until asked.
+  @State private var personRoles: [PersonRole]?
+  /// Those they are known as, over the filters; built with the timeline.
+  @State private var knownRoles: [KnownRole] = []
   /// Both the listing's first page and the TMDB credits (with the worker's answer) are in:
   /// the grid is drawn from then on, so cards do not drop in between the ones on screen.
   @State private var creditsResolved = false
@@ -163,6 +167,7 @@ struct PersonItemsView: View {
       // for the worker's catalogue, which held the page for 45 s (2026-12-26). Both then
       // join the grid.
       async let listing: Void = loadListing()
+      async let roles: Void = loadRoles()
       let meta = await fetchPersonMetadata()
       async let placing: Void = placeCredits(meta?.credits ?? [])
       async let voiced = addingVoiceRoles(to: meta)
@@ -173,6 +178,7 @@ struct PersonItemsView: View {
       await renamed
       await placing
       await listing
+      await roles
       await retryListingWithNewNames()
       resolveCreditsIfReady()
     }
@@ -207,14 +213,14 @@ struct PersonItemsView: View {
   /// hung one adds its marks and rows when it comes.
   private func resolveCreditsIfReady() {
     guard !creditsResolved, creditsApplied else { return }
-    if resolvedPerson.tmdbPersonId == nil || (kinopubAnswered && catalogueAnswered && voicesAnswered) {
+    if resolvedPerson.tmdbPersonId == nil || (kinopubAnswered && catalogueAnswered && voicesAnswered && personRoles != nil) {
       showCredits()
       return
     }
     // Without TMDB's credits there is nothing to draw before kino.pub.
     guard !personMetadata.credits.isEmpty, graceTask == nil else { return }
     graceTask = Task { @MainActor in
-      try? await Task.sleep(for: Self.creditsGrace)
+      try? await Task.sleep(for: personMetadata.isVoiceActor ? Self.voiceGrace : Self.creditsGrace)
       guard !Task.isCancelled else { return }
       showCredits()
     }
@@ -262,6 +268,37 @@ struct PersonItemsView: View {
     featured = PersonFilmography.featured(cards: allCards, credits: personMetadata.credits,
                                           byKinopubID: byKinopub,
                                           knownFor: personMetadata.knownForDepartment)
+    rebuildKnownRoles()
+  }
+
+  /// Only the titles the page can open count. Once both answers are in: a voice actor's few
+  /// screen roles came first and were swapped for the anime ones a moment later.
+  private func rebuildKnownRoles() {
+    guard creditsResolved, voicesAnswered, let personRoles, !(personRoles.isEmpty && voiceRoles.isEmpty) else { return }
+    let renown = PersonFilmography.actingRenown(personMetadata.credits)
+    knownRoles = KnownRole.known(roles: personRoles, voices: voiceRoles) { renown[$0] }
+  }
+
+  private func loadRoles() async {
+    if DetailsEnrichmentPreferences.isCharactersEnabled, let id = resolvedPerson.tmdbPersonId {
+      personRoles = await metadataService.characters?.personRoles(tmdb: id) ?? []
+    } else {
+      personRoles = []
+    }
+    rebuildKnownRoles()
+    resolveCreditsIfReady()
+  }
+
+  /// A role's title: its name under the character's, and the page the card opens.
+  private func title(of role: KnownRole) -> (name: String, itemID: Int, route: Route)? {
+    guard let credit = personMetadata.credits.first(where: { PersonFilmography.tmdbKey($0) == role.tmdbKey })
+    else { return nil }
+    let ids = Set((catalogTitles[role.tmdbKey]?.kinopubIDs ?? []) + [PersonFilmography.external(credit).itemID])
+    guard let card = allCards.first(where: { ids.contains($0.itemID) }) else { return nil }
+    if let external = PersonFilmography.externalItem(for: card, credits: personMetadata.credits) {
+      return (card.title, external.id, .details(external))
+    }
+    return (card.title, card.itemID, .detailsById(card.itemID))
   }
 
   /// The bar's title and «…». A pane keeps the bar's title for the title whose cast it
@@ -305,6 +342,7 @@ struct PersonItemsView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         hero
+        knownRolesRail
         creditsHeader
         comingShelf
         if catalog.loadFailed && catalog.items.isEmpty && allCards.isEmpty {
@@ -388,6 +426,45 @@ struct PersonItemsView: View {
       repeating: GridItem(.flexible(), spacing: shelfMetrics.gutter, alignment: .top),
       count: shelfMetrics.columns
     )
+  }
+
+  /// Who they are known as, each in the role, over the filters: it is about the person, not the
+  /// list under it, and is not narrowed with it. Comes in with the grid.
+  @ViewBuilder
+  private var knownRolesRail: some View {
+    if !knownRoles.isEmpty {
+      VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
+        MediaItemSectionHeader("Person_KnownRoles")
+        ScrollView(.horizontal, showsIndicators: false) {
+          LazyHStack(alignment: .top, spacing: MediaItemCastSection.spacing) {
+            ForEach(knownRoles) { role in
+              if let title = title(of: role) {
+                MediaZoomLink(value: title.route, itemID: title.itemID) {
+                  CastPortraitView(person: MediaPerson(name: role.displayName, role: .actor),
+                                   member: CastMember(name: role.displayName, character: title.name),
+                                   characterArt: role.image)
+                }
+                .railCardInnerControl()
+                .keyboardFocusCard(role.id) { navigationState.push(title.route) }
+                .buttonStyle(PortraitButtonStyle())
+              }
+            }
+          }
+          .pageMarginPadding(fallback: pageInset)
+          .padding(.vertical, MediaItemCastSection.focusPadding)
+        }
+        .keyboardFocusRail()
+        .horizontalPagingArrows(artwork: CastPortraitView.railArtwork)
+      }
+#if !os(macOS)
+      // The header's too: without the page's margins it takes the iPhone's, half the iPad's.
+      .environment(\.pageMargins, PageMargins(leading: pageInset, trailing: pageInset,
+                                              contentWidth: containerWidth, base: pageInset))
+#endif
+      .modifier(GridAlignedShelf(width: containerWidth))
+      .padding(.top, Self.verticalPadding)
+      .transition(.opacity)
+    }
   }
 
   /// «Скоро», open until folded, under the filters, which narrow it too. The wide gap under it,
@@ -554,6 +631,11 @@ struct PersonItemsView: View {
           if case .chip = item { toggleFollow() } else { showingInfo = true }
           return
         }
+        if section.id == "known-roles" {
+          if case .person(let shown) = item, let role = knownRoles.first(where: { $0.id == shown.id }),
+             let title = title(of: role) { navigationState.push(title.route) }
+          return
+        }
         guard let card = item.card else { return }
         if let media = catalog.items.first(where: { $0.id == card.itemID }),
            let route = linkProvider.link(for: media) as? Route {
@@ -600,14 +682,14 @@ struct PersonItemsView: View {
   /// «Скоро», and what is out under «Вышедшие», named only while «Скоро» stands over it. One
   /// chronological grid, Кинопаб's and TMDB's titles together.
   private var tvSections: [TVPageSection] {
-    let header = TVPageSection.masthead(id: "person-header", personMasthead)
+    let header = [TVPageSection.masthead(id: "person-header", personMasthead)] + tvKnownRoles
     let sort = TVSearchFilters.controlChips(catalog: catalog, includeType: false)
     let controls = TVPageSection.chips(id: "filters", title: nil, chips: sort + narrowingChips)
     let cards = timelineCards
     if cards.isEmpty && (catalog.isLoading || !creditsResolved) {
-      return [header, controls, .placeholder(id: "credits", title: nil, kind: .poster, columns: 6, flow: .grid)]
+      return header + [controls, .placeholder(id: "credits", title: nil, kind: .poster, columns: 6, flow: .grid)]
     }
-    var sections = [header, controls]
+    var sections = header + [controls]
     let coming = creditsResolved ? shownComing : []
     if !coming.isEmpty {
       sections.append(.posters(id: "coming", title: "Coming soon".localized, count: coming.count.formatted(),
@@ -621,6 +703,21 @@ struct PersonItemsView: View {
                                loadsMore: catalog.hasMorePages && !showsFeaturedWhole, cards: cards))
     }
     return sections
+  }
+
+  /// `knownRolesRail`, on the person cards of a title's characters.
+  private var tvKnownRoles: [TVPageSection] {
+    let people = knownRoles.compactMap { role in
+      title(of: role).map { title in
+        TVUIKitPerson(id: role.id, name: role.displayName,
+                      nameComponents: TVUIKitPerson.nameComponents(from: role.displayName),
+                      caption: title.name, photoURL: nil, characterArt: role.image)
+      }
+    }
+    guard !people.isEmpty else { return [] }
+    return [.strip(id: "known-roles", title: "Person_KnownRoles".localized,
+                   groups: [TVPageGroup(id: "known-roles", title: nil, columns: 3,
+                                        items: people.map(TVPageItem.person))])]
   }
 
   private var personMasthead: TVPageMasthead {
@@ -1263,6 +1360,7 @@ struct PersonItemsView: View {
       rebuildExternalCards()
     }
     voicesAnswered = true
+    rebuildKnownRoles()
     resolveCreditsIfReady()
   }
 
@@ -1396,6 +1494,9 @@ struct PersonItemsView: View {
 
   /// How long TMDB's grid waits for the worker's answer and kino.pub's first page.
   static let creditsGrace: Swift.Duration = .milliseconds(1500)
+  /// A voice actor's: their anime roles take two more asks, and come as cards and as the row
+  /// over the grid, which would move under the viewer.
+  static let voiceGrace: Swift.Duration = .seconds(3)
 
   /// Built the same way from every navigation stack; only the routes differ.
   static func make(person: MediaPerson,

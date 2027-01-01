@@ -138,22 +138,31 @@ public struct PlexServerClient: Sendable {
 
   // MARK: - HTTP
 
-  public func json(_ path: String, query: [URLQueryItem] = [], method: String = "GET") async throws -> [String: Any] {
-    let data = try await send(path, query: query, method: method)
+  /// `waits`: how long each try stays silent before the next one is made, over a connection of
+  /// its own. For reads only: a write could be done twice.
+  public func json(_ path: String, query: [URLQueryItem] = [], method: String = "GET",
+                   waits: [TimeInterval] = [20]) async throws -> [String: Any] {
+    let data = try await send(path, query: query, method: method, waits: waits)
     let root = try JSONSerialization.jsonObject(with: data) as? [String: Any]
     return root?["MediaContainer"] as? [String: Any] ?? [:]
   }
 
   /// For a call whose answer is empty or not JSON.
   @discardableResult
-  func send(_ path: String, query: [URLQueryItem] = [], method: String = "GET") async throws -> Data {
+  func send(_ path: String, query: [URLQueryItem] = [], method: String = "GET",
+            waits: [TimeInterval] = [20]) async throws -> Data {
     var url = baseURL.appending(path: path)
     if !query.isEmpty, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
       // `endsAt>` goes as `endsAt%3E`: the server decodes the name back to its operator.
       parts.queryItems = query
       url = parts.url ?? url
     }
-    return try await Self.request(url, token: token, method: method, session: session)
+    for wait in waits.dropLast() {
+      do {
+        return try await Self.request(url, token: token, method: method, timeout: wait, session: session)
+      } catch let error as URLError where error.code == .timedOut { continue }
+    }
+    return try await Self.request(url, token: token, method: method, timeout: waits.last ?? 20, session: session)
   }
 
   private static func request(_ url: URL, token: String?, method: String = "GET",

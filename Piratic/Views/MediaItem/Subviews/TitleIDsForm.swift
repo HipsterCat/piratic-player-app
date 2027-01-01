@@ -583,6 +583,8 @@ final class TitleIDsModel {
 
   let target: TitleImagePickerTarget
   private let images: TitleImageRoute
+  /// A stand-in for tests.
+  private let givenClient: WorkerImageAdminClient?
   /// Ids the app already knows for the title (kino.pub's own, the metadata it loaded):
   /// they fill whatever the worker does not hold yet.
   private let knownIDs: [String: String]
@@ -592,6 +594,7 @@ final class TitleIDsModel {
   let findCandidates: (() async -> [TitleIDCandidate])?
 
   private(set) var phase: Phase = .loading
+  @ObservationIgnored private var loading: Task<Void, Never>?
   private(set) var loaded = WorkerTitleIDs(ids: [:], kind: nil)
   var fields: [String: String] = [:]
   /// The fields as the form opened: the worker's ids and the ones the page knows.
@@ -620,8 +623,10 @@ final class TitleIDsModel {
 #endif
 
   init(target: TitleImagePickerTarget, images: TitleImageRoute, knownIDs: [String: String] = [:],
-       knownKind: String? = nil, findCandidates: (() async -> [TitleIDCandidate])? = nil) {
+       knownKind: String? = nil, client: WorkerImageAdminClient? = nil,
+       findCandidates: (() async -> [TitleIDCandidate])? = nil) {
     self.target = target
+    givenClient = client
     self.images = images
     self.knownIDs = knownIDs
     self.knownKind = knownKind
@@ -632,6 +637,7 @@ final class TitleIDsModel {
   /// Preview / fixture: ids already in hand.
   init(target: TitleImagePickerTarget, ids: WorkerTitleIDs, candidates: [TitleIDCandidate]? = nil) {
     self.target = target
+    givenClient = nil
     // The fixture reads the worker's public table, so a pasted link is checked as in the app;
     // without a token nothing is saved.
     images = TitleImageRoute(baseURL: UserDefaults.standard.bool(forKey: "PIRATICImagePickerFixture")
@@ -802,7 +808,7 @@ final class TitleIDsModel {
   }
 
   private var client: WorkerImageAdminClient? {
-    WorkerImageAdminTokenStore.client(proxyBaseURL: images.baseURL)
+    givenClient ?? WorkerImageAdminTokenStore.client(proxyBaseURL: images.baseURL)
   }
 
   private var changes: [String: String] {
@@ -984,8 +990,19 @@ final class TitleIDsModel {
     !pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
 
+  /// The ask belongs to the editor, not to the section on screen: a section left and opened again
+  /// joins it, where its own `.task` cut it off and the form said «cancelled» (Sasha 2027-01-02).
   func load(force: Bool = false) async {
     guard phase != .loaded || force else { return }
+    let task = loading ?? Task {
+      await ask()
+      loading = nil
+    }
+    loading = task
+    await task.value
+  }
+
+  private func ask() async {
     guard let client else {
       phase = .failed(String(localized: "Add the worker admin token in Settings › Advanced."))
       return
@@ -995,8 +1012,6 @@ final class TitleIDsModel {
     await ServiceCatalog.shared.refresh(baseURL: images.baseURL)
     do {
       take(try await client.titleIDs(kinopubID: target.kinopubID))
-    } catch is CancellationError {
-      return
     } catch {
       phase = .failed(WorkerAdminErrorText.text(error))
     }

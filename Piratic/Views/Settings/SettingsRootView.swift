@@ -107,11 +107,12 @@ struct SettingsRootView: View {
       // Last, so nothing on the column hides it from the split view (as the main window's).
       .navigationSplitViewColumnWidth(Self.macSidebarWidth)
     } detail: {
-      NavigationStack(path: detailPath) {
+      NavigationStack(path: $history.path) {
         macDetailRoot
           .navigationDestination(for: SettingsDetailRoute.self) { route in
             detailDestination(route)
               .settingsMacChrome(title: detailTitle(for: route), isRoot: false)
+              .logsPage(route)
           }
       }
       .background(MacFixedSidebar(width: Self.macSidebarWidth))
@@ -177,13 +178,6 @@ struct SettingsRootView: View {
         guard let category, category != history.current.category else { return }
         history.visit(SettingsLocation(category: category))
       }
-    )
-  }
-
-  private var detailPath: Binding<[SettingsDetailRoute]> {
-    Binding(
-      get: { history.current.path },
-      set: { history.stackDidChange(to: $0) }
     )
   }
 
