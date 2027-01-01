@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [xcode-27]
+        runner: [macos-26-intel, xcode-27]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
@@ -21,7 +21,7 @@ jobs:
           if [ "${{ matrix.runner }}" = xcode-27 ]; then sudo xcode-select -s /Applications/Xcode_27.3.app; fi
           mkdir -p /tmp/probe-out; sw_vers | tee /tmp/probe-out/log.txt
           swiftc -O tools/search-probe/probe.swift -o /tmp/probe 2>&1 | tee -a /tmp/probe-out/log.txt
-          for v in late layout app layout2 layout3 applater active resizewin text tick settext settextwatch unfocus sidebar; do
+          for v in late layout2 active resizewin tick settext settextwatch unfocus sidebar; do
             /tmp/probe $v /tmp/probe-out 2>&1 | tee -a /tmp/probe-out/log.txt || true
           done
       - name: Keep

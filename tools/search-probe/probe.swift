@@ -119,20 +119,20 @@ after(delay) {
     f.needsLayout = true; f.layoutSubtreeIfNeeded()
     after(0.5) { f.stringValue = "abc"; after(0.3) { f.stringValue = "" } }
   case "tick":
-    f.needsLayout = true; f.layoutSubtreeIfNeeded()
+    f.needsLayout = true; f.layoutSubtreeIfNeeded(); f.needsLayout = true; f.layoutSubtreeIfNeeded()
     after(0.5) { model.tick += 1 }; after(0.8) { model.tick += 1 }
   case "settext":
-    f.needsLayout = true; f.layoutSubtreeIfNeeded()
+    f.needsLayout = true; f.layoutSubtreeIfNeeded(); f.needsLayout = true; f.layoutSubtreeIfNeeded()
     after(0.5) { model.text = "abc" }; after(0.8) { model.text = "" }; after(1.0) { window.makeFirstResponder(nil) }
   case "settextwatch":
-    f.needsLayout = true; f.layoutSubtreeIfNeeded(); labelWatch.watch(f)
+    f.needsLayout = true; f.layoutSubtreeIfNeeded(); f.needsLayout = true; f.layoutSubtreeIfNeeded(); labelWatch.watch(f)
     after(0.5) { model.text = "abc" }; after(0.8) { model.text = "" }; after(1.0) { window.makeFirstResponder(nil) }
     after(1.8) { print(variant, "watch fixes", labelWatch.fixes) }
   case "unfocus":
-    f.needsLayout = true; f.layoutSubtreeIfNeeded()
+    f.needsLayout = true; f.layoutSubtreeIfNeeded(); f.needsLayout = true; f.layoutSubtreeIfNeeded()
     after(0.5) { model.tick = 1000 }
   case "sidebar":
-    f.needsLayout = true; f.layoutSubtreeIfNeeded()
+    f.needsLayout = true; f.layoutSubtreeIfNeeded(); f.needsLayout = true; f.layoutSubtreeIfNeeded()
     after(0.4) { NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil) }
     after(1.2) { NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil) }
   case "twice": after(0.5) { f.searchMenuTemplate = menu() }
