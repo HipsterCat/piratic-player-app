@@ -315,6 +315,7 @@ final class WorkerWideCardTests: XCTestCase {
                    still)
   }
 
+  @MainActor
   func testATrailersCardShowsTheVideosOwnPicture() throws {
     var card = MediaCard(id: 1, posterURL: medium, title: "Криминал", landscapeImageURL: wide,
                          overlayLabel: "Премьера 13 января", isSeries: true)
@@ -332,6 +333,16 @@ final class WorkerWideCardTests: XCTestCase {
     XCTAssertEqual(peek.title, "Official Trailer")
     XCTAssertEqual(peek.subtitle, "Криминал · Премьера 13 января")
     XCTAssertFalse(peek.reusesShelfArtwork)
+
+#if os(tvOS)
+    // With "Blur previews" on too: the picture is the trailer's, not an unwatched episode's.
+    let blurred = UserDefaults.standard.object(forKey: EpisodeSpoilers.blurPreviewsKey)
+    UserDefaults.standard.set(true, forKey: EpisodeSpoilers.blurPreviewsKey)
+    defer { UserDefaults.standard.set(blurred, forKey: EpisodeSpoilers.blurPreviewsKey) }
+    let item = TVUIKitMediaItem(card: card).focusingStill(of: card, images: route)
+    XCTAssertEqual([item.focusImageURL?.absoluteString, item.focusFallbackImageURL?.absoluteString], stills)
+    XCTAssertEqual(TVUIKitMediaItemCell.pictureLadder(for: item).suffix(2).map(\.absoluteString), stills)
+#endif
   }
 
   func testATrailerYouTubeDoesNotHaveKeepsTheTitlesPicture() {
