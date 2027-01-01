@@ -1243,7 +1243,12 @@ enum TitleImagePickerPreviewData {
       "wikidata": .init(value: "Q118897254", method: "fribb"), "watchmode": .init(value: "1893412", method: "tmdb"),
       "rottentomatoes": .init(value: "m/irish_wish", method: "wikidata"), "letterboxd": .init(value: "irish-wish", method: "tmdb"),
       "netflix": .init(value: "81458424", method: "justwatch"),
-    ], kind: "movie"))
+    ], kind: "movie"), candidates: [
+      .init(source: "filmru", value: "movies/kurs-na-irlandiyu", origin: .search, via: "Film.ru",
+            url: URL(string: "https://www.film.ru/movies/kurs-na-irlandiyu")!),
+      .init(source: "okko", value: "movie/irish-wish", origin: .watch, via: "Okko",
+            url: URL(string: "https://okko.tv/movie/irish-wish")!),
+    ])
   }
 
   static let irelandTarget = TitleImagePickerTarget(kinopubID: 130027, imdb: 46269844,
