@@ -29,8 +29,10 @@ private struct TracedGlass: ViewModifier {
 
   func body(content: Content) -> some View {
     let scheme = colorScheme == .dark ? "dark" : "light"
-    let _ = surface.note(material.isEmpty ? scheme : "\(scheme) \(material)", at: place)
-    content
+    let shown = material.isEmpty ? scheme : "\(scheme) \(material)"
+    // Not noted from the body: with the bare `content` returned the line never came in the
+    // app, though the tests that call `note` passed (2027-01-02).
+    content.onChange(of: shown, initial: true) { surface.note(shown, at: place) }
   }
 }
 
