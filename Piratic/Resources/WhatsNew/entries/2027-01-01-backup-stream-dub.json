@@ -1,0 +1,6 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "ru": ["Если основная ссылка Кинопаба не открылась, видео играет в вашей озвучке, а не в первой по списку"],
+  "en": ["When Kinopub's main link fails, the video plays in your dub, not the first one on the list"]
+}
