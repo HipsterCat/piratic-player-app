@@ -191,7 +191,7 @@ final class TraktAccount: AccountSigningIn, NamedAccount {
   func forgetNameWithoutKey() async {
     let storage = self.storage
     guard username != nil, await Task.detached(operation: { storage.isMissing(.traktToken) }).value else { return }
-    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    NamedAccounts.keep(nil, for: Self.usernameDefaultsKey)
     username = nil
   }
 
@@ -203,7 +203,7 @@ final class TraktAccount: AccountSigningIn, NamedAccount {
       Task { _ = try? await post("oauth/revoke", body: body) }
     }
     storage.setObject(nil as TraktToken?, for: .traktToken)
-    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    NamedAccounts.keep(nil, for: Self.usernameDefaultsKey)
     username = nil
     // What still waits is this account's, not the next one's.
     TrackerOutbox.shared.removeJobs(for: .trakt)
@@ -306,7 +306,7 @@ final class TraktAccount: AccountSigningIn, NamedAccount {
       // Signed in all the same; the name comes on the next look.
       name = "Trakt"
     }
-    UserDefaults.standard.set(name, forKey: Self.usernameDefaultsKey)
+    NamedAccounts.keep(name, for: Self.usernameDefaultsKey)
     username = name
   }
 

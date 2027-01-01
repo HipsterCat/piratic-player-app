@@ -79,7 +79,7 @@ final class PlexAccount: AccountSigningIn, NamedAccount {
   func forgetNameWithoutKey() async {
     let storage = Self.storage
     guard username != nil, await Task.detached(operation: { storage.isMissing(.plexToken) }).value else { return }
-    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    NamedAccounts.keep(nil, for: Self.usernameDefaultsKey)
     username = nil
   }
 
@@ -96,7 +96,7 @@ final class PlexAccount: AccountSigningIn, NamedAccount {
   func signOut() {
     cancelSignIn()
     Self.storage.setObject(nil as PlexToken?, for: .plexToken)
-    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    NamedAccounts.keep(nil, for: Self.usernameDefaultsKey)
     username = nil
   }
 
@@ -155,7 +155,7 @@ final class PlexAccount: AccountSigningIn, NamedAccount {
        let found = [user.username, user.title].compactMap({ $0 }).first(where: { !$0.isEmpty }) {
       name = found
     }
-    UserDefaults.standard.set(name, forKey: Self.usernameDefaultsKey)
+    NamedAccounts.keep(name, for: Self.usernameDefaultsKey)
     username = name
   }
 

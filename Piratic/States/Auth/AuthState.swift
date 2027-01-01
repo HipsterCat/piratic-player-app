@@ -405,6 +405,11 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
       }
       markSignedOut(reason: "refresh rejected", expired: true)
       return .fatalRejection
+    } catch is AuthorizationServiceImpl.RenewalBusyError {
+      // Nothing was sent, so what is known of the last request (`lastRefreshWasCancelled`) stands.
+      Logger.app.info("Another app on this Mac is renewing the session — asking again later")
+      scheduleRefreshRetry()
+      return .transientFailure
     } catch let error as APIClientError where error.isFatalAuthError {
       // Rejected, but right after a cancelled attempt — one grace round rather than
       // throwing the viewer at the activation screen on our own race.
@@ -454,6 +459,24 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
     }
   }
 
+  /// How much sooner than `refreshSkew` this process renews. Apps on one Mac read one clock from
+  /// the Keychain and would all ask in the same second; the one that asks first renews for the
+  /// rest, and builds without `renewalLock` (202 and older), which keep to the skew, find its token.
+  private static let renewalSpread: TimeInterval = {
+#if os(macOS)
+    .random(in: 60...300)
+#else
+    0
+#endif
+  }()
+
+  /// Never later than `refreshSkew` before the expiry. At most half of the wait is given up, or
+  /// a token that lives less than the spread would be renewed again the moment it arrived.
+  static func renewalDelay(untilExpiry: TimeInterval, spread: TimeInterval) -> TimeInterval {
+    let wait = untilExpiry - refreshSkew
+    return wait <= 0 ? wait : wait - min(spread, wait / 2)
+  }
+
   /// Refresh shortly before the access token expires, using the clock we wrote on `set`.
   private func scheduleProactiveRefresh() {
     proactiveRefreshTask?.cancel()
@@ -462,7 +485,7 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
       // No clock (legacy Keychain entry) — refresh on the next bootstrap / 401 path.
       return
     }
-    let delay = expiresAt.timeIntervalSinceNow - Self.refreshSkew
+    let delay = Self.renewalDelay(untilExpiry: expiresAt.timeIntervalSinceNow, spread: Self.renewalSpread)
     if delay <= 0 {
       Task { _ = await refreshAccessToken() }
       return

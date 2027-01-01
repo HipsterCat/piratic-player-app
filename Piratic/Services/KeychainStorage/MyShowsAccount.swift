@@ -83,7 +83,7 @@ final class MyShowsAccount {
 
   private func setConnected(_ connected: Bool) {
     guard connected != isSignedIn || connected != Self.isConnected else { return }
-    UserDefaults.standard.set(connected, forKey: Self.connectedDefaultsKey)
+    NamedAccounts.keep(connected, for: Self.connectedDefaultsKey)
     isSignedIn = connected
     // What still waited to be sent belongs to the account that left.
     if !connected { TrackerOutbox.shared.removeJobs(for: .myshows) }

@@ -13,8 +13,29 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
 
   struct HeldError: Error {}
 
+  /// Two apps on one Mac (the installed one and one run from Xcode) share the session in the
+  /// Keychain. Renewed by both at once, Кинопаб ends one of the two new ones, and the Keychain
+  /// may be left with that one (2027-01-01). Nil on the other devices: one app, its own session.
+  private let renewalLock: ProcessLock?
+  private let renewalWait: Swift.Duration
+
+  static let sharedRenewalLock: ProcessLock? = {
+#if os(macOS)
+    ProcessLock(name: "session-renewal.lock", appID: "com.soda.kinopub")
+#else
+    nil
+#endif
+  }()
+
+  /// Another app on this Mac is still renewing the session, and the token here is still good.
+  struct RenewalBusyError: Error {}
+
   init(apiClient: APIClient, configuration: Configuration, accessTokenService: AccessTokenService,
-       isHeld: Bool = BackgroundCopy.isOn) {
+       isHeld: Bool = BackgroundCopy.isOn,
+       renewalLock: ProcessLock? = AuthorizationServiceImpl.sharedRenewalLock,
+       renewalWait: Swift.Duration = .seconds(20)) {
+    self.renewalLock = renewalLock
+    self.renewalWait = renewalWait
     self.isHeld = isHeld
     self.apiClient = apiClient
     self.configuration = configuration
@@ -37,6 +58,9 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
   func refreshToken() async throws {
     // Thrown, not skipped: a skipped one reads as renewed and is asked for again at once.
     if isHeld { throw HeldError() }
+    // Held until the new token is in the Keychain: whoever waited finds it there just below.
+    let renewal = await renewalLock?.acquire(timeout: renewalWait)
+    defer { if case .held(let hold) = renewal { hold.release() } }
     // Re-read Keychain before hitting `/oauth2/token`: if another Apple device already
     // refreshed the token in iCloud Keychain, adopt the synced token instead of sending
     // a stale `refresh_token` that kino.pub has already retired.
@@ -48,6 +72,12 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
     if preflight.didChangeExternally {
       recordDevSession("refresh skipped: adopted a token synced into keychain", token)
       return
+    }
+
+    // Waited in vain: only a token that is no good any more is worth the risk of two at once.
+    if case .busy = renewal, !accessTokenService.isAccessTokenExpiring(within: 0) {
+      recordDevSession("refresh put off: another app on this Mac is renewing", token)
+      throw RenewalBusyError()
     }
 
     let request = RefreshTokenRequest(clientID: configuration.clientID,
@@ -132,7 +162,9 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
   func logout(userInitiated: Bool) {
     // Capture the token first: `device/unlink` must still authenticate after we
     // wipe Keychain. Fire-and-forget so a dead network never holds local sign-out.
-    if let token: AccessToken = accessTokenService.token() {
+    // Only the viewer's own sign-out unlinks the device: a session refused here may be alive in
+    // another app on this Mac, or about to be replaced by the one it renewed.
+    if userInitiated, let token: AccessToken = accessTokenService.token() {
       scheduleDeviceUnlink(accessToken: token.accessToken)
     }
     accessTokenService.clear(userInitiated: userInitiated)
