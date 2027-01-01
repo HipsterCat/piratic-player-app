@@ -1073,7 +1073,8 @@ struct SearchView: View {
       return
     }
 #if os(tvOS)
-    let isReordered = false  // Its searches are by relevance in every tab.
+    // Its searches are by relevance in every tab, so this never changes there.
+    let isReordered = catalog.rankByRelevance(false)
 #else
     let isReordered = catalog.rankByRelevance(tab == .all)
 #endif
