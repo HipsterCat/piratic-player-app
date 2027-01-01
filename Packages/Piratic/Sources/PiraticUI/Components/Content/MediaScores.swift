@@ -516,7 +516,7 @@ public extension MediaScores {
   /// IMDb or Kinopoisk score of `lowTenScale` or under.
   static func phoneScale(_ item: MediaScoreItem) -> String? {
     switch item.source {
-    case .letterboxd, .myShows, .crunchyroll: return "/5"
+    case .letterboxd, .myShows, .crunchyroll: return item.source.unusualScale
     case .imdb, .kinopoisk:
       return (item.score ?? 10) <= lowTenScale ? "/10" : nil
     default: return nil
@@ -597,6 +597,16 @@ public extension MediaScores {
 }
 
 extension MediaScoreLogo.Source {
+  /// What the number is out of where it is neither ten nor a hundred: Letterboxd's bare «2.8»
+  /// beside IMDb's «6.2» read as 2.8 out of ten (Sasha, 2027-01-01).
+  public var unusualScale: String? {
+    switch self {
+    case .letterboxd, .myShows, .crunchyroll: return "/5"
+    case .rogerEbert: return "/4"
+    default: return nil
+    }
+  }
+
   /// Rotten Tomatoes' critics and Metacritic: published scores with no audience count.
   var isCriticsScore: Bool {
     switch self {
