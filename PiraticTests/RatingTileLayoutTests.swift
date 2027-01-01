@@ -69,6 +69,10 @@ final class RatingTileLayoutTests: XCTestCase {
       let five = try line(.letterboxd, "line-\(name)-five"), ten = try line(.must, "line-\(name)-ten")
       XCTAssertEqual(five.height, ten.height, accuracy: 0.5, name)
     }
+    // The phone's line says the same scales.
+    for (source, scale) in [(.letterboxd, "/5"), (.rogerEbert, "/4"), (.must, nil)] as [(MediaScoreLogo.Source, String?)] {
+      XCTAssertEqual(MediaScores.phoneScale(.init(source: source, score: 7)), scale, "\(source)")
+    }
     let all = MediaScores(imdb: 7.4, imdbVotes: 54, extras: [
       .init(source: .letterboxd, score: 7, votes: 451), .init(source: .rottenTomatoesFresh, score: 10, votes: 15),
       .init(source: .metacriticFavorable, score: 7.4, votes: 5), .init(source: .rogerEbert, score: 8.75)])

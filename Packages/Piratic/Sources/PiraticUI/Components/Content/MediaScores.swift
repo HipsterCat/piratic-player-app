@@ -518,10 +518,9 @@ public extension MediaScores {
   /// IMDb or Kinopoisk score of `lowTenScale` or under.
   static func phoneScale(_ item: MediaScoreItem) -> String? {
     switch item.source {
-    case .letterboxd, .myShows, .crunchyroll: return item.source.unusualScale
     case .imdb, .kinopoisk:
       return (item.score ?? 10) <= lowTenScale ? "/10" : nil
-    default: return nil
+    default: return item.scale
     }
   }
 
