@@ -439,8 +439,9 @@ struct PersonItemsView: View {
             ForEach(knownRoles) { role in
               if let title = title(of: role) {
                 MediaZoomLink(value: title.route, itemID: title.itemID) {
-                  CastPortraitView(person: MediaPerson(name: role.displayName, role: .actor, photoURL: role.image),
-                                   member: CastMember(name: role.displayName, character: title.name))
+                  CastPortraitView(person: MediaPerson(name: role.displayName, role: .actor),
+                                   member: CastMember(name: role.displayName, character: title.name),
+                                   characterArt: role.image)
                 }
                 .railCardInnerControl()
                 .keyboardFocusCard(role.id) { navigationState.push(title.route) }
@@ -704,7 +705,7 @@ struct PersonItemsView: View {
       title(of: role).map { title in
         TVUIKitPerson(id: role.id, name: role.displayName,
                       nameComponents: TVUIKitPerson.nameComponents(from: role.displayName),
-                      caption: title.name, photoURL: role.image)
+                      caption: title.name, photoURL: nil, characterArt: role.image)
       }
     }
     guard !people.isEmpty else { return [] }

@@ -1709,7 +1709,9 @@ extension TitleCharacter {
 
 extension KnownRole {
   var displayName: String {
-    TitleCharacter.roleName(AppLanguage.resolvedStoredCode() == "ru" ? (localizedName ?? name) : name)
+    let name = TitleCharacter.roleName(AppLanguage.resolvedStoredCode() == "ru" ? (localizedName ?? name) : name)
+    // Wikidata's label for an unnamed part is a common noun: «toymaker».
+    return name.prefix(1).uppercased() + name.dropFirst()
   }
 }
 
@@ -2079,7 +2081,7 @@ struct CastAvatarView: View {
     String(
       name.split(separator: " ")
         .prefix(2)
-        .compactMap { $0.first }
+        .compactMap { $0.first { $0.isLetter || $0.isNumber } }
         .map { String($0).uppercased() }
         .joined()
         .prefix(2)
