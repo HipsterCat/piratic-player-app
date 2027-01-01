@@ -4,7 +4,7 @@ import XCTest
 /// MyAnimeList's roles beside TMDB's credits (Sasha, 2027-01-01).
 final class VoiceRolesTests: XCTestCase {
   private let answer = """
-  {"mal":82716,"tmdb":6527393,"name":"Sayaka Hashi","roles":[
+  {"mal":82716,"tmdb":6527393,"name":"Sayaka Hashi","image":"https://example.com/p.jpg","roles":[
     {"mal":4,"tmdb":"tv/20","title":"B2","main":false,"favorites":1,"character":{"mal":1,"name":"Rin"}},
     {"mal":3,"tmdb":"tv/20","title":"B","main":true,"favorites":7,
      "character":{"mal":2,"name":"Aoi","name_ru":"Аой","image":"https://example.com/a.jpg"}},
@@ -25,6 +25,7 @@ final class VoiceRolesTests: XCTestCase {
   func testEachMissingTitleJoinsOnceWithEveryCharacter() throws {
     let voice = try XCTUnwrap(VoicePersonDTO.person(Data(answer.utf8)))
     XCTAssertEqual(voice.tmdbID, 6527393)
+    XCTAssertEqual(voice.photo?.absoluteString, "https://example.com/p.jpg")
     XCTAssertEqual(voice.roles[1].localizedCharacter, "Аой")
     XCTAssertEqual(person().missingTitles(of: voice.roles), ["tv/20", "movie/30"])
 
