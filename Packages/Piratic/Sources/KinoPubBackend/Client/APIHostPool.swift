@@ -82,8 +82,8 @@ public final class APIHostPool: Sendable {
   /// always used), then the two mirrors kinopub-tizen falls back to. `api.srvkp.com` is
   /// also the host the PWA branch (`/api2/v1.1`, `ItemCollectionsRequest`) lives on;
   /// `kino.watch/api` is the website's own path to the API. Of the read-only
-  /// mirrors the first two were verified with authenticated v1 reads; `api.teleos.club`
-  /// and `api.soi.lat` resolve to the same three addresses as `api.service-kp.com` (2027-01-01).
+  /// mirrors the first two were verified with authenticated v1 reads; `api.srvkp.net`,
+  /// `api.teleos.club` and `api.soi.lat` resolve to the same three addresses as `api.service-kp.com` (2027-01-01).
   public static let defaultHostURLs: [URL] = [
     URL(string: "https://api.service-kp.com")!,
     URL(string: "https://api.srvkp.com")!,
@@ -91,6 +91,7 @@ public final class APIHostPool: Sendable {
   ] + readOnlyMirrorURLs
 
   private static let readOnlyMirrorURLs: [URL] = [
+    URL(string: "https://api.srvkp.net")!,
     URL(string: "https://api.alador.space")!,
     URL(string: "https://api.teleos.club")!,
     URL(string: "https://api.soi.lat")!,
