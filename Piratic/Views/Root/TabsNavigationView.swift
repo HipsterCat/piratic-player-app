@@ -1141,6 +1141,7 @@ struct TabsNavigationView: View {
         // nothing while another place is selected (`navigationStackActive`).
         RouteStack(tab: .bookmark(id)) {
           LoadingIndicatorView()
+            .pageStateScrollRoot()
         }
         .requiresKinoPub()
       }
@@ -2227,6 +2228,7 @@ struct FilterCatalogTabView: View {
                       onRetry: {
         Task { await catalog.refresh() }
       })
+      .pageStateScrollRoot()
     } else {
       ContentItemsListView(
         items: $catalog.items,
@@ -2924,8 +2926,10 @@ struct GuestCollectionsView: View {
         UnavailableView(title: "Couldn't Load", systemImage: "wifi.exclamationmark",
                         message: "Check your connection and try again.".localized,
                         retryTitle: "Try Again", onRetry: { Task { await store.load() } })
+          .pageStateScrollRoot()
       } else {
         LoadingIndicatorView(takesFocus: false)
+          .pageStateScrollRoot()
       }
     }
     .task { await store.loadIfNeeded() }
@@ -3107,8 +3111,10 @@ struct GuestCollectionsSubcategoryView: View {
         UnavailableView(title: "Couldn't Load", systemImage: "wifi.exclamationmark",
                         message: "Check your connection and try again.".localized,
                         retryTitle: "Try Again", onRetry: { Task { await store.load() } })
+          .pageStateScrollRoot()
       } else {
         LoadingIndicatorView()
+          .pageStateScrollRoot()
       }
     }
     .platformNavigationTitle(info?.title ?? "Bundles".localized)

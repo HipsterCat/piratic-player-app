@@ -58,8 +58,10 @@ struct ShortcutItemsView: View {
                       onRetry: {
         catalog.refresh()
       })
+      .pageStateScrollRoot()
     } else if catalog.items.isEmpty && catalog.hasLoaded {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack", takesFocus: true)
+        .pageStateScrollRoot()
     } else {
       grid
     }
@@ -212,8 +214,10 @@ struct FilteredShelfView: View {
                       message: catalog.loadError?.userFacingMessage ?? "Check your connection and try again.".localized,
                       retryTitle: "Try Again",
                       onRetry: { catalog.refresh() })
+        .pageStateScrollRoot()
     } else if catalog.items.isEmpty && catalog.hasLoaded {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack", takesFocus: true)
+        .pageStateScrollRoot()
     } else {
       ContentItemsListView(
         items: $catalog.items,
@@ -727,14 +731,17 @@ struct ContinueWatchingListView: View {
   private var content: some View {
     if cards.isEmpty && isLoading {
       LoadingIndicatorView()
+        .pageStateScrollRoot()
     } else if cards.isEmpty && loadFailed {
       UnavailableView(title: "Couldn't Load",
                       systemImage: "wifi.exclamationmark",
                       message: loadError?.userFacingMessage ?? "Check your connection and try again.".localized,
                       retryTitle: "Try Again",
                       onRetry: { Task { await load() } })
+        .pageStateScrollRoot()
     } else if cards.isEmpty {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack", takesFocus: true)
+        .pageStateScrollRoot()
     } else {
       MediaCardsListView(
         cards: cards,
@@ -1074,8 +1081,10 @@ struct GuestListView: View {
                       message: "Check your connection and try again.".localized,
                       retryTitle: "Try Again",
                       onRetry: { Task { await loadNext() } })
+        .pageStateScrollRoot()
     } else if cards.isEmpty {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack")
+        .pageStateScrollRoot()
     } else if MediaGridLayout.resolved(from: layoutRaw) == .list {
       let shown = shownCards
       let cardsByID = Dictionary(shown.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -1291,8 +1300,10 @@ struct TrailersListView: View {
                       message: "Check your connection and try again.".localized,
                       retryTitle: "Try Again",
                       onRetry: { Task { await load() } })
+        .pageStateScrollRoot()
     } else if hasLoaded {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack")
+        .pageStateScrollRoot()
     } else {
       MediaCardsListView(cards: [], onLoadMoreContent: { _ in }, navigationLinkProvider: { $0.id },
                          skeleton: .landscape)

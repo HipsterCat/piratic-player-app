@@ -68,8 +68,10 @@ struct CollectionDetailView: View {
                       onRetry: {
         Task { await model.fetch() }
       })
+      .pageStateScrollRoot()
     } else if model.items.isEmpty && !model.isLoading {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack")
+        .pageStateScrollRoot()
     } else {
       ContentItemsListView(
         items: $model.items,

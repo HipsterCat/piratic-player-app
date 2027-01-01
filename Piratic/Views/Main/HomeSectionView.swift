@@ -140,8 +140,10 @@ struct HomeSectionView: View {
                       message: "Check your connection and try again.".localized,
                       retryTitle: "Try Again",
                       onRetry: { Task { await load() } })
+        .pageStateScrollRoot()
     } else {
       LoadingIndicatorView()
+        .pageStateScrollRoot()
     }
   }
 

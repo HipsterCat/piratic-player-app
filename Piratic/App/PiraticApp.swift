@@ -578,12 +578,16 @@ struct PiraticApp: App {
       // `-PIRATICSettingsCategory <pane>`: the Settings window opens on that pane.
       .modifier(SettingsCategoryLaunchHost())
 #endif
-      // `-PIRATICPushCycle history|unfinished|downloads` (with `-PIRATICInitialTab library`):
+      // `-PIRATICPushCycle history|unfinished|downloads|plex|…` (with `-PIRATICInitialTab library`):
       // pushes that page onto Library and pops it, three times, so a screen recording
       // shows the push and pop transitions without a finger on the simulator.
       .task {
         let pages: [String: Route] = ["history": .history, "unfinished": .unfinished,
-                                      "downloads": .downloads]
+                                      "downloads": .downloads, "plex": .savedTitles(.plex),
+                                      "jellyfin": .savedTitles(.jellyfin), "watchlist": .watchlist,
+                                      "continue": .continueWatching, "bookmarks": .localBookmarks,
+                                      "collections": .collections,
+                                      "shelf": .filteredShelf(LibraryFilter(), title: "Shelf")]
         guard let raw = UserDefaults.standard.string(forKey: "PIRATICPushCycle"),
               let route = pages[raw] else { return }
         for _ in 0..<3 {

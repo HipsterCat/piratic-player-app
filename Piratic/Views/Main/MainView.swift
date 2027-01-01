@@ -779,6 +779,7 @@ struct MainView: View {
     // built again the moment the rows landed.
     if showsLoadingIndicator {
       LoadingIndicatorView()
+        .pageStateScrollRoot()
     } else if catalog.rows.isEmpty && catalog.isLoaded && catalog.loadFailed {
       UnavailableView(title: "Couldn't Load",
                       systemImage: "wifi.exclamationmark",
@@ -787,6 +788,7 @@ struct MainView: View {
                       onRetry: {
         Task { await catalog.refresh() }
       })
+      .pageStateScrollRoot()
     } else {
       rows
     }

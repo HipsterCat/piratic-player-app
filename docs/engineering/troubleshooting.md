@@ -65,6 +65,7 @@ Symptoms seen in this repo and what caused them. Measured evidence, linked from 
 | macOS: quit with Settings open, next launch shows only Settings; closing it leaves no UI until Dock click | Settings is a restorable `Window`; the primary `WindowGroup` used `.automatic` launch behavior, which skips presenting when another scene already restored. Primary scene needs `.defaultLaunchBehavior(.presented)` so the library opens beside restored Settings |
 | tvOS launch is slow with empty shelves | Auth no longer blocks on refresh when Keychain has a token — if the shell is up but rails are empty, nothing is cached / the content fetch is still in flight. Read Settings › Diagnostics › Network log, and switch on the in-flight overlay — do not guess from a spinner |
 | "What did the server actually reply?" | Settings › Diagnostics › Network log — full bodies, headers, timing. The one-line `ResponseLoggingPlugin` never had the body |
+| iPhone: a pushed page's large title stands still over the page underneath while its own page slides in, and hangs doubled on Back | UIKit gives an inline-large title to the push only when the page's root is a scroll view from the first frame; a bare spinner or «Couldn't Load» is not one. Put `.pageStateScrollRoot()` on every page state (`tools/ci-guards.py` fails without it). Check: `-PIRATICInitialTab library -PIRATICPushCycle plex` |
 
 **Standing lesson:** copy a sample's *mechanism*, re-derive its *constants*. Two passes in a row
 went wrong by porting thresholds tuned for a swipe-driven page onto a focus-driven one.

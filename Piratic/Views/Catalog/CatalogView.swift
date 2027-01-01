@@ -82,10 +82,12 @@ struct CatalogView: View {
   var catalogView: some View {
     if catalog.items.isEmpty && catalog.isLoading {
       LoadingIndicatorView()
+        .pageStateScrollRoot()
     } else if catalog.items.isEmpty && catalog.loadFailed {
       UnavailableView(loadError: catalog.loadError) {
         catalog.refresh()
       }
+      .pageStateScrollRoot()
     } else {
       grid
     }
