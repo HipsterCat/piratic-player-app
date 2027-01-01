@@ -971,13 +971,7 @@ struct TabsNavigationView: View {
                                 editing: Bool) -> some View {
     HStack(spacing: 6) {
       if editing {
-        Toggle(title, isOn: isOn ?? .constant(true))
-          .toggleStyle(.checkbox)
-          .labelsHidden()
-          // The viewer's own accent: the app's monochrome tint draws a tick grey, as if
-          // disabled (Sasha, 2027-01-01).
-          .tint(nil)
-          .disabled(isOn == nil)
+        MacSidebarTick(title: title, isOn: isOn)
       }
       row
     }
@@ -3752,6 +3746,23 @@ private struct MacSidebarEditScope<Content: View>: View {
   @ViewBuilder let content: (Bool) -> Content
 
   var body: some View { content(edit.group == group) }
+}
+
+/// A row's tick in Edit, in the viewer's own accent: the app's monochrome tint draws it grey,
+/// as if disabled. On the highlighted row the accent's box is lost in the highlight, and the
+/// monochrome one is white there (Sasha, 2027-01-01). Dimmed where `isOn` is nil.
+private struct MacSidebarTick: View {
+  let title: String
+  let isOn: Binding<Bool>?
+  @Environment(\.backgroundProminence) private var backgroundProminence
+
+  var body: some View {
+    Toggle(title, isOn: isOn ?? .constant(true))
+      .toggleStyle(.checkbox)
+      .labelsHidden()
+      .tint(backgroundProminence == .increased ? .primary : nil)
+      .disabled(isOn == nil)
+  }
 }
 
 /// A section's name, with Edit / Done at the trailing end only while the pointer is over the
