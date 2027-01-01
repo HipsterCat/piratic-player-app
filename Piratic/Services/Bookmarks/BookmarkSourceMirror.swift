@@ -4,7 +4,7 @@
 //
 //  The device's «Закладки» copied into the watchlists of the sources the viewer has
 //  signed in to (Sasha, 2026-12-06: «плекс/джеллифин/соап/тмдб когда подключены другие
-//  источники то там это есть»): Plex's Watchlist and Trakt's. Fire and forget: the local
+//  источники то там это есть»): Plex's Watchlist, Trakt's, and CUB's bookmarks. Fire and forget: the local
 //  list is the answer on screen, a source that refuses only logs.
 //
 //  Jellyfin servers connected on the TV page (password or Quick Connect) get the title
@@ -14,6 +14,7 @@
 //  soap4.me (not a connected source yet).
 //
 
+import CoreModels
 import Foundation
 import Integrations
 import OSLog
@@ -33,14 +34,16 @@ enum BookmarkSourceMirror {
     guard let external = ExternalTitle(itemID: bookmark.itemID) else { return }
     let adding = !bookmark.removed
     let toTrakt = TraktAccount.shared.isSignedIn && Integration.trakt.isTracking(.bookmarks)
+    let toCub = CubAccount.shared.isSignedIn && Integration.cub.isTracking(.bookmarks)
     let plexToken = PlexAccount.storedToken
     let jellyfins = TVSourceStore.shared.sources.filter { ($0.kind == .jellyfin || $0.kind == .emby) && $0.token != nil }
       .map { JellyfinClient($0) }
-    guard toTrakt || plexToken != nil || !jellyfins.isEmpty else { return }
+    guard toTrakt || toCub || plexToken != nil || !jellyfins.isEmpty else { return }
     let previous = chains[bookmark.itemID]
     let task = Task {
       await previous?.value
       if toTrakt { await trakt(external, adding: adding) }
+      if toCub { await cub(external, adding: adding) }
       if let plexToken { await plex(external, adding: adding, token: plexToken) }
       for client in jellyfins { await jellyfin(external, adding: adding, client: client) }
     }
@@ -68,6 +71,26 @@ enum BookmarkSourceMirror {
     let status = (try? await URLSession.shared.data(for: request))
       .flatMap { ($0.1 as? HTTPURLResponse)?.statusCode } ?? 0
     log.info("trakt watchlist \(adding ? "add" : "remove", privacy: .public) \(title.tmdbKey, privacy: .public) status=\(status)")
+  }
+
+  // MARK: - CUB
+
+  /// CUB keeps the whole card, so TMDB's own is fetched for it, from our worker.
+  private static func cub(_ title: ExternalTitle, adding: Bool) async {
+    let outcome: TrackerOutcome
+    if adding {
+      guard let base = ShikimoriAccount.workerURL else { return }
+      let url = base.appending(path: "3/\(title.tmdbKey)").appending(queryItems: [URLQueryItem(name: "language", value: "ru-RU")])
+      guard let (details, response) = try? await URLSession.shared.data(from: url),
+            (response as? HTTPURLResponse)?.statusCode == 200 else {
+        log.info("cub bookmark: no TMDB card for \(title.tmdbKey, privacy: .public)")
+        return
+      }
+      outcome = await CubAccount.tracker.addBookmark(details: details)
+    } else {
+      outcome = await CubAccount.tracker.removeBookmark(tmdbID: title.tmdbID, isSeries: title.isSeries)
+    }
+    log.info("cub bookmark \(adding ? "add" : "remove", privacy: .public) \(title.tmdbKey, privacy: .public): \(String(describing: outcome), privacy: .public)")
   }
 
   // MARK: - Jellyfin and Emby

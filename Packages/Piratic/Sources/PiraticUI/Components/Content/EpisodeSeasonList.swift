@@ -383,12 +383,12 @@ private struct EpisodeBlockHeader<Trailing: View>: View {
   @ViewBuilder let trailing: () -> Trailing
 
   @ScaledMetric(relativeTo: .headline) private var artWidth: CGFloat = 46
-  /// Half the cap-height difference between the title and its chevron, as in
-  /// `SectionHeader` (title3 and footnote: iOS 20 and 13 pt, Mac 15 and 10 pt).
+  /// Puts the chevron where `SectionHeader` has it on each platform, for this smaller
+  /// glyph (title3 and footnote: iOS 20 and 13 pt, Mac 15 and 10 pt).
 #if os(macOS)
   @ScaledMetric(relativeTo: .title3) private var chevronLift: CGFloat = 1.8
 #else
-  @ScaledMetric(relativeTo: .title3) private var chevronLift: CGFloat = 2.5
+  @ScaledMetric(relativeTo: .title3) private var chevronLift: CGFloat = 1.3
 #endif
 
   var body: some View {

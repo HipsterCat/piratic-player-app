@@ -79,6 +79,7 @@ enum TrackerSync {
       Connected(tracker: MyShowsTracker(connection: TrackerConnection {
         access(await myShows.token, isSignedIn: false)
       }), integration: .myShows, isSignedIn: { myShows.isSignedIn }),
+      Connected(tracker: CubAccount.tracker, integration: .cub, isSignedIn: { CubAccount.shared.isSignedIn }),
     ]
   }()
 
