@@ -65,6 +65,8 @@ private struct ContinueFull: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       ContinueCover(title: title, picture: picture, inset: 10)
+        // As tall as its width asks, not half of the widget: that left a strip beside it.
+        .fixedSize(horizontal: false, vertical: true)
       VStack(alignment: .leading, spacing: 1) {
         Text(title.title).font(.footnote.weight(.semibold)).lineLimit(title.detail == nil ? 2 : 1)
         if let detail = title.detail {
