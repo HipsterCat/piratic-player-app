@@ -94,6 +94,35 @@ final class RailVisibility {
   var grewDuringJump = false
   /// The scroll view has its real content insets (the page margin, the sidebar under it).
   var hasFinalInsets = false
+  /// How many times the rail got longer while it stood at its end, and the card that was at
+  /// the margin before the last of them.
+  var growths = 0
+  var standingBeforeGrowth: String?
+
+  /// Files a new reading. `standing` answers for it what card the rail stands on.
+  func note(_ reading: RailScrollReading, hasFinalInsets ready: Bool,
+            standing card: (RailScrollReading) -> String?) {
+    let hadFinalInsets = hasFinalInsets
+    hasFinalInsets = ready
+    guard reading != scroll else { return }
+    let old = scroll
+    let held = standing
+    scroll = reading
+    standing = card(reading)
+    guard hadFinalInsets, landing != nil, let old, old.isPinnedAtEnd,
+          reading.contentWidth > old.contentWidth + 0.5 else { return }
+    growths += 1
+    standingBeforeGrowth = held
+  }
+}
+
+/// What the episode rail has to act on in its scroll geometry. The readings themselves go to
+/// `RailVisibility`: the lazy row's first layout changes its width and offset several times in
+/// one frame, and an observer of those is what SwiftUI warns about («OnScrollGeometryChange
+/// tried to update multiple times per frame»).
+struct RailScrollEvent: Equatable {
+  var hasFinalInsets: Bool
+  var growths: Int
 }
 
 /// The episode rail's scroll geometry, in the terms the rail asks about.
@@ -3148,34 +3177,32 @@ struct SeasonsRailView: View {
     .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
     .scrollPosition($railPosition, anchor: .leading)
     .modifier(ContextMenuLiftRoom())
-    .onScrollGeometryChange(for: Bool.self) { geometry in
+    .onScrollGeometryChange(for: RailScrollEvent.self) { geometry in
       let ready = geometry.contentInsets.leading > 0 || geometry.contentInsets.trailing > 0
-      railVisibility.hasFinalInsets = ready
-      return ready
-    } action: { _, ready in
-      if ready { applyPendingLanding() }
-    }
-    .onScrollGeometryChange(for: RailScrollReading.self) { geometry in
-      RailScrollReading(geometry)
+      railVisibility.note(RailScrollReading(geometry), hasFinalInsets: ready) {
+        standingAnchor(in: cells, reading: $0)
+      }
+      return RailScrollEvent(hasFinalInsets: ready, growths: railVisibility.growths)
     } action: { old, new in
-      let standing = railVisibility.standing
-      railVisibility.scroll = new
-      railVisibility.standing = standingAnchor(in: cells, reading: new)
-      if railVisibility.hasFinalInsets { applyPendingLanding() }
+      if new.hasFinalInsets { applyPendingLanding() }
       // A jump to an episode near the end of what was built stopped at the rail's end:
       // the opening S2E5 with only S2E1–E6 there yet, the strip on «1 сезон» and the
       // season dimmed (Sasha, 2026-12-02). Once the TMDB schedule adds the episodes after
       // it, the rail can put that card on the page margin — so it does, unless someone
       // has scrolled the rail since, or the card was in view all along: then the rail stays
       // as it stood (Sasha, 2026-12-23).
-      guard new.contentWidth > old.contentWidth + 0.5, old.isPinnedAtEnd,
-            let landing = railVisibility.landing else { return }
+      guard new.growths != old.growths, let landing = railVisibility.landing else { return }
       guard !isScrollingFromTab else {
         railVisibility.grewDuringJump = true
         return
       }
+      let standing = railVisibility.standingBeforeGrowth
       if let standing { stand(on: standing) }
       scrollRail(to: standing ?? landing, animated: false)
+    }
+    // A new row whose insets were real from its first layout: nothing changes above.
+    .task(id: pendingLanding) {
+      if railVisibility.hasFinalInsets { applyPendingLanding() }
     }
     .onScrollPhaseChange { _, phase in
       // Scrolled by hand (a swipe, the paging arrows): the visibility picks the season
