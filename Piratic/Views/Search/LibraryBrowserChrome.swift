@@ -276,7 +276,12 @@ enum TitleCountText {
   static func titles(_ count: Int, kind: MediaKindFilter = .all, onlyIsSeries: Bool? = nil) -> String {
     guard count > 0 else { return "" }
     var kind = kind
-    if count == 1, kind == .all, let onlyIsSeries { kind = onlyIsSeries ? .series : .movies }
+    // Russian's «one» is 21 and 61 too («61 фильм и сериал»), so a lone title is named by what
+    // it is, and «Всего 1» until that is known.
+    if count == 1, kind == .all {
+      guard let onlyIsSeries else { return String(format: "Catalog_Total".localized, "1") }
+      kind = onlyIsSeries ? .series : .movies
+    }
     let key = switch kind {
     case .all: "Collection.TitleCount %lld"
     case .series: "SeriesCount"

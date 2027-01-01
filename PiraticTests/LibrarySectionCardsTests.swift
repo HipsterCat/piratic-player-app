@@ -128,7 +128,7 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertEqual(TitleCountText.downloads(episodes: 0, films: 2), TitleCountText.titles(2, kind: .movies))
     XCTAssertEqual(TitleCountText.downloads(episodes: 12, films: 3),
                    episodeCount(12) + " · " + TitleCountText.titles(3, kind: .movies))
-    for count in [1, 3, 12] {
+    for count in [1, 3, 12, 61] {
       XCTAssertTrue(TitleCountText.titles(count).contains("\(count)"), TitleCountText.titles(count))
     }
   }
