@@ -1348,7 +1348,7 @@ final class ArtworkDataLoader: DataLoading, Sendable {
           if isLast, !wasRecovered,
              await EncryptedDNS.shared.helps(host: candidate.host, error: error, since: start) {
             wasRecovered = true
-            order.append(url)
+            order.append(candidate)
           } else if isLast || (error as? URLError)?.code == .notConnectedToInternet {
             // No network at all: the other address is behind the same one.
             completion(error)
@@ -1368,18 +1368,18 @@ final class ArtworkDataLoader: DataLoading, Sendable {
     let start = Date()
     let load = RepeatableLoad()
     let inner = inner
-    load.hold(inner.loadData(with: request, didReceiveData: { data, response in
+    load.hold(step: 0, inner.loadData(with: request, didReceiveData: { data, response in
       load.noteData()
       didReceiveData(data, response)
     }, completion: { error in
       // A picture that began to arrive cannot start over: Nuke has kept its first part.
       guard let error, !load.hasData, EncryptedDNS.mayBeDNS(error) else { return completion(error) }
-      load.hold(MirrorLoad(task: Task {
+      load.hold(step: 1, MirrorLoad(task: Task {
         guard await EncryptedDNS.shared.helps(host: request.url?.host, error: error, since: start),
               !Task.isCancelled else { return completion(error) }
-        load.hold(inner.loadData(with: request, didReceiveData: didReceiveData, completion: completion))
+        load.hold(step: 2, inner.loadData(with: request, didReceiveData: didReceiveData, completion: completion))
       }))
-    }), isFirst: true)
+    }))
     return load
   }
 
@@ -1387,6 +1387,7 @@ final class ArtworkDataLoader: DataLoading, Sendable {
   private final class RepeatableLoad: Cancellable, Sendable {
     private struct State {
       var inner: (any Cancellable)?
+      var step = -1
       var hasData = false
       var isCancelled = false
     }
@@ -1394,11 +1395,11 @@ final class ArtworkDataLoader: DataLoading, Sendable {
     var hasData: Bool { state.withLock { $0.hasData } }
     func noteData() { state.withLock { $0.hasData = true } }
 
-    /// The first may already have failed by the time its caller gets it here: then the
-    /// repeat's is kept.
-    func hold(_ inner: any Cancellable, isFirst: Bool = false) {
+    /// The load (0), the check (1), the repeat (2). One may be over, and the next begun, by
+    /// the time its caller gets it here: the later step stays.
+    func hold(step: Int, _ inner: any Cancellable) {
       let isCancelled = state.withLock { state in
-        if !isFirst || state.inner == nil { state.inner = inner }
+        if step > state.step { (state.step, state.inner) = (step, inner) }
         return state.isCancelled
       }
       if isCancelled { inner.cancel() }

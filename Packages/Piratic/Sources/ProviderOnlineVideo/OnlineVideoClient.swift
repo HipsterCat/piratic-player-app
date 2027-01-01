@@ -186,7 +186,7 @@ public enum OnlineVideoClient {
     request.timeoutInterval = 8
     stream.headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
     if !stream.isHLS { request.setValue("bytes=0-1", forHTTPHeaderField: "Range") }
-    guard let (_, response) = try? await session.resolvedData(for: request),
+    guard let (_, response) = try? await session.data(for: request),
           let status = (response as? HTTPURLResponse)?.statusCode else { return false }
     return (200..<300).contains(status)
   }

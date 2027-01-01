@@ -10,7 +10,8 @@
 //  Never on without that proof. `requireEncryptedNameResolution` has no way back of its
 //  own: with its server blocked no name resolves at all, and since August 2026 Russian
 //  providers block Cloudflare's and Google's (https://www.comss.ru/page.php?id=21721). It is
-//  also process-wide, so names only the home router knows would stop resolving.
+//  also process-wide, so names only the home router knows (`nas.lan`) stop resolving while it
+//  is on. Addresses, `.local` and plex.direct keep working.
 //
 //  It does nothing against a block by address or by the name inside TLS.
 //
@@ -50,8 +51,10 @@ public actor EncryptedDNS {
     var ask: @Sendable (Resolver, String) async -> Set<String>?
     /// Whether `host` shows its own certificate at this address.
     var reaches: @Sendable (_ host: String, _ address: String) async -> Bool
+    /// Where the server itself is, found while the system still resolves names.
+    var addresses: @Sendable (Resolver) async -> Set<String>
     /// Moves the app's name resolution; nil gives it back to the system.
-    var apply: @Sendable (Resolver?) async -> Void
+    var apply: @Sendable (Resolver?, _ addresses: Set<String>) -> Void
   }
 
   public static let shared = EncryptedDNS(outside: .live, defaults: .standard, isStarted: false)
@@ -82,6 +85,9 @@ public actor EncryptedDNS {
   private var checks: [String: Task<Bool, Never>] = [:]
   private var checked: [String: Date] = [:]
   private var network: String?
+  private var hasLeft = false
+  /// The host whose name proved the network wrong.
+  private var caughtOn: String?
   /// Grows with every network and with the switch: a check begun before that says nothing.
   private var era = 0
 
@@ -113,14 +119,21 @@ public actor EncryptedDNS {
     guard isStarted.withLock({ $0 }), let host = host?.lowercased(), Self.mayBeDNS(error), Self.isPublicName(host),
           Self.isOn(in: defaults) else { return false }
     if let changed, changed > start { return true }
+    if checks[host] == nil, let last = checked[host],
+       Date().timeIntervalSince(last) < Self.checkInterval { return false }
+    return await look(into: host)
+  }
+
+  private func look(into host: String) async -> Bool {
     if let check = checks[host] { return await check.value }
-    if let last = checked[host], Date().timeIntervalSince(last) < Self.checkInterval { return false }
     let era = era
     let check = Task { await self.check(host) }
     checks[host] = check
     let helped = await check.value
-    checks[host] = nil
-    if era == self.era { checked[host] = Date() }
+    if era == self.era {
+      checks[host] = nil
+      checked[host] = Date()
+    }
     return helped
   }
 
@@ -132,8 +145,7 @@ public actor EncryptedDNS {
         if answer.contains(where: { !Self.isNowhere($0) }) { return false }
         // It works, but for this host it repeats «nowhere»: another one may know better.
         guard let (resolver, _) = await firstAnswer(for: host), era == self.era else { return false }
-        await move(to: resolver, why: "\(active.id) has no address for \(host)")
-        return true
+        return await move(to: resolver, for: host, why: "\(active.id) has no address for \(host)")
       }
       guard era == self.era else { return false }
       // Blocked since. Back to the system first: our own server is found by name.
@@ -155,8 +167,7 @@ public actor EncryptedDNS {
       if active != nil { return true }
     }
     let why = named.isEmpty ? (system.isEmpty ? "no address" : "\(system.sorted()[0])") : "another's address"
-    await move(to: resolver, why: "\(why) for \(host)")
-    return true
+    return await move(to: resolver, for: host, why: "\(why) for \(host)") || moved
   }
 
   /// A name the public DNS knows: a home server's own is nobody's business outside.
@@ -199,53 +210,70 @@ public actor EncryptedDNS {
   // MARK: - The network, the switch
 
   /// The device is on another network (`signature` tells them apart), whose DNS may be fine.
-  /// Back on the one that lied, e.g. after a relaunch, the encrypted DNS is on at once.
+  /// Back on the one that lied, e.g. after a relaunch, the name it lied about is looked into
+  /// at once: two networks may look alike, and this one may have been mended.
   func networkChanged(to signature: String) async {
-    guard signature != network else { return }
+    guard signature != network || hasLeft else { return }
     let isFirst = network == nil
     network = signature
+    hasLeft = false
     if isFirst {
       // A request of the launch may have failed, and been looked into, before this was known.
-      if let active { return keep(active) }
+      if active != nil { return keep() }
     } else {
-      era += 1
-      checked = [:]
-    }
-    let kept = defaults.dictionary(forKey: Self.keptKey) as? [String: String]
-    guard Self.isOn(in: defaults), kept?["network"] == signature,
-          let resolver = resolvers.first(where: { $0.id == kept?["resolver"] }) else {
+      forgetChecks()
       if active != nil { await move(to: nil, why: "another network") }
-      return
     }
-    let era = era
-    // Asked before, not after: a server blocked since would leave the app with no names.
-    guard await outside.ask(resolver, "www.apple.com") != nil, era == self.era, active != resolver else { return }
-    await move(to: resolver, why: "as before on this network")
+    guard Self.isOn(in: defaults), signature == network,
+          let kept = defaults.dictionary(forKey: Self.keptKey) as? [String: String],
+          kept["network"] == signature, let host = kept["host"] else { return }
+    _ = await look(into: host)
   }
+
+  /// No network: the next may be another one that looks the same (en0, 192.168.1.1).
+  func networkLost() { hasLeft = true }
 
   public func setOn(_ isOn: Bool) async {
     defaults.set(isOn, forKey: Self.storageKey)
-    era += 1
-    checked = [:]
+    forgetChecks()
     guard !isOn else { return }
     defaults.removeObject(forKey: Self.keptKey)
     if active != nil { await move(to: nil, why: "switched off") }
   }
 
-  private func keep(_ resolver: Resolver) {
-    guard let network else { return }
-    defaults.set(["network": network, "resolver": resolver.id], forKey: Self.keptKey)
+  private func forgetChecks() {
+    era += 1
+    checks = [:]
+    checked = [:]
   }
 
-  private func move(to resolver: Resolver?, why: String) async {
+  private func keep() {
+    guard let network, let caughtOn else { return }
+    defaults.set(["network": network, "host": caughtOn], forKey: Self.keptKey)
+  }
+
+  /// False when the switch or the network changed while the server's addresses were looked
+  /// up. Nothing waits between that question and the move.
+  @discardableResult
+  private func move(to resolver: Resolver?, for host: String? = nil, why: String) async -> Bool {
+    var addresses: Set<String> = []
+    if let resolver {
+      let era = era
+      addresses = await outside.addresses(resolver)
+      guard era == self.era, !addresses.isEmpty else { return false }
+    }
     current.withLock { $0 = resolver }
-    if let resolver { keep(resolver) }
-    await outside.apply(resolver)
+    outside.apply(resolver, addresses)
+    if resolver != nil {
+      caughtOn = host
+      keep()
+    }
     changed = Date()
     Logger.metadata.notice("DNS: \(resolver?.id ?? "system", privacy: .public), \(why, privacy: .public)")
     DispatchQueue.main.async {
       NotificationCenter.default.post(name: Self.didChangeNotification, object: nil)
     }
+    return true
   }
 }
 
@@ -279,14 +307,15 @@ extension EncryptedDNS.Outside {
     if EncryptedDNS.hidesForDebugging { return [] }
 #endif
     return await systemAddresses(host)
-  }, ask: askLive, reaches: reachesLive, apply: { resolver in
+  }, ask: askLive, reaches: reachesLive, addresses: { resolver in
+    guard let host = resolver.url.host else { return [] }
+    return IPv4Address(host) == nil ? await systemAddresses(host) : [host]
+  }, apply: { resolver, addresses in
     let context = NWParameters.PrivacyContext.default
-    guard let resolver, let host = resolver.url.host else {
+    guard let resolver else {
       context.requireEncryptedNameResolution(false, fallbackResolver: nil)
       return
     }
-    // The server's own addresses, found while the system still resolves names.
-    let addresses = IPv4Address(host) == nil ? await systemAddresses(host) : [host]
     context.requireEncryptedNameResolution(true, fallbackResolver: .https(
       resolver.url, serverAddresses: addresses.map { .hostPort(host: .init($0), port: 443) }))
   })
@@ -358,7 +387,8 @@ extension EncryptedDNS.Outside {
     }
   }
 #else
-  static let live = Self(system: { _ in [] }, ask: askLive, reaches: { _, _ in false }, apply: { _ in })
+  static let live = Self(system: { _ in [] }, ask: askLive, reaches: { _, _ in false }, addresses: { _ in [] },
+                         apply: { _, _ in })
 #endif
 }
 
@@ -373,7 +403,10 @@ extension EncryptedDNS {
   public nonisolated func start() {
     isStarted.withLock { $0 = true }
     Self.monitor.pathUpdateHandler = { path in
-      guard path.status == .satisfied else { return }
+      guard path.status == .satisfied else {
+        Task { await self.networkLost() }
+        return
+      }
       // The name of a Wi-Fi network needs a permission; its router and interface do not.
       let signature = (path.availableInterfaces.prefix(1).map(\.name) + path.gateways.map { "\($0)" }.sorted())
         .joined(separator: " ")
@@ -410,8 +443,10 @@ public extension URLSession {
     do {
       return try await data(for: request, delegate: delegate)
     } catch {
-      guard await EncryptedDNS.shared.helps(host: request.url?.host, error: error, since: start),
-            EncryptedDNS.canRepeat(request, after: error), !Task.isCancelled else { throw error }
+      let helped = await EncryptedDNS.shared.helps(host: request.url?.host, error: error, since: start)
+      // Cancelled during the check: not a network error to show, e.g. over a newer sign-in.
+      try Task.checkCancellation()
+      guard helped, EncryptedDNS.canRepeat(request, after: error) else { throw error }
       return try await data(for: request, delegate: delegate)
     }
   }

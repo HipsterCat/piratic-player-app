@@ -112,7 +112,7 @@ let package = Package(
     .target(name: "ProviderFilmix", dependencies: ["CoreModels", "PiraticLogging", "PiraticMedia"]),
     .testTarget(name: "ProviderFilmixTests", dependencies: ["CoreModels", "PiraticMedia", "ProviderFilmix"]),
 
-    .target(name: "ProviderLampac", dependencies: ["CoreModels", "PiraticLogging", "PiraticMedia"]),
+    .target(name: "ProviderLampac", dependencies: ["CoreModels", "PiraticMedia"]),
     .testTarget(name: "ProviderLampacTests", dependencies: ["CoreModels", "PiraticMedia", "ProviderLampac"]),
 
     /// VK Видео and Rutube.

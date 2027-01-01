@@ -308,7 +308,8 @@ public actor YouTubeStreamResolver {
     var request = URLRequest(url: url, timeoutInterval: Self.clientBudget)
     request.setValue(Client.webSafariUserAgent, forHTTPHeaderField: "User-Agent")
     request.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
-    guard let (data, response) = try? await session.resolvedData(for: request),
+    // Plain: the stream's own requests ask about the name, and none may wait for this one's check.
+    guard let (data, response) = try? await session.data(for: request),
           (response as? HTTPURLResponse)?.statusCode == 200,
           let html = String(data: data, encoding: .utf8) else { return }
     visitorData = Self.visitorData(in: html)

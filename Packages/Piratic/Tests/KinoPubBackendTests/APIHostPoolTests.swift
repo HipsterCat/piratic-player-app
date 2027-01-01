@@ -354,6 +354,22 @@ final class APIHostPoolTests: XCTestCase {
     XCTAssertEqual(pool.current.url.host, "api.service-kp.com")
   }
 
+  /// The branch endpoint has one host and no mirrors: there again, and nowhere else.
+  func testAnEndpointWithItsOwnHostIsAskedOnceMoreThere() async throws {
+    let session = HostRoutingSession()
+    let request = ItemCollectionsRequest(itemId: 1)
+    let host = try XCTUnwrap(request.baseURLOverride?.host)
+    session.replies[host] = .error(.cannotFindHost)
+    let client = APIClient(baseUrl: "https://api.service-kp.com", session: session,
+                           hosts: APIHostPool(defaults: .suite(suite)),
+                           nameRecovery: { asked, _, _ in
+      session.replies[host] = .status(200)
+      return asked == host
+    })
+    _ = try? await client.performRequest(with: request, decodingType: Probe.self)
+    XCTAssertEqual(session.asked.compactMap(\.host), [host, host])
+  }
+
   /// A write that timed out may have been applied: the name is looked into, the write is not
   /// sent again.
   func testATimedOutWriteIsNotRepeatedAfterRecovery() async {

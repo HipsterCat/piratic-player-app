@@ -147,12 +147,14 @@ that fails as a wrong address would has the name asked over HTTPS at five server
 whole process moves (`NWParameters.PrivacyContext.default`), and the request goes again, only when
 the network's own DNS gave no address, gave «this device» (127.x, 0.x), or gave one that does not
 show the host's certificate while ours does. A plain difference proves nothing: a CDN gives every
-resolver other addresses. Another network, a server that stopped answering and the switch in
-Settings › Network all give the system back.
+resolver other addresses. Another network and the switch in Settings › Network give the system
+back, and so does a request that fails because the encrypted server no longer answers. A failing
+video alone starts no check.
 
 New code that asks a server on the internet uses `URLSession.resolvedData(for:)` instead of
-`data(for:)`. Plex, Jellyfin, Emby and add-ons do not: they may be at home, known to the home's
-DNS alone.
+`data(for:)`. Plex, Jellyfin, Emby, Lampac and add-ons do not: they may be at home, known to the
+home's DNS alone. The move covers the whole process all the same, so while it is on a server typed
+as `nas.lan` is not found; an address, `.local` and plex.direct are.
 
 TMDB's own DNS answers 127.0.0.1 to Russia and Belarus (checked 2027-01-01 with client subnets
 through dns.google), and an encrypted resolver near the viewer repeats that. Such an answer is

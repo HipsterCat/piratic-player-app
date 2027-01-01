@@ -1,3 +1,4 @@
+import Synchronization
 import XCTest
 @testable import PiraticLogging
 
@@ -9,7 +10,8 @@ final class EncryptedDNSTests: XCTestCase {
     var answers: [String: Set<String>] = [:]
     /// Addresses that show the host's certificate.
     var genuine: Set<String> = ["5.5.5.5"]
-    private(set) var applied: [String] = []
+    /// Runs while a server's own addresses are looked up, before the move.
+    var whileFinding: (@Sendable () async -> Void)?
     private(set) var asked = 0
     func set(system: Set<String>? = nil, answers: [String: Set<String>]? = nil, genuine: Set<String>? = nil) {
       if let genuine { self.genuine = genuine }
@@ -17,11 +19,19 @@ final class EncryptedDNSTests: XCTestCase {
       if let answers { self.answers = answers }
     }
     func ask(_ id: String) -> Set<String>? { asked += 1; return answers[id] }
-    func apply(_ id: String?) { applied.append(id ?? "system") }
+    func setWhileFinding(_ work: @escaping @Sendable () async -> Void) { whileFinding = work }
+    func addresses() async -> Set<String> { await whileFinding?(); return ["9.9.9.9"] }
+  }
+
+  private final class Applied: Sendable {
+    private let ids = Mutex<[String]>([])
+    var all: [String] { ids.withLock { $0 } }
+    func withLock(_ change: (inout [String]) -> Void) { ids.withLock { change(&$0) } }
   }
 
   private let suite = "EncryptedDNSTests"
   private let world = World()
+  private let applied = Applied()
   private let gone = URLError(.cannotFindHost)
   private let host = "api.service-kp.com"
 
@@ -31,11 +41,12 @@ final class EncryptedDNSTests: XCTestCase {
   }
 
   private func make() -> EncryptedDNS {
-    let world = world
+    let (world, applied) = (world, applied)
     return EncryptedDNS(
       outside: .init(system: { _ in await world.system }, ask: { resolver, _ in await world.ask(resolver.id) },
                      reaches: { _, address in await world.genuine.contains(address) },
-                     apply: { await world.apply($0?.id) }),
+                     addresses: { _ in await world.addresses() },
+                     apply: { resolver, _ in applied.withLock { $0.append(resolver?.id ?? "system") } }),
       defaults: UserDefaults(suiteName: suite)!,
       resolvers: EncryptedDNS.Resolver.all.map { .init(id: $0.id, url: $0.url) })
   }
@@ -112,8 +123,8 @@ final class EncryptedDNSTests: XCTestCase {
     let asked = await world.asked
     let second = await dns.helps(host: host, error: URLError(.timedOut), since: Date())
     XCTAssertFalse(first || second)
-    let (applied, askedAgain) = await (world.applied, world.asked)
-    XCTAssertEqual(applied, [])
+    let askedAgain = await world.asked
+    XCTAssertEqual(applied.all, [])
     XCTAssertEqual(asked, askedAgain, "not asked again within a minute")
   }
 
@@ -141,8 +152,7 @@ final class EncryptedDNSTests: XCTestCase {
     let helped = await dns.helps(host: "m.pushbr.com", error: gone, since: Date())
     XCTAssertTrue(helped)
     XCTAssertNil(dns.active)
-    let applied = await world.applied
-    XCTAssertEqual(applied, ["Google", "system"])
+    XCTAssertEqual(applied.all, ["Google", "system"])
   }
 
   func testARequestSentBeforeTheMoveIsSentAgain() async {
@@ -191,6 +201,32 @@ final class EncryptedDNSTests: XCTestCase {
     XCTAssertNil(dns.active)
     let helped = await dns.helps(host: host, error: gone, since: Date())
     XCTAssertFalse(helped)
+  }
+
+  /// The switch wins over a move that is still looking for its server.
+  func testSwitchedOffDuringTheMoveItStaysOff() async {
+    await world.set(system: [], answers: ["Google": ["5.5.5.5"]])
+    let dns = make()
+    await world.setWhileFinding { await dns.setOn(false) }
+    let helped = await dns.helps(host: host, error: gone, since: Date())
+    XCTAssertFalse(helped)
+    XCTAssertNil(dns.active)
+    XCTAssertEqual(applied.all, [])
+  }
+
+  func testANetworkThatOnlyLooksTheSameIsCheckedAnew() async {
+    await world.set(system: [], answers: ["Google": ["5.5.5.5"]])
+    let dns = make()
+    await dns.networkChanged(to: "en0 192.168.1.1")
+    _ = await dns.helps(host: host, error: gone, since: Date())
+    await dns.networkLost()
+    await dns.networkChanged(to: "en0 192.168.1.1")
+    XCTAssertEqual(dns.active?.id, "Google", "still lies")
+    // Another café, same router address, an honest DNS.
+    await world.set(system: ["5.5.5.5"])
+    await dns.networkLost()
+    await dns.networkChanged(to: "en0 192.168.1.1")
+    XCTAssertNil(dns.active)
   }
 
   func testOtherFailuresAreNotAboutNames() {

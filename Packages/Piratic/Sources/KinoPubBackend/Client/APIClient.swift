@@ -106,7 +106,7 @@ public final class APIClient: Sendable {
   /// once.
   private func send(_ requestData: Endpoint) async throws -> (Data, URLResponse) {
     guard let hosts, requestData.baseURLOverride == nil else {
-      return try await sendOnce(requestData, host: nil)
+      return try await sendAlone(requestData)
     }
     hosts.requestStarted()
     var isCancelled = false
@@ -161,6 +161,20 @@ public final class APIClient: Sendable {
     }
     // Unreachable: the last host either returns or throws.
     throw APIClientError.urlError
+  }
+
+  /// To its one host, and there again when the failure was the network's DNS.
+  private func sendAlone(_ requestData: Endpoint) async throws -> (Data, URLResponse) {
+    let start = Date()
+    do {
+      return try await sendOnce(requestData, host: nil)
+    } catch {
+      let underlying = Self.transportError(error)
+      guard !Task.isCancelled, let nameRecovery, let host = requestData.baseURLOverride?.host,
+            await nameRecovery(host, underlying, start),
+            APIHostPool.shouldMoveOn(after: underlying, repeatable: requestData.isRepeatable) else { throw error }
+      return try await sendOnce(requestData, host: nil)
+    }
   }
 
   private func sendOnce(_ requestData: Endpoint, host: URL?,
