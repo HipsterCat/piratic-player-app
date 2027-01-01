@@ -51,7 +51,8 @@ anime and documentary series keep «серия»; English says "episode" of both
 decides; without Кинопаб, TMDB's kind (Reality, Talk Show, News) or those genres, unless a drama, a
 cartoon or a documentary is filed there too. A line about many titles at once (new episodes in
 «Подписки», Settings) keeps «серии». In code: `EpisodeNoun.of(titleID)`, its `noun:` in the
-formatters, and the catalog's `<key>.issue` beside each string.
+formatters, and the catalog's `<key>.issue` beside each string. The facts line and Home's banner
+name such a title «ТВ-шоу», not «Сериал».
 
 **prd — The hero's people (Sasha, 2026-11-08).** A column on the right of the title page hero,
 bottom-aligned with the buttons, one line per role: «В ролях …» (fiction only), then «Режиссёр …» /

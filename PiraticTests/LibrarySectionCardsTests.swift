@@ -101,7 +101,7 @@ final class LibrarySectionCardsTests: XCTestCase {
   /// what is listed once the last page is in.
   @MainActor
   func testFolderTitleCountIsTheWholeFolders() async {
-    func items(_ ids: Range<Int>) -> [MediaItem] { ids.map { MediaItem.mock(id: $0) } }
+    @Sendable func items(_ ids: Range<Int>) -> [MediaItem] { ids.map { MediaItem.mock(id: $0) } }
     let folder = Bookmark(id: 77_001, title: "F", views: 0, count: "25", created: 0, updated: 0)
     let model = BookmarkModel(bookmark: folder,
                               itemsService: VideoContentServiceMock(bookmarkItems: { _, page in
@@ -127,7 +127,7 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertEqual(TitleCountText.downloads(episodes: 0, films: 0), "")
     XCTAssertEqual(TitleCountText.downloads(episodes: 0, films: 2), TitleCountText.titles(2, kind: .movies))
     XCTAssertEqual(TitleCountText.downloads(episodes: 12, films: 3),
-                   episodeCount(12) + " · " + TitleCountText.titles(3, kind: .movies))
+                   episodeCount(12, .episode) + " · " + TitleCountText.titles(3, kind: .movies))
     for count in [1, 3, 12, 61] {
       XCTAssertTrue(TitleCountText.titles(count).contains("\(count)"), TitleCountText.titles(count))
     }

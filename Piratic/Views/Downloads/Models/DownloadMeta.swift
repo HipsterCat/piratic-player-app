@@ -201,7 +201,8 @@ extension DownloadMeta {
   /// Without the season where a heading says it: «3 серия: Name».
   func episodeLabel(showsSeason: Bool) -> String? {
     if let video = metadata.video, let season = metadata.season {
-      return EpisodeText(season: showsSeason ? season : nil, number: video, name: episodeTitle, noun: .of(id)).formatted(.medium)
+      return EpisodeText(season: showsSeason ? season : nil, number: video, name: episodeTitle,
+                         noun: .of(id)).formatted(.medium)
     }
     guard let episode, !episode.isEmpty else { return nil }
     return episode

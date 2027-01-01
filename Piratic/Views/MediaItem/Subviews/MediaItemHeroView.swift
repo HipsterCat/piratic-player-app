@@ -4114,10 +4114,10 @@ struct MediaItemHeroView: View {
   private var finaleOverFactsRoom: some View {
     Group {
       if finaleTakesFactsRoom, let status = episodeStatus {
-        TitleStatusBadge(status.text)
+        TitleStatusBadge(status.text(mediaItem.episodeNoun))
       }
     }
-    .heroTextCrossfade(value: episodeStatus?.text, alignment: .leading)
+    .heroTextCrossfade(value: episodeStatus?.text(mediaItem.episodeNoun), alignment: .leading)
   }
 
   /// The hero speaks of one episode — the one Play opens — the way the Apple TV app's

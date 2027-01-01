@@ -292,7 +292,7 @@ enum TitleCountText {
 
   /// «12 серий · 3 фильма»: together the number the menu has beside «Загружено».
   static func downloads(episodes: Int, films: Int) -> String {
-    [episodes > 0 ? episodeCount(episodes) : nil, films > 0 ? titles(films, kind: .movies) : nil]
+    [episodes > 0 ? episodeCount(episodes, .episode) : nil, films > 0 ? titles(films, kind: .movies) : nil]
       .compactMap { $0 }.joined(separator: " · ")
   }
 }
