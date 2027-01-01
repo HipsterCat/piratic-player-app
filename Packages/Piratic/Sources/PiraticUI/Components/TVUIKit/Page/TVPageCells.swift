@@ -361,7 +361,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     case .never, .onFocus:
       return nil
     case .always, .alwaysWithPart:
-      return EpisodesLeftText(card.unwatchedEpisodes)?.formatted()
+      return EpisodesLeftText(card.unwatchedEpisodes, noun: card.episodeNoun)?.formatted()
         ?? card.catalogCaption(omittingGenreIDs: omittingGenreIDs)
     }
   }

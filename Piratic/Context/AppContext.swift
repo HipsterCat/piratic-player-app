@@ -499,10 +499,10 @@ struct AppContext: AppContextProtocol {
   /// kino.pub's API hosts and the one in use (Settings › Network shows them), chosen once per
   /// network; `BaseURL` from Info.plist is first.
   static let apiHosts = APIHostPool(primary: URL(string: BundleConfiguration().baseURL))
-  private static let networkWatch = NetworkWatch { apiHosts.noteNetwork($0) }
+  private static let watchesNetwork: Void = NetworkWatch.shared.onSettled { apiHosts.noteNetwork($0) }
 
   private static func makeApiClient(with baseURL: String, accessTokenService: AccessTokenService) -> APIClient {
-    _ = networkWatch
+    _ = watchesNetwork
     var session: URLSessionProtocol = URLSessionImpl(session: .shared)
 #if DEBUG
     // `-PIRATICFailAPIHost api.service-kp.com` (`:502` for a gateway answer instead of an
@@ -525,7 +525,8 @@ struct AppContext: AppContextProtocol {
       session: session,
       // Genres/countries only (see CacheableRequest). Personalized rows stay on ContentStore.
       cache: ResponseCache(),
-      hosts: apiHosts
+      hosts: apiHosts,
+      nameRecovery: { await EncryptedDNS.shared.helps(host: $0, error: $1, since: $2) }
     )
   }
 }

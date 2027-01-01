@@ -1,4 +1,5 @@
 import Foundation
+import PiraticLogging
 
 /// The app's MyAnimeList Client ID for public anime reads (`X-MAL-CLIENT-ID`).
 /// Nil while the viewer has MAL ratings switched off, or no Client ID is configured.
@@ -146,7 +147,7 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
       request.httpBody = body
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
       request.setValue("application/json", forHTTPHeaderField: "Accept")
-      guard let result = try? await URLSession.shared.data(for: request),
+      guard let result = try? await URLSession.shared.resolvedData(for: request),
             let http = result.1 as? HTTPURLResponse else { return nil }
       if http.statusCode == 404 { return MetadataCache.Entry(payload: Data(), isNegative: true) }
       guard (200..<300).contains(http.statusCode) else { return nil }

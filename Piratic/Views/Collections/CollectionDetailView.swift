@@ -68,8 +68,10 @@ struct CollectionDetailView: View {
                       onRetry: {
         Task { await model.fetch() }
       })
+      .pageStateScrollRoot()
     } else if model.items.isEmpty && !model.isLoading {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack")
+        .pageStateScrollRoot()
     } else {
       ContentItemsListView(
         items: $model.items,
@@ -85,7 +87,7 @@ struct CollectionDetailView: View {
         },
         showsSkeleton: model.items.isEmpty,
         // The whole collection arrives in one page, so the count is its size.
-        footer: Text("Collection.TitleCount \(model.items.count)")
+        footer: Text(verbatim: TitleCountText.titles(model.items.count, onlyIsSeries: model.items.first?.isSeries))
       ) {
 #if !os(macOS)
         filterBar

@@ -431,8 +431,7 @@ enum PersonFilmography {
     }
     if credit.mediaType == "tv" {
       if let episodes = credit.episodeCount, episodes > 0 {
-        card.creditDetail = String(localized: "Person.EpisodeCount \(episodes)",
-                                   locale: AppLanguage.lookupLocale)
+        card.creditDetail = episodeCount(episodes, card.episodeNoun)
       } else {
         card.creditDetail = "Person_Series".localized
       }
@@ -444,13 +443,19 @@ enum PersonFilmography {
       let title = partTitle(job: job, department: credit.department)
       card.creditRole = title.prefix(1).uppercased() + title.dropFirst()
     }
-    card.creditLine = creditLine(credit)
+    card.creditLine = creditLine(credit, card.episodeNoun)
     return card
+  }
+
+  private static func episodeCount(_ count: Int, _ noun: EpisodeNoun) -> String {
+    noun == .issue
+      ? String(localized: "Person.EpisodeCount.issue \(count)", locale: AppLanguage.lookupLocale)
+      : String(localized: "Person.EpisodeCount \(count)", locale: AppLanguage.lookupLocale)
   }
 
   /// Every part in one line, cast first: «В роли Rocky Balboa, сценарист, продюсер»
   /// (Sasha, 2027-01-01: a column of bullets before). The same wording only once.
-  static func creditLine(_ credit: PersonCredit) -> String? {
+  static func creditLine(_ credit: PersonCredit, _ noun: EpisodeNoun = .episode) -> String? {
     var named: [(title: String, episodes: Int?)] = []
     var others: [(title: String, episodes: Int?)] = []
     func add(_ title: String, _ episodes: Int?, to list: inout [(title: String, episodes: Int?)]) {
@@ -476,7 +481,7 @@ enum PersonFilmography {
     // «Jack Reacher (2 серии)», declined like the card's own count.
     func worded(_ entry: (title: String, episodes: Int?)) -> String {
       entry.episodes.map {
-        "\(entry.title) (\(String(localized: "Person.EpisodeCount \($0)", locale: AppLanguage.lookupLocale)))"
+        "\(entry.title) (\(episodeCount($0, noun)))"
       } ?? entry.title
     }
     var words: [String] = []

@@ -161,6 +161,9 @@ public struct MediaIdentity: Hashable, Sendable {
 }
 
 public extension MediaIdentity {
+  /// TMDB can be asked about the title: by its IMDb id or the TMDB id linked to it.
+  var canFindTMDB: Bool { imdb != nil || linkedTMDB != nil }
+
   /// What decides which entry of a source without shared ids (Filmix) a title is.
   var filmixKey: String { "\(kinopubId)|\(imdb ?? "")|\(title)|\(originalTitle)|\(year)|\(isSeries)|\(runtimeMinutes ?? 0)" }
 }

@@ -262,6 +262,7 @@ public extension MediaItem {
       updatedAt: updatedAt, inWatchlist: inWatchlist, subscribed: subscribed, ac3: ac3,
       bookmarks: bookmarks, seasons: seasons, videos: videos, tracklist: tracklist)
     copy.otherCopies = otherCopies
+    copy.plotExtras = plotExtras
     return copy
   }
 

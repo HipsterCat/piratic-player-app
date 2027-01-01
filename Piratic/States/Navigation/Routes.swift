@@ -602,7 +602,7 @@ struct CastAndCrew: Hashable {
       : ((roleLine?.isEmpty == false) ? roleLine : nil)
     let episodes: String?
     if let count = member.episodeCount, count > 0 {
-      episodes = localizedEpisodeCount(count)
+      episodes = localizedEpisodeCount(count, item.episodeNoun)
     } else {
       episodes = nil
     }
