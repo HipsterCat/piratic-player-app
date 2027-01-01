@@ -1321,11 +1321,10 @@ enum TVSearchFilters {
     return .placeholder(id: id, title: nil, kind: kind, columns: layout.columns, flow: .grid)
   }
 
-  static let folderRename = "folder.rename"
   static let folderDelete = "folder.delete"
   static let folderActions = "folder.actions"
 
-  /// One ellipsis before sort: Rename / Delete in a system menu, same actions the
+  /// One ellipsis before sort: Delete in a system menu, the same action the
   /// sidebar context menu uses.
   @MainActor
   static func folderActionChips() -> [TVPageChip] {
@@ -1335,8 +1334,6 @@ enum TVSearchFilters {
         title: "Library_FolderMenu".localized,
         systemImage: "ellipsis",
         menu: .init(nodes: [
-          .option(.init(id: folderRename, title: "Rename".localized, systemImage: "pencil"),
-                  isSelected: false),
           .option(.init(id: folderDelete, title: "Delete Folder".localized, systemImage: "trash",
                         isDestructive: true),
                   isSelected: false)

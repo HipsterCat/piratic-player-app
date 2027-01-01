@@ -152,7 +152,6 @@ private final class RecordingActions: UserActionsService, @unchecked Sendable {
   func toggleWatching(id: Int, video: Int?, season: Int?) async throws -> Int? { nil }
   func toggleWatchlist(id: Int) async throws {}
   func createBookmarkFolder(title: String) async throws -> Int { 0 }
-  func renameBookmarkFolder(id: Int, title: String) async throws {}
   func removeBookmarkFolder(id: Int) async throws {}
   func fetchWatchMark(id: Int, video: Int?, season: Int?) async throws -> WatchData {
     throw URLError(.unsupportedURL)
@@ -206,7 +205,6 @@ private struct WatchedStatusService: UserActionsService {
   }
   func toggleWatchlist(id: Int) async throws {}
   func createBookmarkFolder(title: String) async throws -> Int { 0 }
-  func renameBookmarkFolder(id: Int, title: String) async throws {}
   func removeBookmarkFolder(id: Int) async throws {}
   func clearHistoryForItem(id: Int) async throws {}
   func clearHistoryForMedia(id: Int) async throws {}

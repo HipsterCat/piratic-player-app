@@ -3069,19 +3069,19 @@
         }
       }
     },
-    "Bookmark_RenameFailed" : {
+    "Bookmark_RenameOnSite" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kinopub didn’t rename the folder"
+            "value" : "Rename on Website"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Кинопаб не переименовал папку"
+            "value" : "Переименовать на сайте"
           }
         }
       }

@@ -63,6 +63,7 @@ struct LibraryView: View {
         .handleError(state: $errorHandler.state)
 #if !os(tvOS)
         .bookmarkFolderDeletion($folderToDelete) { errorHandler.setError($0) }
+        .onBookmarkFoldersReloaded { Task { await catalog.refresh() } }
         .onBookmarkFolderDeleted { id in
           if bookmarksSection == .folder(id) { bookmarksSection = .allBookmarks }
           Task {
@@ -263,7 +264,7 @@ struct LibraryView: View {
 #if !os(tvOS)
       if let pickedFolder {
         Section {
-          DeleteBookmarkFolderButton { folderToDelete = pickedFolder }
+          BookmarkFolderMenuItems(folder: pickedFolder) { folderToDelete = pickedFolder }
         }
       }
 #endif
@@ -346,7 +347,7 @@ struct LibraryView: View {
 /// Every bookmark folder as a tile — its name and how many titles it holds — each
 /// opening the folder. Pushed from the Library's Collections row.
 struct BookmarkFoldersView: View {
-  /// As they were when the page was opened, less the ones deleted on it.
+  /// As they were when the page was opened, less the ones deleted since.
   @State private var folders: [Bookmark]
 #if !os(tvOS)
   @State private var folderToDelete: Bookmark?
@@ -383,7 +384,7 @@ struct BookmarkFoldersView: View {
           }
           .buttonStyle(MediaCardButtonStyle())
 #if !os(tvOS)
-          .contextMenu { DeleteBookmarkFolderButton { folderToDelete = folder } }
+          .contextMenu { BookmarkFolderMenuItems(folder: folder) { folderToDelete = folder } }
 #endif
         }
       }
@@ -394,6 +395,10 @@ struct BookmarkFoldersView: View {
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
 #if !os(tvOS)
     .bookmarkFolderDeletion($folderToDelete) { errorHandler.setError($0) }
+    .onBookmarkFoldersReloaded {
+      let known = BookmarkFoldersStore.shared.folders
+      folders = folders.map { shown in known.first { $0.id == shown.id } ?? shown }
+    }
     .onBookmarkFolderDeleted { id in folders.removeAll { $0.id == id } }
 #endif
     .platformNavigationTitle("BookmarkCollections".localized)

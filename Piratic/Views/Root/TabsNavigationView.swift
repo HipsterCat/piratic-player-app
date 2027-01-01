@@ -228,6 +228,10 @@ struct TabsNavigationView: View {
 #endif
 #if !os(tvOS)
       .bookmarkFolderDeletion($folderToDelete) { errorHandler.setError($0) }
+      .watchesBookmarkFolderRename()
+      .onBookmarkFoldersReloaded {
+        sidebarFolders = BookmarkFoldersStore.shared.folders.recentlyUpdatedFirst()
+      }
       .onBookmarkFolderDeleted { id in
         sidebarFolders.removeAll { $0.id == id }
         // Here, not in the folders' `onChange`: with the last one gone that takes the empty
@@ -881,7 +885,7 @@ struct TabsNavigationView: View {
                            title: folder.title, isOn: nil, editing: editing)
             .tag(NavigationTabs.bookmark(folder.id))
             .sidebarReselect(.bookmark(folder.id), using: sidebarReselect)
-            .contextMenu { DeleteBookmarkFolderButton { folderToDelete = folder } }
+            .contextMenu { BookmarkFolderMenuItems(folder: folder) { folderToDelete = folder } }
         }
         if showsLocalBookmarksRow {
           macSidebarTicked(Label("Bookmarks".localized, systemImage: "bookmark"),
@@ -1149,7 +1153,8 @@ struct TabsNavigationView: View {
                                             errorHandler: errorHandler))
         }
         .requiresKinoPub()
-        .id(id)
+        // The title too: the page draws the name it was made with.
+        .id("\(id) \(folder.title)")
       } else {
         // The folders are still on their way. On the folder's own stack: Home's draws
         // nothing while another place is selected (`navigationStackActive`).
@@ -1395,7 +1400,7 @@ struct TabsNavigationView: View {
           BookmarkView(model: BookmarkModel(bookmark: folder,
                                             itemsService: appContext.contentService,
                                             errorHandler: errorHandler))
-            .id(folder.id)
+            .id("\(folder.id) \(folder.title)")
         }
         .requiresKinoPub()
       } else if hasSource {
@@ -1414,7 +1419,7 @@ struct TabsNavigationView: View {
     // The only folder has no row of its own under «Коллекции»: this one is it.
     .contextMenu {
       if let folder = padOnlyFolder {
-        DeleteBookmarkFolderButton { folderToDelete = folder }
+        BookmarkFolderMenuItems(folder: folder) { folderToDelete = folder }
       }
     }
     .customizationBehavior(.disabled, for: .sidebar, .tabBar)
@@ -1518,11 +1523,12 @@ struct TabsNavigationView: View {
             BookmarkView(model: BookmarkModel(bookmark: folder,
                                               itemsService: appContext.contentService,
                                               errorHandler: errorHandler))
+              .id(folder.title)
           }
           .requiresKinoPub()
         }
         .customizationID("folder.\(folder.id)")
-        .contextMenu { DeleteBookmarkFolderButton { folderToDelete = folder } }
+        .contextMenu { BookmarkFolderMenuItems(folder: folder) { folderToDelete = folder } }
         // Their order is the sort's: an order dragged in Edit would be kept by the
         // customization and outrank every later choice in the menu.
         .customizationBehavior(.disabled, for: .sidebar, .tabBar)
