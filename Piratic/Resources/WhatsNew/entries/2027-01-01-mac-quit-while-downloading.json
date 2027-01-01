@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "new",
+  "platforms": ["mac"],
+  "ru": ["Если идёт загрузка, приложение переспросит перед выходом"],
+  "en": ["If something is downloading, the app asks before it quits"]
+}

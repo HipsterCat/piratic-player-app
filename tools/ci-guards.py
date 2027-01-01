@@ -31,7 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = ROOT / "Piratic.xcodeproj" / "project.pbxproj"
 TARGET_DIRS = ["Piratic", "PiraticTests", "PiraticUITests", "PiraticTopShelf",
-               "PiraticNotificationContent"]
+               "PiraticNotificationContent", "PiraticWidgets"]
 ENTRIES = ROOT / "Piratic" / "Resources" / "WhatsNew" / "entries"
 CHANGELOG_SWIFT = ROOT / "Piratic" / "Services" / "WhatsNew" / "AppChangelog.swift"
 KINDS = {"new", "improved", "fixed"}

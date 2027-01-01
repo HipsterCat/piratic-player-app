@@ -1,0 +1,10 @@
+{
+  "date": "2027-01-01",
+  "kind": "new",
+  "ru": [
+    "В настройках сети появился тест соединения: видно, что не загружается"
+  ],
+  "en": [
+    "Network settings have a connection test that shows what doesn’t load"
+  ]
+}

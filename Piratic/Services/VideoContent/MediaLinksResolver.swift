@@ -25,6 +25,19 @@ final class MediaLinksResolver {
 
   static let shared = MediaLinksResolver()
 
+  /// The stream's master playlist, asked with the links (`PlaybackPreflight.warm`) and taken
+  /// by `HLSMasterResourceLoader`. One session for all of them: the next episode's request
+  /// goes over the connection the last one opened.
+  nonisolated static let masters: StreamMasterStore = {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.timeoutIntervalForRequest = 15
+    configuration.timeoutIntervalForResource = 30
+    let session = URLSession(configuration: configuration)
+    return StreamMasterStore(
+      send: { try await session.data(for: $0) },
+      addresses: { StreamMasterStore.addresses(of: $0, hosts: AppContext.apiHosts.hosts.map(\.url)) })
+  }()
+
   /// One request per media id, however many callers ask at once.
   private var inFlight: [Int: Task<MediaLinks?, Never>] = [:]
   private var isWarmingBanner = false
@@ -124,6 +137,7 @@ final class MediaLinksResolver {
   func clear() {
     resolved = [:]
     inFlight = [:]
+    Self.masters.clear()
     generation += 1
   }
 

@@ -6,6 +6,7 @@
 import SwiftUI
 import PiraticUI
 import KinoPubBackend
+import PiraticKit
 import KinoPubCards
 #if canImport(UIKit)
 import UIKit
@@ -1790,7 +1791,8 @@ enum SearchHistory {
 
   static func record(_ query: String) {
     let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard trimmed.count >= 2 else { return }
+    // A test copy shares the viewer's settings: its queries are not theirs.
+    guard trimmed.count >= 2, !BackgroundCopy.isOn else { return }
     var list = recent.filter { $0.caseInsensitiveCompare(trimmed) != .orderedSame }
     list.insert(trimmed, at: 0)
     UserDefaults.standard.set(Array(list.prefix(limit)), forKey: key)

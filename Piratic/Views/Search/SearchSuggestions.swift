@@ -116,9 +116,12 @@ final class SearchSuggestions {
   private(set) var titles: [SearchSuggestion] = []
   private(set) var people: [TitleSearch.Person] = []
   private(set) var answeredQuery = ""
+  /// Every source has been heard, found or not.
+  private(set) var isFinished = true
 
   @ObservationIgnored private var items: [String: MediaItem] = [:]
-  /// The picked row as the item its page opens on, by its Kinopub id.
+  /// The picked row as the item its page opens on, by its Kinopub id. Kept by `shared`
+  /// whichever field it was picked in: that is where the page looks (`standIn`).
   @ObservationIgnored private var picked: (id: Int, title: SearchSuggestion, found: CatalogTitle?)?
   @ObservationIgnored private var task: Task<Void, Never>?
 
@@ -139,8 +142,10 @@ final class SearchSuggestions {
       titles = []
       people = []
       answeredQuery = ""
+      isFinished = true
       return
     }
+    isFinished = false
     task = Task { [weak self] in
       try? await Task.sleep(for: Self.pause)
       guard !Task.isCancelled else { return }
@@ -195,6 +200,7 @@ final class SearchSuggestions {
             titles = SearchSuggestion.adding(fuzzy, to: [])
           }
           answeredQuery = asked
+          isFinished = true
         } else {
           first = found
           // Nothing yet is no answer: the last one stays until the other source is heard.
@@ -222,13 +228,13 @@ final class SearchSuggestions {
   func route(for suggestion: SearchSuggestion, signedIn: Bool) async -> Route? {
     switch suggestion.source {
     case .kinopub(let id):
-      picked = (id, suggestion, nil)
+      Self.shared.picked = (id, suggestion, nil)
       return .detailsById(id)
     case .tmdb(let key):
       let item = items[key]
       if signedIn, let found = await AppContext.shared.metadataService.catalogTitles?.byTMDB([key])?[key],
          let id = found.kinopubIDs.first {
-        picked = (id, suggestion, found)
+        Self.shared.picked = (id, suggestion, found)
         return .detailsById(id)
       }
       return item.map { .details($0) }
