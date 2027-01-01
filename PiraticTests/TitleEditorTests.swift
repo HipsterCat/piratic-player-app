@@ -133,6 +133,55 @@ final class TitleEditorTests: XCTestCase {
     XCTAssertEqual(model.sourceChips(for: .poster).reduce(0) { $0 + $1.count }, all)
   }
 
+  func testTheLanguageFilterNarrowsTheGridAndTheSources() {
+    let model = TitleImagePickerPreviewData.irelandModel
+    let all = model.count(for: .poster)
+    XCTAssertEqual(Array(model.languageChoices(for: .poster).map(\.code).prefix(3)), ["ru", "en", "und"])
+    XCTAssertEqual(model.languageChoices(for: .poster).reduce(0) { $0 + $1.count }, all)
+    model.setLanguageFilter("en", for: .poster)
+    XCTAssertEqual(model.stacks(for: .poster).map(\.language), ["en"])
+    XCTAssertEqual(Set(model.sourceChips(for: .poster).map(\.source)), ["fanart", "tmdb"])
+    XCTAssertEqual(model.count(for: .poster), all)
+    model.setSourceFilter("fanart", for: .poster)
+    XCTAssertEqual(model.stacks(for: .poster).flatMap(\.files).count, 3)
+    // Fanart has nothing in Russian: the grid shows Russian from everywhere, not nothing.
+    model.setLanguageFilter("ru", for: .poster)
+    XCTAssertNil(model.sourceFilter(for: .poster))
+    XCTAssertEqual(model.stacks(for: .poster).map(\.language), ["ru"])
+    // A language that is gone from the lists lets everything through.
+    model.setLanguageFilter("fr", for: .poster)
+    XCTAssertNil(model.languageFilter(for: .poster))
+    XCTAssertGreaterThan(model.stacks(for: .poster).count, 1)
+  }
+
+  func testMarkedPicturesGetTheirLanguageTogether() async throws {
+    let model = TitleImagePickerPreviewData.irelandModel
+    let files = model.stacks(for: .poster).flatMap(\.files)
+    model.toggle(files[0])
+    XCTAssertTrue(model.selected.isEmpty, "marked without Select")
+    model.startSelecting()
+    for file in files.prefix(3) { model.toggle(file) }
+    model.toggle(files[1])
+    XCTAssertEqual(model.selected.map(\.url), [files[0].url, files[2].url])
+    // What is marked under another filter stays marked.
+    model.setLanguageFilter("zh", for: .poster)
+    XCTAssertFalse(model.isAllSelected(of: .poster))
+    model.selectAll(of: .poster)
+    XCTAssertTrue(model.isAllSelected(of: .poster))
+    XCTAssertEqual(model.selected.count, 4)
+    let saved = await model.setLanguage(model.selected, correction: .language("en"), kind: .poster)
+    XCTAssertTrue(saved)
+    XCTAssertFalse(model.isSelecting)
+    XCTAssertTrue(model.selected.isEmpty)
+  }
+
+  func testLeavingASectionEndsTheSelection() {
+    let editor = TitleImagePickerPreviewData.editor(.image(.poster))
+    editor.pictures.startSelecting()
+    editor.selection = .image(.logo)
+    XCTAssertFalse(editor.pictures.isSelecting)
+  }
+
   func testIDsKeptForMatchingStandApart() throws {
     let groups = TitleImagePickerPreviewData.ids.sections
     let base = try XCTUnwrap(groups.first { $0.id == "base" })

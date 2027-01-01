@@ -127,7 +127,11 @@ final class TitleEditorModel {
   private(set) var section: TitleEditorSection
   /// The list's row. Nil on an iPhone that is back at the list, so any row opens again.
   var selection: TitleEditorSection? {
-    didSet { if let selection { section = selection } }
+    didSet {
+      // Marked pictures belong to the section they were marked in.
+      if selection != oldValue { pictures.endSelecting() }
+      if let selection { section = selection }
+    }
   }
   private(set) var isSaving = false
 
@@ -386,13 +390,43 @@ struct TitleEditorSheet: View {
     .navigationTitle(model.section.title)
     .sheetInlineNavigationTitle()
     .toolbar {
+      if let pictureKind {
+        ToolbarItem(placement: .sheetTrailing) {
+          if model.pictures.isSelecting {
+            Button("Cancel") { model.pictures.endSelecting() }
+          } else {
+            TitleImageSelectButton(model: model.pictures, kind: pictureKind)
+          }
+        }
+        if model.pictures.isSelecting {
+          ToolbarItemGroup(placement: .bottomBar) {
+            TitleImageSelectionBar(model: model.pictures, kind: pictureKind)
+          }
+        }
+      }
       if showsSave {
         ToolbarItem(placement: .sheetTrailing) { saveButton.buttonStyle(.glassProminent) }
       }
     }
 #else
-    .sheetCloseAndSave(close: { closeButton }, save: { if showsSave { saveButton } })
+    .sheetCloseAndSave(leading: {
+      if let pictureKind, model.pictures.isSelecting {
+        TitleImageSelectionBar(model: model.pictures, kind: pictureKind)
+      }
+    }, close: {
+      // Esc leaves the selection first, then the editor.
+      if model.pictures.isSelecting {
+        Button("Cancel") { model.pictures.endSelecting() }
+      } else {
+        closeButton
+      }
+    }, save: { if showsSave { saveButton } })
 #endif
+  }
+
+  /// The open section's kind, when it is a grid of pictures.
+  private var pictureKind: WorkerImageAdminKind? {
+    if case .image(let kind) = model.section { kind } else { nil }
   }
 
   /// Pictures have nothing to save; ids and texts changed elsewhere still do.

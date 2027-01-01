@@ -166,11 +166,23 @@ final class TitleImagePickerModel {
   private let isRehearsal: Bool
 
   private var phases: [WorkerImageAdminKind: Phase] = [:]
-  private var catalogs: [WorkerImageAdminKind: WorkerImageAdminCatalog] = [:]
+  private var catalogs: [WorkerImageAdminKind: WorkerImageAdminCatalog] = [:] { didSet { listedStacks = [:] } }
+  /// Each section's lists before the filters: sorted once, not by every chip and tile that asks.
+  @ObservationIgnored private var listedStacks: [WorkerImageAdminKind: [TitleImageStack]] = [:]
   /// The source picked per section; none = everywhere.
   private var sourceFilters: [WorkerImageAdminKind: String] = [:]
+  /// The language picked per section; none = all of them.
+  private var languageFilters: [WorkerImageAdminKind: String] = [:]
+  /// «Select» is on: a press marks a picture instead of asking to make it the main one, and the
+  /// marked ones get their language together (Sasha 2027-01-01).
+  private(set) var isSelecting = false
+  /// The marked files, in the order they were marked.
+  private(set) var selected: [WorkerImageAdminCandidate] = [] {
+    didSet { selectedKeys = Set(selected.map { Self.fileKey($0.url) }) }
+  }
+  private var selectedKeys = Set<String>()
   /// Picked here and on its way to the worker: shown in its place at once.
-  private var sent: [TitleImageSlot: WorkerImageAdminCandidate] = [:]
+  private var sent: [TitleImageSlot: WorkerImageAdminCandidate] = [:] { didSet { listedStacks = [:] } }
 
   /// A write is running. One at a time: each rewrites the title's document in the worker.
   private(set) var isSaving = false
@@ -347,19 +359,36 @@ final class TitleImagePickerModel {
   }
 
   /// Everything the sources have for a section, by language: Russian, English, without a
-  /// language, then the rest by name. A file is listed once.
+  /// language, then the rest by name. A file is listed once. Only what the filters let through.
   func stacks(for kind: WorkerImageAdminKind) -> [TitleImageStack] {
+    let source = sourceFilter(for: kind), language = languageFilter(for: kind)
+    return allStacks(for: kind).compactMap { stack in
+      guard language == nil || stack.language == language else { return nil }
+      guard let source else { return stack }
+      let files = stack.files.filter { Self.source(of: $0) == source }
+      return files.isEmpty ? nil : TitleImageStack(kind: stack.kind, language: stack.language, slot: stack.slot, files: files)
+    }
+  }
+
+  private func allStacks(for kind: WorkerImageAdminKind) -> [TitleImageStack] {
+    // Read before the kept lists, so that a view that got those is still told of a change.
+    _ = (catalogs.count, sent.count)
+    let section = kind.sectionKinds[0]
+    if let listed = listedStacks[section] { return listed }
+    let stacks = sortedStacks(for: section)
+    listedStacks[section] = stacks
+    return stacks
+  }
+
+  private func sortedStacks(for kind: WorkerImageAdminKind) -> [TitleImageStack] {
     let catalogs = kind.sectionKinds.compactMap { self.catalogs[$0] }
     guard !catalogs.isEmpty else { return [] }
     let section = kind.sectionKinds[0]
-    let filter = sourceFilters[section]
     let chosen = Set(TitleImageSlot.slots(of: kind).compactMap { state(of: $0).file.map { Self.fileKey($0.url) } })
     var listed = Set<String>()
     func stack(_ language: String, slot: TitleImageSlot?,
                _ files: (WorkerImageAdminCatalog) -> [WorkerImageAdminCandidate]) -> TitleImageStack? {
-      let own = Self.ranked(catalogs.flatMap(files)).filter {
-        (filter == nil || ($0.source ?? "tmdb") == filter) && listed.insert(Self.fileKey($0.url)).inserted
-      }
+      let own = Self.ranked(catalogs.flatMap(files)).filter { listed.insert(Self.fileKey($0.url)).inserted }
       guard !own.isEmpty else { return nil }
       return TitleImageStack(kind: section, language: language, slot: slot,
                              files: own.filter { chosen.contains(Self.fileKey($0.url)) }
@@ -375,6 +404,8 @@ final class TitleImagePickerModel {
     return (own + codes.map { code in stack(code, slot: nil) { $0.extra[code] ?? [] } }).compactMap { $0 }
   }
 
+  private static func source(of file: WorkerImageAdminCandidate) -> String { file.source ?? "tmdb" }
+
   /// The picture is one of the title's own now.
   func isChosen(_ file: WorkerImageAdminCandidate, kind: WorkerImageAdminKind) -> Bool {
     TitleImageSlot.slots(of: kind).contains { slot in
@@ -382,21 +413,44 @@ final class TitleImagePickerModel {
     }
   }
 
-  func sourceFilter(for kind: WorkerImageAdminKind) -> String? { sourceFilters[kind.sectionKinds[0]] }
+  /// The source the section is narrowed to. Nil also when none of its files are in the chosen
+  /// language: two filters never leave an empty grid.
+  func sourceFilter(for kind: WorkerImageAdminKind) -> String? {
+    guard let source = sourceFilters[kind.sectionKinds[0]],
+          sourceChips(for: kind).contains(where: { $0.source == source }) else { return nil }
+    return source
+  }
 
   func setSourceFilter(_ source: String?, for kind: WorkerImageAdminKind) {
     sourceFilters[kind.sectionKinds[0]] = source
   }
 
-  /// The sources with files in a section, in the worker's order, with how many each gave.
+  /// The language the section is narrowed to, by its list's code. Nil also once the last picture
+  /// of that language was filed under another.
+  func languageFilter(for kind: WorkerImageAdminKind) -> String? {
+    guard let language = languageFilters[kind.sectionKinds[0]],
+          allStacks(for: kind).contains(where: { $0.language == language }) else { return nil }
+    return language
+  }
+
+  func setLanguageFilter(_ language: String?, for kind: WorkerImageAdminKind) {
+    languageFilters[kind.sectionKinds[0]] = language
+  }
+
+  /// The languages a section has pictures in, as the grid orders them, with how many.
+  func languageChoices(for kind: WorkerImageAdminKind) -> [TitleImageLanguageChoice] {
+    allStacks(for: kind).map { TitleImageLanguageChoice(code: $0.language, name: $0.title, count: $0.files.count) }
+  }
+
+  /// The sources with files in a section, in the worker's order, with how many each gave in the
+  /// chosen language.
   func sourceChips(for kind: WorkerImageAdminKind) -> [TitleImageSourceChip] {
-    let catalogs = kind.sectionKinds.compactMap { self.catalogs[$0] }
-    var listed = Set<String>()
+    let language = languageFilter(for: kind)
     var counts: [String: Int] = [:]
-    for file in catalogs.flatMap(Self.files(of:)) where listed.insert(Self.fileKey(file.url)).inserted {
-      counts[file.source ?? "tmdb", default: 0] += 1
+    for file in allStacks(for: kind).filter({ language == nil || $0.language == language }).flatMap(\.files) {
+      counts[Self.source(of: file), default: 0] += 1
     }
-    let order = catalogs.flatMap(\.sources).map(\.id)
+    let order = kind.sectionKinds.compactMap { self.catalogs[$0] }.flatMap(\.sources).map(\.id)
     return counts.keys.sorted { lhs, rhs in
       let l = order.firstIndex(of: lhs) ?? .max, r = order.firstIndex(of: rhs) ?? .max
       return l != r ? l < r : lhs < rhs
@@ -404,10 +458,10 @@ final class TitleImagePickerModel {
     .map { TitleImageSourceChip(source: $0, count: counts[$0] ?? 0) }
   }
 
-  /// How many pictures a section has. Nil until all of it has come.
+  /// How many pictures a section has, whatever the filters. Nil until all of it has come.
   func count(for kind: WorkerImageAdminKind) -> Int? {
     guard kind.sectionKinds.allSatisfy({ catalogs[$0] != nil }) else { return nil }
-    return sourceChips(for: kind).reduce(0) { $0 + $1.count }
+    return allStacks(for: kind).reduce(0) { $0 + $1.files.count }
   }
 
   /// The title's original language, as the worker names it.
@@ -417,6 +471,63 @@ final class TitleImagePickerModel {
 
   func isLanguageCorrected(_ file: WorkerImageAdminCandidate, kind: WorkerImageAdminKind) -> Bool {
     kind.sectionKinds.contains { catalogs[$0]?.overridden.contains(file.url) == true }
+  }
+
+  // MARK: - Selection
+
+  func startSelecting() {
+    guard !refusesWhileSaving() else { return }
+    selected = []
+    isSelecting = true
+  }
+
+  func endSelecting() {
+    isSelecting = false
+    selected = []
+  }
+
+  func isSelected(_ file: WorkerImageAdminCandidate) -> Bool {
+    selectedKeys.contains(Self.fileKey(file.url))
+  }
+
+  func toggle(_ file: WorkerImageAdminCandidate) {
+    guard isSelecting, !refusesWhileSaving() else { return }
+    if isSelected(file) {
+      selected.removeAll { Self.fileKey($0.url) == Self.fileKey(file.url) }
+    } else {
+      selected.append(file)
+    }
+  }
+
+  /// Everything the filters show. What was marked under another filter stays marked.
+  func selectAll(of kind: WorkerImageAdminKind) {
+    guard !refusesWhileSaving() else { return }
+    let more = stacks(for: kind).flatMap(\.files).filter { !isSelected($0) }
+    selected.append(contentsOf: more)
+  }
+
+  func isAllSelected(of kind: WorkerImageAdminKind) -> Bool {
+    stacks(for: kind).allSatisfy { $0.files.allSatisfy(isSelected) }
+  }
+
+  /// «Image Language» for the marked pictures: one save for all of them.
+  func selectionMark(kind: WorkerImageAdminKind) -> TitleImageLanguageMark {
+    TitleImageLanguageMark(
+      current: nil,
+      isCorrected: selected.contains { isLanguageCorrected($0, kind: kind) },
+      original: originalLanguage(kind: kind),
+      set: { [weak self] correction in
+        Task { await self?.setLanguage(self?.selected ?? [], correction: correction, kind: kind) }
+      }
+    )
+  }
+
+  /// A save went through: the marked pictures are done with, but for those it left out.
+  private func finishSelection(without failed: [String]) {
+    guard isSelecting else { return }
+    let kept = Set(failed.map(Self.fileKey))
+    selected = selected.filter { kept.contains(Self.fileKey($0.url)) }
+    if selected.isEmpty { endSelecting() }
   }
 
   // MARK: - Changes
@@ -455,6 +566,7 @@ final class TitleImagePickerModel {
       _ = try await client.pick(kinopubID: target.kinopubID, kind: slot.kind, url: file.url,
                                 language: slot.kind.picksPerLanguage ? slot.language : nil,
                                 width: file.width, height: file.height)
+      return nil
     }
   }
 
@@ -479,33 +591,45 @@ final class TitleImagePickerModel {
                                   contentType: image.contentType,
                                   language: slot.kind.picksPerLanguage ? slot.language : nil,
                                   width: image.width, height: image.height)
+      return nil
     }
   }
 
-  /// Files `file` under another language in the worker: it leaves its place, and the title's
-  /// pictures follow on every device. A wide picture moves between cover and backdrop with it.
+  /// Files the pictures under another language in the worker, all in one save: they leave their
+  /// places, and the title's pictures follow on every device. A wide picture moves between cover
+  /// and backdrop with it.
   @discardableResult
-  func setLanguage(_ file: WorkerImageAdminCandidate,
+  func setLanguage(_ files: [WorkerImageAdminCandidate],
                    correction: WorkerImageAdminClient.LanguageCorrection,
                    kind: WorkerImageAdminKind) async -> Bool {
-    guard !refusesWhileSaving() else { return false }
-    return await write(kind.sectionKinds, in: nil) { [target] client in
-      _ = try await client.setLanguage(kinopubID: target.kinopubID, url: file.url, correction: correction)
+    guard !files.isEmpty, !refusesWhileSaving() else { return false }
+    let done = files.count == 1 ? "TitleEditor_LanguageSaved".localized
+      : String.localizedStringWithFormat("TitleEditor_LanguageSavedCount".localized, files.count)
+    let saved = await write(kind.sectionKinds, in: nil, done: done) { [target] client in
+      let answer = try await client.setLanguage(kinopubID: target.kinopubID, urls: files.map(\.url), correction: correction)
+      let failed = answer.failed ?? []
+      self.finishSelection(without: failed)
+      guard !failed.isEmpty else { return nil }
+      return HudToast(systemImage: "exclamationmark.triangle",
+                      title: String.localizedStringWithFormat("TitleEditor_LanguageFailedCount".localized, failed.count))
     }
+    if saved, isRehearsal { finishSelection(without: []) }
+    return saved
   }
 
   /// One write to the worker, then the lists it changed again. The kinds still on their way
   /// wait: an answer in the middle could put the document from before the write back.
-  private func write(_ kinds: [WorkerImageAdminKind], in slot: TitleImageSlot?,
-                     _ work: @MainActor (WorkerImageAdminClient) async throws -> Void) async -> Bool {
+  /// `work` may say something else than `done`.
+  private func write(_ kinds: [WorkerImageAdminKind], in slot: TitleImageSlot?, done: String? = nil,
+                     _ work: @MainActor (WorkerImageAdminClient) async throws -> HudToast?) async -> Bool {
     isSaving = true
     saveError = nil
     defer {
       isSaving = false
       want(queue)
     }
-    let done = HudToast(systemImage: "checkmark", title: slot.map { String(localized: "TitleEditor_SlotSaved \($0.name)") }
-                        ?? "TitleEditor_LanguageSaved".localized)
+    var done = HudToast(systemImage: "checkmark", title: done
+                        ?? slot.map { String(localized: "TitleEditor_SlotSaved \($0.name)") } ?? "")
     if isRehearsal {
       try? await Task.sleep(for: .seconds(1))
       notice = done
@@ -514,7 +638,7 @@ final class TitleImagePickerModel {
     await loader?.value
     guard let client else { return false }
     do {
-      try await work(client)
+      if let said = try await work(client) { done = said }
     } catch {
       if let slot { withAnimation { sent[slot] = nil } }
       fail(WorkerAdminErrorText.text(error))
@@ -700,7 +824,7 @@ extension TitleImagePickerModel {
       isCorrected: isLanguageCorrected(file, kind: kind),
       original: originalLanguage(kind: kind),
       // Weak: on macOS 27 SwiftUI keeps a context menu that was opened, with what its actions hold.
-      set: { [weak self] correction in Task { await self?.setLanguage(file, correction: correction, kind: kind) } }
+      set: { [weak self] correction in Task { await self?.setLanguage([file], correction: correction, kind: kind) } }
     )
   }
 }
@@ -741,4 +865,14 @@ struct TitleImageSourceChip: Identifiable {
   let count: Int
 
   var id: String { source }
+}
+
+/// A language of a section's filter.
+struct TitleImageLanguageChoice: Identifiable {
+  /// `TitleImageStack.language`.
+  let code: String
+  let name: String
+  let count: Int
+
+  var id: String { code }
 }

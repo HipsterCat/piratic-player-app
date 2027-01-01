@@ -262,6 +262,30 @@ final class LaunchUITests: XCTestCase {
     XCTAssertTrue(english.waitForExistence(timeout: 60), "no posters")
     sleep(8)
     try shoot(app, "title-editor-ios-poster")
+    // Several pictures, one language.
+    app.buttons["piratic.title-editor.language-filter"].tap()
+    try shoot(app, "title-editor-ios-language-filter")
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Английский ('")).firstMatch.tap()
+    app.buttons["piratic.title-editor.select"].tap()
+    let language = app.buttons["piratic.title-editor.selection-language"]
+    XCTAssertTrue(language.waitForExistence(timeout: 5), "no selection bar")
+    XCTAssertFalse(language.isEnabled, "a language with nothing marked")
+    let found = app.scrollViews.buttons.matching(NSPredicate(format: "label CONTAINS '×'"))
+    var marked = 0
+    for tile in found.allElementsBoundByIndex where marked < 2 && tile.isEnabled && tile.isHittable {
+      tile.tap()
+      marked += 1
+    }
+    XCTAssertEqual(marked, 2)
+    XCTAssertEqual(app.staticTexts["piratic.title-editor.selected-count"].label, "Выбрано: 2")
+    try shoot(app, "title-editor-ios-selected")
+    language.tap()
+    let russian = app.buttons["Русский"].firstMatch
+    XCTAssertTrue(russian.waitForExistence(timeout: 5), "no languages")
+    try shoot(app, "title-editor-ios-selected-language")
+    russian.tap()
+    XCTAssertTrue(language.waitForNonExistence(timeout: 10), "the selection stayed after the save")
+    try shoot(app, "title-editor-ios-language-saved")
     for section in ["list", "info", "ids"] {
       app.terminate()
       app = open(section)
