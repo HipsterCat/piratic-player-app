@@ -72,7 +72,7 @@ enum NamedAccounts {
   static func forgetNamesWithoutKeys() async {
     let accounts: [any NamedAccount] = [
       TraktAccount.shared, PlexAccount.shared, SimklAccount.shared,
-      ShikimoriAccount.shared, WetrakrAccount.shared, AniListAccount.shared,
+      ShikimoriAccount.shared, WetrakrAccount.shared, AniListAccount.shared, CubAccount.shared,
     ]
     for account in accounts { await account.forgetNameWithoutKey() }
   }

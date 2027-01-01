@@ -47,13 +47,14 @@ extension Integration: CaseIterable {
     .subSource,
     .simkl,
     .wetrakr,
+    .cub,
     .anilist,
     .myAnimeList,
     .shikimori
   ]
 
   /// In the order of Watch Tracking.
-  public static let trackers: [Integration] = [.trakt, .simkl, .myShows, .wetrakr, .shikimori, .anilist]
+  public static let trackers: [Integration] = [.trakt, .simkl, .myShows, .wetrakr, .cub, .shikimori, .anilist]
 
   public static func withID(_ id: String) -> Integration? { allCases.first { $0.id == id } }
 }
