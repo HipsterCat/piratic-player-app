@@ -624,7 +624,8 @@ enum PersonRoleLine {
     }
   }
 
-  /// «6 авг. 1962 · 64 года» (or «6 авг. 1962 – 3 мар. 2020 · 57 лет»), then the birthplace.
+  /// «6 авг. 1962 · 64 года» (or «6 авг. 1962 – 3 мар. 2020 · 57 лет»), then the birthplace with
+  /// the flag of today's country.
   static func lifeLines(birthday: Date?, deathday: Date?, place: String?,
                         now: Date = Date()) -> [String] {
     var lines: [String] = []
@@ -632,9 +633,7 @@ enum PersonRoleLine {
       let years = birthday.flatMap { age(from: $0, to: deathday ?? now) }
       lines.append([life, years].compactMap { $0 }.joined(separator: " · "))
     }
-    if let place = place?.trimmingCharacters(in: .whitespacesAndNewlines), !place.isEmpty {
-      lines.append(place)
-    }
+    if let place = Birthplace.flagged(place) { lines.append(place) }
     return lines
   }
 
