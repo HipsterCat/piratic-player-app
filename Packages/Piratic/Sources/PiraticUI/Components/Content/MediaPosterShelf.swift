@@ -423,7 +423,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
 
         if isPlaceholder {
           ForEach(0..<placeholderCount, id: \.self) { _ in
-            ShelfPlaceholderCard(isLandscape: isLandscape, showsCaption: caption != .none)
+            ShelfPlaceholderCard(isLandscape: isLandscape, isStill: placeholderIsWide, showsCaption: caption != .none)
               .frame(width: metrics.cardWidth(in: layoutWidth))
           }
         }
@@ -612,11 +612,20 @@ private struct LandscapeRailSnap: ViewModifier {
 /// plate, and the caption's two lines redacted under it. Inert.
 struct ShelfPlaceholderCard: View {
   let isLandscape: Bool
+  /// A still's caption (Continue Watching, trailers): two lines, whatever the settings say.
+  var isStill = false
   let showsCaption: Bool
 
   private var settings: MediaCardDisplaySettings.Snapshot { MediaCardDisplaySettings.shared.snapshot }
-  private var showsTitleLine: Bool { settings.showTitle }
-  private var showsMetaLine: Bool { settings.showYear || settings.showGenre || settings.showCountry }
+  private var showsTitleLine: Bool { isStill || settings.showTitle }
+  private var showsMetaLine: Bool { isStill || settings.showYear || settings.showGenre || settings.showCountry }
+#if os(iOS) || os(visionOS)
+  @Environment(\.horizontalSizeClass) private var sizeClass
+  private var isCompact: Bool { sizeClass == .compact }
+#else
+  private let isCompact = false
+#endif
+  private var showsScoresLine: Bool { !isStill && MediaCardView.keepsScoresLine(settings) }
 
   var body: some View {
     VStack(alignment: .center, spacing: Metrics.cardCaptionSpacing) {
@@ -626,14 +635,19 @@ struct ShelfPlaceholderCard: View {
         .clipShape(MediaCardView.artworkShape)
         .piraticGlassRim(in: MediaCardView.artworkShape)
       // The same lines the cards will reserve, so the rail does not shrink as they land.
-      if showsCaption, showsTitleLine || showsMetaLine {
-        VStack(spacing: 2) {
+      if showsCaption, showsTitleLine || showsMetaLine || showsScoresLine {
+        VStack(spacing: MediaCardView.captionLineSpacing(isStill: isStill, isCompact: isCompact)) {
           if showsTitleLine {
             Text(verbatim: "Placeholder title")
-              .font(TypeScale.cardTitle)
+              .font(isStill ? TypeScale.episodeCardTitle : TypeScale.cardTitle)
           }
           if showsMetaLine {
             Text(verbatim: "2026 · genre")
+              .font(TypeScale.cardMeta)
+          }
+          if showsScoresLine {
+            // Kept blank: scores come later than the title, if at all.
+            Text(verbatim: " ")
               .font(TypeScale.cardMeta)
           }
         }

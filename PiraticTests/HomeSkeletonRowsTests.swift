@@ -63,11 +63,15 @@ final class HomeSkeletonRowsTests: XCTestCase {
       let shelf = MediaPosterShelf<Int>(title: row.title, cards: row.cards, navigationLinkProvider: { $0.id },
                                         isPlaceholder: row.isPlaceholder, placeholderIsWide: row.isWide)
         .environment(\.pageWidth, 390)
+        .environment(\.horizontalSizeClass, .compact)
       return UIHostingController(rootView: shelf).sizeThatFits(in: CGSize(width: 390, height: CGFloat.greatestFiniteMagnitude)).height
     }
     let poster = MediaCard(id: 1, posterURL: "", title: "Орбита", year: 2026)
     XCTAssertEqual(height(MediaRow(id: "a", title: "A", cards: [], isPlaceholder: true)),
                    height(MediaRow(id: "a", title: "A", cards: [poster])), accuracy: 1)
+    let rated = poster.withScores(MediaScores(imdb: 8.1, imdbVotes: 120_000, kinopoisk: 7.9, kinopoiskVotes: 90_000))
+    XCTAssertEqual(height(MediaRow(id: "a", title: "A", cards: [], isPlaceholder: true)),
+                   height(MediaRow(id: "a", title: "A", cards: [rated])), accuracy: 1)
     let wide = MediaCard(id: 1, posterURL: "", title: "Орбита", landscapeImageURL: "https://example.com/a.jpg",
                          overlayLabel: "Премьера 13 января", year: 2026, primaryAction: .play)
     XCTAssertEqual(height(MediaRow(id: "b", title: "B", cards: [], isPlaceholder: true, isWide: true)),

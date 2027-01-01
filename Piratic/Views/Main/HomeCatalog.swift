@@ -1553,7 +1553,8 @@ class HomeCatalog {
       // Leaving a session: the last account's shelves go now, not when TMDB answers.
       if guestRows == nil {
         guestRows = []
-        rows = []
+        // What goes on without the account stays where it is; all of it while Кинопаб is silent.
+        rows = continueWatchingRow.map { [$0] } ?? []
         if !bannerCards.isEmpty { bannerCards = [] }
         liveChannels = []
         isLoaded = false

@@ -2032,10 +2032,14 @@ public struct MediaCardView: View {
   /// rail and the Continue Watching page alike (Sasha, 2026-11-28).
   private var captionLineSpacing: CGFloat {
 #if os(iOS) || os(visionOS)
-    card.usesStillChrome && sizeClass == .compact ? 1 : 4
+    Self.captionLineSpacing(isStill: card.usesStillChrome, isCompact: sizeClass == .compact)
 #else
-    4
+    Self.captionLineSpacing(isStill: card.usesStillChrome, isCompact: false)
 #endif
+  }
+
+  static func captionLineSpacing(isStill: Bool, isCompact: Bool) -> CGFloat {
+    isStill && isCompact ? 1 : 4
   }
 
   /// Under a dated heading the line leaves out the day.
@@ -2285,6 +2289,17 @@ public struct MediaCardView: View {
     reservesScoresLine: Bool
   ) -> Int {
     (showTitle ? 1 : 0) + (showsMetaLine ? 1 : 0) + (reservesScoresLine ? 1 : 0)
+  }
+
+  /// `reservesScoresLine` of a shelf's cards at rest, before there are any.
+  static func keepsScoresLine(_ settings: MediaCardDisplaySettings.Snapshot) -> Bool {
+    guard settings.showIMDbRating || settings.showKinopoiskRating else { return false }
+    let visibility = MediaCardRatingVisibility(rawValue: settings.ratingVisibilityRaw)
+      ?? MediaCardDisplayPreferences.defaultRatingVisibility
+    guard visibility == .always else { return false }
+    let placement = MediaCardChromePlacement(rawValue: settings.ratingPlacementRaw)
+      ?? MediaCardDisplayPreferences.defaultRatingPlacement
+    return !RatingFeature.combinedEnabled || placement == .inCaption
   }
 
   /// A scores line is kept for every card of the row while the main poster sources
