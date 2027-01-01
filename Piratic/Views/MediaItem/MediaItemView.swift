@@ -1398,6 +1398,8 @@ struct MediaItemView: View {
                             kinoPubCopy: { kinoPubCopyPlay },
                             isUnreleasedTitle: itemModel.hero.isUnreleased,
                             upcomingReleaseText: itemModel.upcomingReleaseText,
+                            waiting: itemModel.hero.waiting,
+                            isRatedBeforeRelease: itemModel.isRatedBeforeRelease,
                             externalTrailer: externalTrailer,
                             playExternalTrailer: { await playExternalTrailer() },
                             versionSources: versionSources,
@@ -1560,7 +1562,7 @@ struct MediaItemView: View {
 #if os(tvOS)
     0
 #else
-    guard !itemModel.hero.isUnreleased else { return 0 }
+    guard showsRatings else { return 0 }
     return RatingSources.summaries(for: itemModel.hero.mediaItem,
                                    metadata: itemModel.hero.externalMetadata,
                                    likeCount: itemModel.hero.likeCount,
@@ -1569,11 +1571,14 @@ struct MediaItemView: View {
   }
 
   /// The phone hero's scores line opens the whole ratings page.
+  /// Nobody has rated a title not out yet, unless a festival showed it.
+  private var showsRatings: Bool { !itemModel.hero.isUnreleased || itemModel.isRatedBeforeRelease }
+
   private var openRatingsPageAction: (() -> Void)? {
 #if os(tvOS)
     nil
 #else
-    itemModel.hero.isUnreleased ? nil : { [navigationState, itemModel] in
+    !showsRatings ? nil : { [navigationState, itemModel] in
       navigationState.push(.ratingsAndReviews(itemModel.ratingsPayload()))
     }
 #endif
@@ -1584,7 +1589,7 @@ struct MediaItemView: View {
 #if os(tvOS)
     nil
 #else
-    itemModel.hero.isUnreleased ? nil : { scrollRequest = Self.ratingsAnchor }
+    !showsRatings ? nil : { scrollRequest = Self.ratingsAnchor }
 #endif
   }
 
@@ -2147,7 +2152,7 @@ struct MediaItemView: View {
       MediaItemRecordSection(release: itemModel.extras.concertMusic?.release)
 #endif
       // A title not out yet has nothing to rate (Sasha, 2026-11-30).
-      if !itemModel.hero.isUnreleased {
+      if showsRatings {
         // The shipped ratings row, on every platform. It is the validated one; the
         // block experiment below runs beside it, not instead of it.
 #if !os(tvOS)

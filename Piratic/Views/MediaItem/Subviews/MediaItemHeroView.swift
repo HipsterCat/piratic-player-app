@@ -1384,6 +1384,10 @@ struct MediaItemHeroView: View {
   var isUnreleasedTitle: Bool = false
   /// In place of the years for a title not out yet: «18 декабря 2027», «2027» or «Скоро».
   var upcomingReleaseText: String? = nil
+  /// How many people wait for such a title, per service, the largest first: the scores' line.
+  var waiting: [WaitingCount] = []
+  /// …unless a festival showed it: then it has real scores, and they are the line.
+  var isRatedBeforeRelease: Bool = false
   /// Trailer without a kino.pub one: TMDB's first video for the title page, or the trailer
   /// the page was opened from. kino.pub's own takes over once its details name it.
   var externalTrailer: TrailerRef? = nil
@@ -2169,14 +2173,11 @@ struct MediaItemHeroView: View {
       // Under Play every line keeps its room, filled or not — one line of scores, two of
       // synopsis, one playback line — so the hero ends at one place (Sasha, 2026-11-16).
       // The slots alone give the height; what is drawn in them never changes it.
-      // A title not out yet has no scores: their line goes to the synopsis (Sasha,
-      // 2026-12-05: «у невышедших можно сверху +1 строку для описания»). Known from the
-      // first frame (`isUnreleasedTitle`), so the slots never trade places.
-      if !hasNoScoresToCome {
-        phoneLineSlot(lines: 1, font: Self.phoneMetaFont)
-          .frame(maxWidth: .infinity)
-          .overlay { scoresLine }
-      }
+      // A title not out yet says there how many people wait for it (Sasha, 2027-01-01);
+      // from 2026-12-05 until then the line went to its synopsis.
+      phoneLineSlot(lines: 1, font: Self.phoneMetaFont)
+        .frame(maxWidth: .infinity)
+        .overlay { scoresLine }
       phoneLineSlot(lines: phoneSynopsisLines, font: MediaItemPlotView.font)
         .frame(maxWidth: .infinity)
         .overlay(alignment: .top) {
@@ -2356,13 +2357,8 @@ struct MediaItemHeroView: View {
     let room = (still * phonePlayAt).rounded() - actionsGap - titleHeight - phonePosterGap
     return min((still * phonePosterShare).rounded(), max((still * phonePosterMinShare).rounded(), room))
   }
-  /// A title kino.pub does not have that is not out yet: nobody has rated it.
-  private var hasNoScoresToCome: Bool { isExternalTitle && isUnreleasedTitle }
-
-  /// The phone hero's synopsis lines: one more where the scores line has nothing to hold.
-  private var phoneSynopsisLines: Int {
-    (tabletHeroLineLimit ?? Self.phonePlotLines) + (hasNoScoresToCome ? 1 : 0)
-  }
+  /// The phone hero's synopsis lines.
+  private var phoneSynopsisLines: Int { tabletHeroLineLimit ?? Self.phonePlotLines }
 
   /// Synopsis lines under Play before «ЕЩЁ» (Sasha, 2026-11-16).
   static let phonePlotLines = 2
@@ -4199,6 +4195,7 @@ struct MediaItemHeroView: View {
     scoresLineBody
       // A score or a count that updates rolls to its new number (numericText).
       .heroTextArrival(value: lineScores)
+      .heroTextArrival(value: waitingMarks)
       // Swapped whole only when the set of sources changes; a count or a score that
       // updates changes in place — keyed on the scores, the whole line blinked when
       // Kinopoisk's count moved by a thousand (Sasha, 2026-12-01).
@@ -4211,6 +4208,7 @@ struct MediaItemHeroView: View {
   /// out and back with the same marks in it (Sasha, 2026-12-05: «моргают даже если ничего
   /// не меняется»).
   private var scoresLineCrossfadeKey: [MediaScoreLogo.Source] {
+    if showsWaiting { return waitingMarks.map(\.logo) }
     if centersColumn {
       return lineScores.phoneLine().map(\.source)
     }
@@ -4236,7 +4234,11 @@ struct MediaItemHeroView: View {
   private var scoresLineBody: some View {
     let maxWidth = scoresLineMaxWidth
     // Views alone are no line of their own: they close the playback line (Sasha, 2026-11-16).
-    if centersColumn, lineScores.hasDisplayableScore || mediaItem.views > 0 {
+    if showsWaiting {
+      waitingLine(lineCount: 1)
+        .font(centersColumn ? Self.phoneMetaFont : scoresFont)
+        .frame(maxWidth: maxWidth, alignment: centersColumn ? .center : .leading)
+    } else if centersColumn, lineScores.hasDisplayableScore || mediaItem.views > 0 {
       // The phone: IMDb first, scales after numbers that could mislead, no vote counts,
       // the views last; the tail gives way when the line is full (Sasha, 2026-11-16).
       // One flat list with its own ids: a ForEach nested in ForEach under ViewThatFits
@@ -4645,8 +4647,15 @@ struct MediaItemHeroView: View {
           .modifier(HeroCreditLineWrapping())
 #endif
       }
-      stackedScores(seriesScores.keeping(scoresPreference.isShown).keepingNumbered(), views: mediaItem.views)
-        .padding(.top, Self.contentSpacing / 2)
+      Group {
+        if showsWaiting {
+          waitingLine(lineCount: 2)
+            .font(scoresFont)
+        } else {
+          stackedScores(seriesScores.keeping(scoresPreference.isShown).keepingNumbered(), views: mediaItem.views)
+        }
+      }
+      .padding(.top, Self.contentSpacing / 2)
     }
     .font(heroMetadataFont)
     .multilineTextAlignment(.leading)
@@ -4667,11 +4676,21 @@ struct MediaItemHeroView: View {
   /// Without the people column, the title's scores close the playback line, on that one
   /// line, as an episode's do (Sasha, 2026-12-02).
   private var showsScoresInPlaybackLine: Bool {
-    !showsCreditsColumn && !centersColumn && !isEpisodeHero && lineScores.hasDisplayableScore
+    !showsCreditsColumn && !centersColumn && !isEpisodeHero && (lineScores.hasDisplayableScore || showsWaiting)
       && landscapeVariant == .standard
   }
 
+  @ViewBuilder
   private var playbackScoresRun: some View {
+    if showsWaiting {
+      waitingLine(lineCount: 1)
+        .font(heroCaptionFont)
+    } else {
+      playbackRatingsRun
+    }
+  }
+
+  private var playbackRatingsRun: some View {
     // The probe is offered the width the line has, not the shown run's: as the run's
     // background it got the run's own width, and once the counts went (a narrower
     // window) the counted copy never fitted again — they were gone for good (Sasha,
@@ -4687,6 +4706,80 @@ struct MediaItemHeroView: View {
       .font(heroCaptionFont)
       .foregroundStyle(heroMetaForeground)
       .heroTextArrival(value: lineScores)
+  }
+
+  /// One service's mark and how many wait there.
+  private struct WaitingMark: Identifiable, Hashable {
+    let logo: MediaScoreLogo.Source
+    let count: Int
+    let url: URL?
+    var id: MediaScoreLogo.Source { logo }
+    var name: String { TitleScoreFamily.family(of: logo)?.title ?? logo.rawValue }
+  }
+
+  /// Fewer people than this at a service say nothing and read as nobody caring.
+  private static let waitingMinimum = 100
+
+  /// The worker's names of the services → their marks.
+  private static let waitingLogos: [String: MediaScoreLogo.Source] = [
+    "imdb": .imdb, "kinopoisk": .kinopoisk, "trakt": .trakt, "myshows": .myShows, "simkl": .simkl,
+    "must": .must, "wetrakr": .wetrakr, "douban": .douban, "mal": .myAnimeList, "shikimori": .shikimori
+  ]
+
+  /// The services the viewer lets on the scores' line (Settings › Scores), the largest first.
+  private var waitingMarks: [WaitingMark] {
+    guard isUnreleasedTitle, !isRatedBeforeRelease else { return [] }
+    return waiting.compactMap { entry in
+      guard entry.count >= Self.waitingMinimum, let logo = Self.waitingLogos[entry.source],
+            scoresPreference.isShown(logo) else { return nil }
+      return WaitingMark(logo: logo, count: entry.count, url: entry.url)
+    }
+  }
+
+  private var showsWaiting: Bool { !waitingMarks.isEmpty }
+
+  /// «Ждут  IMDb 48K  Trakt 11K  MyShows 4K»: in the scores' place while a title is not out
+  /// (Sasha, 2027-01-01). Each service's own number, no total: one person keeps several
+  /// lists. What does not fit goes from the smallest.
+  private func waitingLine(lineCount: Int) -> some View {
+    ScoresTwoLines(spacing: scorePlates ? MediaScorePlate.spacing : Self.metaSpacing,
+                   lineSpacing: Self.scoresLineSpacing, centers: centersColumn, lineCount: lineCount) {
+      // The line's height, as in `scoresLines`.
+      Text(verbatim: " ")
+        .modifier(MediaScorePlate())
+        .hidden()
+        .accessibilityHidden(true)
+      Text("Hero.waiting")
+        .fixedSize()
+        .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
+        .accessibilityHidden(true)
+      ForEach(waitingMarks) { mark in
+        waitingMark(mark)
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(Text(verbatim: "\(mark.name), \("Hero.waiting".localized) \(mark.count.formatted())"))
+          .heroScorePlace(value: mark)
+          .layoutValue(key: ScoreDropPriority.self, value: -Double(mark.count))
+      }
+    }
+    .padding(.vertical, Self.scoresClipSlop)
+    .clipShape(ScoresClipShape())
+    .padding(.vertical, -Self.scoresClipSlop)
+    .foregroundStyle(heroMetaForeground)
+  }
+
+  @ViewBuilder
+  private func waitingMark(_ mark: WaitingMark) -> some View {
+    let content = MediaCountMark(source: mark.logo, count: mark.count)
+#if os(tvOS)
+    content
+#else
+    // The phone's line opens nothing, as its scores do not open their sites.
+    if centersColumn {
+      content
+    } else {
+      ScoreMarkLink(name: mark.name, url: mark.url) { content }
+    }
+#endif
   }
 
   private func stackedScores(_ scores: MediaScores, views: Int, badge: Bool = true) -> some View {

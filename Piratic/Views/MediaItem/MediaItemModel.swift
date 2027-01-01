@@ -1467,6 +1467,11 @@ final class MediaItemModel: PlaybackTitle {
     set { hero.releaseDay = newValue }
   }
 
+  /// Not out yet, but seen: a festival film has real scores months before the cinemas (The
+  /// Surgeon, 2027-01-01). IMDb takes no votes before a first showing, so its score, or
+  /// Kinopoisk's, is the sign; such a title shows its scores, not who waits for it.
+  var isRatedBeforeRelease: Bool { isUnreleased && ExternalTitle.isRated(externalMetadata) }
+
   /// In place of the year in the hero's facts, for a title not out yet: its day, its year,
   /// or «Скоро».
   var upcomingReleaseText: String? {
@@ -2793,6 +2798,7 @@ final class MediaItemModel: PlaybackTitle {
     copy.episodeGridSettled = episodeGridSettled
     copy.sourceTrailers = sourceTrailers
     copy.heroEpisodeScores = heroEpisodeScores
+    copy.waiting = hero.waiting
     copy.videoCandidates = videoCandidates
     copy.videoChecked = videoChecked
     copy.videoAvailable = videoAvailable
@@ -2966,6 +2972,7 @@ final class MediaItemModel: PlaybackTitle {
     refreshingFrom = copy.metadata
     externalMetadataLoaded = true
     heroEpisodeScores = copy.heroEpisodeScores
+    hero.waiting = copy.waiting
     reopenedFromMemory = true
     wasReopened = !copy.metadata.externalRatings.isEmpty
     Logger.metadata.info("title reopened kinopub=\(self.mediaItemId) scores=\(copy.metadata.externalRatings.count) age=\(Int(now.timeIntervalSince(copy.keptAt))) s")
@@ -3701,6 +3708,7 @@ final class MediaItemModel: PlaybackTitle {
     askEarlySeasons()
     let tmdbMilliseconds = MetadataTiming.milliseconds(since: started)
 
+    let waiting = unreleased ? Task { [metadataService, asking] in await metadataService.waiting?.counts(for: asking) } : nil
     var skipped = ExternalTitle.unaskedSources
     if unreleased { skipped.formUnion(ExternalTitle.unreleasedUnaskedSources) }
     skipped.insert(.tmdb)
@@ -3714,11 +3722,23 @@ final class MediaItemModel: PlaybackTitle {
         await self?.showExternalProgress(progress, external: external, imdb: imdb, generation: generation)
       }
     )
+    if unreleased, ExternalTitle.isRated(all), generation == metadataLoadGeneration {
+      all = await metadataService.metadata(for: asking, only: ExternalTitle.ratedEarlySources,
+                                           excluding: ExternalTitle.unaskedSources, base: all)
+    }
     guard generation == metadataLoadGeneration else { return }
     all.linkedIMDb = all.linkedIMDb ?? asking.imdb
     all = settled(all)
     showExternalTitle(all, external: external, imdb: asking.imdb)
     remember()
+    // After the scores: a title that has them never shows the waiting line first.
+    if let waiting {
+      trackPageTask { [weak self] in
+        guard let counts = await waiting.value, let self, generation == self.metadataLoadGeneration else { return }
+        if self.hero.waiting != counts { self.hero.waiting = counts }
+        self.remember()
+      }
+    }
     // Kinopoisk's id comes only with this step (its score by IMDb, Wikidata, MyShows). The
     // worker's ratings call already asked Okko, Иви and Яндекс with the id it found; the page
     // does not ask its sources a second time (Sasha 2026-12-20: «повтор не нужен»).
@@ -6207,11 +6227,20 @@ struct ExternalTitle: Hashable, Sendable {
   ]
 
   /// …and for one not out yet, every source that rates, reviews or sells it: nobody has seen
-  /// it, and those that find a title by its name matched the wrong film.
+  /// it, and those that find a title by its name matched the wrong film. IMDb's and Kinopoisk's
+  /// scores go by id and tell a festival film that has been seen (`isRated`).
   static let unreleasedUnaskedSources: Set<MetadataSourceID> = [
     .soap4me, .trakt, .omdb, .douban, .myShows, .must, .yandex, .ivi, .okko, .kion, .wink, .amediateka, .simkl, .wetrakr, .kinoMail, .myAnimeList,
-    .kinopoiskLive, .criticsLive, .advisory,
+    .criticsLive, .advisory,
   ]
+
+  /// What a title rated before its release is asked besides: the sources that go by its ids.
+  static let ratedEarlySources: Set<MetadataSourceID> = [.criticsLive, .trakt, .douban, .simkl]
+
+  /// IMDb or Kinopoisk has a score of it.
+  static func isRated(_ meta: TitleMetadata) -> Bool {
+    (meta.relayedIMDbRating ?? 0) > 0 || (meta.relayedKinopoiskRating ?? 0) > 0
+  }
 
   /// Not out yet: TMDB's status says so («Planned», «In Production», «Post Production»,
   /// «Rumored»), or its first date is still ahead; with neither, a year ahead of this one.
@@ -6643,6 +6672,7 @@ struct TitlePageCopy {
   var seasonSchedules: [Int: [EpisodeSchedule]] = [:]
   var episodeGridSettled = false
   var heroEpisodeScores: HeroEpisodeScores?
+  var waiting: [WaitingCount] = []
   var sourceTrailers: [TrailerRef] = []
   var videosPlace = TitleVideosPlace.unknown
   var videoCandidates: [TrailerRef] = []
