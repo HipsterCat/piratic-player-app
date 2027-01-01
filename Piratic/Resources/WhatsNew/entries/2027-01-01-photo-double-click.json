@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["В просмотре фото двойной клик по фону вокруг снимка больше не увеличивает его"],
+  "en": ["In the photo viewer, a double-click on the background no longer zooms the photo"]
+}
