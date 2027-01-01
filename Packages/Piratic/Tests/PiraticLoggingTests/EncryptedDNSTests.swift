@@ -18,7 +18,17 @@ final class EncryptedDNSTests: XCTestCase {
       if let system { self.system = system }
       if let answers { self.answers = answers }
     }
-    func ask(_ id: String) -> Set<String>? { asked += 1; return answers[id] }
+    /// Runs once, while the next question is out.
+    var whileAsking: (@Sendable () async -> Void)?
+    func setWhileAsking(_ work: @escaping @Sendable () async -> Void) { whileAsking = work }
+    func ask(_ id: String) async -> Set<String>? {
+      asked += 1
+      let answer = answers[id]
+      let work = whileAsking
+      whileAsking = nil
+      await work?()
+      return answer
+    }
     func setWhileFinding(_ work: @escaping @Sendable () async -> Void) { whileFinding = work }
     func addresses() async -> Set<String> { await whileFinding?(); return ["9.9.9.9"] }
   }
@@ -73,6 +83,33 @@ final class EncryptedDNSTests: XCTestCase {
     await world.set(genuine: [])
     let down = await make().helps(host: "image.tmdb.org", error: URLError(.timedOut), since: Date())
     XCTAssertFalse(down)
+  }
+
+  func testOneDeadAddressOfSeveralIsNotALie() async {
+    await world.set(system: ["1.1.1.2", "7.7.7.7"], answers: ["Google": ["5.5.5.5"]], genuine: ["5.5.5.5", "7.7.7.7"])
+    let helped = await make().helps(host: host, error: URLError(.timedOut), since: Date())
+    XCTAssertFalse(helped)
+    // Nor does one of ours spoil the rest.
+    await world.set(system: ["1.1.1.2"], answers: ["Google": ["2.2.2.3", "5.5.5.5"]])
+    let found = await make().helps(host: host, error: URLError(.timedOut), since: Date())
+    XCTAssertTrue(found)
+  }
+
+  /// A server's silence, learnt after another check has left it, is not held against the new one.
+  func testALateAnswerDoesNotUndoAnothersMove() async {
+    await world.set(system: [], answers: ["Google": ["5.5.5.5"]])
+    let dns = make()
+    _ = await dns.helps(host: host, error: gone, since: Date())
+    let (world, gone) = (world, gone)
+    await world.set(answers: [:])
+    await world.setWhileAsking {
+      await world.set(answers: ["Piratic": ["5.5.5.5"]])
+      _ = await dns.helps(host: "m.pushbr.com", error: gone, since: Date())
+    }
+    let helped = await dns.helps(host: "image.tmdb.org", error: gone, since: Date())
+    XCTAssertTrue(helped)
+    XCTAssertEqual(dns.active?.id, "Piratic")
+    XCTAssertEqual(applied.all, ["Google", "system", "Piratic"])
   }
 
   /// TMDB's own DNS, asked from Russia: the servers that repeat it are passed over.

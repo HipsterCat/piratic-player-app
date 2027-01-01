@@ -1362,8 +1362,12 @@ final class ArtworkDataLoader: DataLoading, Sendable {
           // No network at all: the other address is behind the same one. A host that
           // refused would refuse again.
           if isLast || (error as? URLError)?.code == .notConnectedToInternet || (direct == nil && !isSilence) {
-            guard !wasRecovered,
-                  await EncryptedDNS.shared.helps(host: candidate.host, error: error, since: start) else {
+            var isRecovered = false
+            if !wasRecovered {
+              isRecovered = await EncryptedDNS.shared.helps(host: candidate.host, error: error, since: start)
+              guard !Task.isCancelled else { return }
+            }
+            guard isRecovered else {
               completion(error)
               return
             }

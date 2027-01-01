@@ -90,6 +90,8 @@ public actor EncryptedDNS {
   private var caughtOn: String?
   /// Grows with every network and with the switch: a check begun before that says nothing.
   private var era = 0
+  /// Grows with every move: an answer about the DNS in use before it says nothing of this one.
+  private var moves = 0
 
   /// How long the outcome of a check holds for a host that is still failing.
   static let checkInterval: TimeInterval = 60
@@ -141,10 +143,14 @@ public actor EncryptedDNS {
     let era = era
     var moved = false
     if let active {
-      if let answer = await outside.ask(active, host) {
+      let moves = moves
+      let answer = await outside.ask(active, host)
+      guard moves == self.moves else { return true }
+      if let answer {
         if answer.contains(where: { !Self.isNowhere($0) }) { return false }
         // It works, but for this host it repeats «nowhere»: another one may know better.
         guard let (resolver, _) = await firstAnswer(for: host), era == self.era else { return false }
+        guard moves == self.moves else { return true }
         return await move(to: resolver, for: host, why: "\(active.id) has no address for \(host)")
       }
       guard era == self.era else { return false }
@@ -158,16 +164,27 @@ public actor EncryptedDNS {
     // Another host's check may have moved us meanwhile; then `system` was not the system's.
     if active != nil { return true }
     let named = system.filter { !Self.isNowhere($0) }
-    if let theirs = named.sorted().first, let ours = truth.sorted().first {
-      // A CDN gives every resolver other addresses, so a difference proves nothing. The one
-      // that shows the host's certificate is right, and if both do the name was fine.
-      async let isOurs = outside.reaches(host, ours)
-      async let isTheirs = outside.reaches(host, theirs)
+    if !named.isEmpty {
+      // A CDN gives every resolver other addresses, so a difference proves nothing. An
+      // answer with an address that shows the host's certificate is right, and if both have
+      // one the name was fine.
+      async let isOurs = reachesAny(of: truth, for: host)
+      async let isTheirs = reachesAny(of: named, for: host)
       guard await isOurs, await !isTheirs, era == self.era else { return moved }
       if active != nil { return true }
     }
     let why = named.isEmpty ? (system.isEmpty ? "no address" : "\(system.sorted()[0])") : "another's address"
     return await move(to: resolver, for: host, why: "\(why) for \(host)") || moved
+  }
+
+  /// One dead address among several is no lie.
+  private func reachesAny(of addresses: Set<String>, for host: String) async -> Bool {
+    let reaches = outside.reaches
+    return await withTaskGroup(of: Bool.self) { group in
+      for address in addresses.sorted().prefix(4) { group.addTask { await reaches(host, address) } }
+      for await isReached in group where isReached { return true }
+      return false
+    }
   }
 
   /// A name the public DNS knows: a home server's own is nobody's business outside.
@@ -253,14 +270,16 @@ public actor EncryptedDNS {
   }
 
   /// False when the switch or the network changed while the server's addresses were looked
-  /// up. Nothing waits between that question and the move.
+  /// up; true with nothing done when another check moved the app meanwhile. Nothing waits
+  /// between these questions and the move.
   @discardableResult
   private func move(to resolver: Resolver?, for host: String? = nil, why: String) async -> Bool {
     var addresses: Set<String> = []
     if let resolver {
-      let era = era
+      let (era, moves) = (era, moves)
       addresses = await outside.addresses(resolver)
       guard era == self.era, !addresses.isEmpty else { return false }
+      guard moves == self.moves else { return true }
     }
     current.withLock { $0 = resolver }
     outside.apply(resolver, addresses)
@@ -269,6 +288,7 @@ public actor EncryptedDNS {
       keep()
     }
     changed = Date()
+    moves += 1
     Logger.metadata.notice("DNS: \(resolver?.id ?? "system", privacy: .public), \(why, privacy: .public)")
     DispatchQueue.main.async {
       NotificationCenter.default.post(name: Self.didChangeNotification, object: nil)

@@ -180,7 +180,7 @@ public final class APIClient: Sendable {
       return try await sendOnce(requestData, host: nil)
     } catch {
       let underlying = Self.transportError(error)
-      guard !Task.isCancelled, let nameRecovery, let host = requestData.baseURLOverride?.host,
+      guard !Task.isCancelled, let nameRecovery, let host = (requestData.baseURLOverride ?? baseUrl).host,
             await nameRecovery(host, underlying, start),
             APIHostPool.shouldMoveOn(after: underlying, repeatable: requestData.isRepeatable) else { throw error }
       return try await sendOnce(requestData, host: nil)

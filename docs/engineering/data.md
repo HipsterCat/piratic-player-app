@@ -149,8 +149,8 @@ whole process moves (`NWParameters.PrivacyContext.default`), and the request goe
 the network's own DNS gave no address, gave «this device» (127.x, 0.x), or gave one that does not
 show the host's certificate while ours does. A plain difference proves nothing: a CDN gives every
 resolver other addresses. Another network and the switch in Settings › Network give the system
-back, and so does a request that fails because the encrypted server no longer answers. A failing
-video alone starts no check.
+back, and so does a request that fails because the encrypted server no longer answers. A video
+that fails in the player starts no check; the connection test in Settings does, for its video too.
 
 New code that asks a server on the internet uses `URLSession.resolvedData(for:)` instead of
 `data(for:)`. Plex, Jellyfin, Emby, Lampac and add-ons do not: they may be at home, known to the
