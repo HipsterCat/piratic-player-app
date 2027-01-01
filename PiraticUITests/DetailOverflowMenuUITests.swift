@@ -66,9 +66,10 @@ final class DetailOverflowMenuUITests: XCTestCase {
       XCTAssertTrue(bell.exists, "the bell is not in the bar before TMDB answers")
     }
     more.tap()
-    // The details are still on their way: the marks they bring are not in «…» yet, so
+    // The details are still on their way: the mark that needs them stands grey, so
     // what follows runs while they land, not after (a slow launch would skip the case).
-    XCTAssertFalse(app.buttons["Mark as Watched"].firstMatch.exists,
+    let early = app.buttons["Mark as Watched"].firstMatch
+    XCTAssertFalse(early.exists && early.isEnabled,
                    "the details landed before «…» opened; raise -PIRATICSlowDetails")
     // Always in «…», details or not: Share. «Remove from Recently Watched» is there only
     // once something of the title was watched (Sasha, 2026-12-16), and the fixtures have
@@ -96,6 +97,7 @@ final class DetailOverflowMenuUITests: XCTestCase {
     if let reopenedItem {
       XCTAssertTrue(app.buttons[reopenedItem].firstMatch.waitForExistence(timeout: 15),
                     app.debugDescription)
+      XCTAssertTrue(app.buttons[reopenedItem].firstMatch.isEnabled, "the details did not enable it")
     }
   }
 }
