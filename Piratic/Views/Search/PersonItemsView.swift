@@ -1133,7 +1133,8 @@ struct PersonItemsView: View {
     switch department {
     case .featured: "Person_Featured".localized
     case .all: "Person_Dept_All".localized
-    case .role(let role): PersonRoleLine.title(role, gender: personMetadata.gender)
+    case .role(let role): PersonRoleLine.title(role, gender: personMetadata.gender,
+                                                      isVoice: personMetadata.isVoiceActor)
     }
   }
 
@@ -1200,7 +1201,7 @@ struct PersonItemsView: View {
       }
       return resolvedPerson.role.titleKey.localized
     }
-    return PersonRoleLine.line(roles, gender: personMetadata.gender)
+    return PersonRoleLine.line(roles, gender: personMetadata.gender, isVoice: personMetadata.isVoiceActor)
   }
 
   /// Born (with age), died, birthplace: «6 авг. 1962 · 64 года», «Ипох, Малайзия».

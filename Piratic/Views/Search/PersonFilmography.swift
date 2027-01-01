@@ -609,8 +609,15 @@ enum PersonRoleLine {
     }
   }
 
-  static func title(_ role: PersonCreditRole, gender: PersonGender?) -> String {
+  /// `isVoice`: «Актриса озвучки» for who is heard more than seen.
+  static func title(_ role: PersonCreditRole, gender: PersonGender?, isVoice: Bool = false) -> String {
     switch role {
+    case .acting where isVoice:
+      return switch gender {
+      case .female: "Person_VoiceActress".localized
+      case .male: "Person_VoiceActor".localized
+      default: "Person_Voice".localized
+      }
     case .acting: return (gender == .female ? "Person_Actress" : "Person_Role_Actor").localized
     case .directing: return "Person_Role_Director".localized
     case .producing: return "Person_Role_Producer".localized
@@ -657,9 +664,9 @@ enum PersonRoleLine {
   }
 
   /// «Актёр, продюсер, сценарист»: one capital, the line's own (Sasha, 2026-12-26).
-  static func line(_ roles: [PersonCreditRole], gender: PersonGender?) -> String {
+  static func line(_ roles: [PersonCreditRole], gender: PersonGender?, isVoice: Bool = false) -> String {
     roles.enumerated().map { index, role in
-      let word = title(role, gender: gender)
+      let word = title(role, gender: gender, isVoice: isVoice)
       return index == 0 ? word : word.prefix(1).lowercased() + word.dropFirst()
     }.joined(separator: ", ")
   }

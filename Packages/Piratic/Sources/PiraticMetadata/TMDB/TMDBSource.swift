@@ -693,6 +693,7 @@ public final class TMDBSource: MetadataSource, Sendable {
     )
     meta.latinName = english?.name.flatMap { $0.isLatinScript ? $0 : nil }
     meta.roleCounts = Self.roleCounts(details.combinedCredits ?? english?.combinedCredits)
+    meta.isVoiceActor = TitleCharacter.isVoiceActor(credits)
     let profiles = (details.images ?? english?.images)?.profiles ?? []
     meta.photos = profiles.compactMap { entry -> StillImage? in
       guard let url = imageURL(path: entry.filePath, size: .posterW780) else { return nil }
