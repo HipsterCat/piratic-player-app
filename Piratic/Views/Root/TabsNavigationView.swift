@@ -1411,6 +1411,12 @@ struct TabsNavigationView: View {
       }
     }
     .customizationID("tab.bookmarks")
+    // The only folder has no row of its own under «Коллекции»: this one is it.
+    .contextMenu {
+      if let folder = padOnlyFolder {
+        DeleteBookmarkFolderButton { folderToDelete = folder }
+      }
+    }
     .customizationBehavior(.disabled, for: .sidebar, .tabBar)
   }
 
