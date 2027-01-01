@@ -7644,30 +7644,38 @@ private struct InfoPopupPlotLink: View {
   var body: some View {
 #if os(tvOS)
     // Another site is no use on a TV.
-    if link.itemID != nil { name.foregroundStyle(Color.Piratic.subtitle) }
+    if link.itemID != nil { name().foregroundStyle(Color.Piratic.subtitle) }
 #else
     if let id = link.itemID, !isCurrent, let navigationState {
       Button {
         closePopup()
         navigationState.push(Route.detailsById(id))
       } label: {
-        name.contentShape(.rect)
+        name(mark: "chevron.forward").contentShape(.rect)
       }
       .buttonStyle(.plain)
       .foregroundStyle(.tint)
     } else if let url = link.url {
-      Link(destination: url) { name }
+      Link(destination: url) { name(mark: "arrow.up.right") }
     } else {
-      name.foregroundStyle(Color.Piratic.subtitle)
+      name().foregroundStyle(Color.Piratic.subtitle)
     }
 #endif
   }
 
-  private var name: some View {
-    Text(verbatim: link.title)
+  /// The mark after the last word says the line opens something: the tint alone is the
+  /// text's own colour.
+  private func name(mark: String? = nil) -> some View {
+    var text = Text(verbatim: link.title)
+    if let mark {
+      let glyph = Text(Image(systemName: mark)).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+      text = Text("\(text)\u{00A0}\(glyph)")
+    }
+    return text
       .font(InfoPopupMetrics.bodyFont)
       .multilineTextAlignment(.leading)
       .fixedSize(horizontal: false, vertical: true)
+      .accessibilityLabel(Text(verbatim: link.title))
   }
 }
 
