@@ -1106,7 +1106,9 @@ class HomeCatalog {
     let trailer = HomeHeroTrailer()
     trailer.resolve = { [weak self] cardID in
       guard let self, let card = self.bannerCards.first(where: { $0.id == cardID }) else { return nil }
-      return await self.bannerTrailerURL(itemID: card.itemID)
+      let stream = await self.bannerTrailerURL(itemID: card.itemID)
+      if let stream { KnownTrailers.shared.note(stream, itemID: card.itemID) }
+      return stream
     }
     trailer.titleFor = { [weak self] cardID in
       self?.bannerCards.first(where: { $0.id == cardID })?.title ?? ""
@@ -1127,8 +1129,10 @@ class HomeCatalog {
                             card: @escaping @MainActor (Int) -> MediaCard?) -> HomeHeroTrailer {
     let trailer = HomeHeroTrailer(leadIn: .zero)
     trailer.resolve = { cardID in
-      guard let asked = card(cardID)?.trailer else { return nil }
-      return await HeroTrailerSource.stream(tmdbKey: asked.tmdbKey, season: asked.season, metadata: metadata)
+      guard let shown = card(cardID), let asked = shown.trailer else { return nil }
+      let stream = await HeroTrailerSource.stream(tmdbKey: asked.tmdbKey, season: asked.season, metadata: metadata)
+      if let stream { KnownTrailers.shared.note(stream, itemID: shown.itemID) }
+      return stream
     }
     trailer.titleFor = { card($0)?.title ?? "" }
     return trailer
@@ -4066,7 +4070,9 @@ class HomeCatalog {
     return titles.compactMap { title in
       guard let entry = listEntries([title], images: images, isGuest: isGuest).first,
             seen.insert(entry.card.id).inserted else { return nil }
-      return (trailerCard(entry.card, title: title), entry.item)
+      let card = trailerCard(entry.card, title: title)
+      if let trailer = card.trailer { KnownTrailers.shared.note(trailer, itemID: card.itemID) }
+      return (card, entry.item)
     }
   }
 

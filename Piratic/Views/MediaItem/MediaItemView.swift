@@ -422,7 +422,7 @@ struct MediaItemView: View {
         trailer.displayTitle = item.title
         // Same title already playing on the Home banner: take the live player now,
         // skip the lead-in, no restart (Apple TV banner → Details).
-        if trailer.adoptLiveIfPossible(itemID: item.id) { return }
+        if takeLiveTrailer() { return }
         let start = ContinuousClock.now
 #if os(iOS) || os(visionOS)
         // Autoplay held (Low Power, previews off, Low Data): no TVOE lookup for a preview
@@ -462,7 +462,7 @@ struct MediaItemView: View {
         if FeatureFlags.heroAmbientTrailerEnabled {
           trailer.surface = .details
           trailer.displayTitle = itemModel.hero.mediaItem.title
-          trailer.adoptLiveIfPossible(itemID: itemModel.hero.mediaItem.id)
+          takeLiveTrailer()
         }
       }
       .onDisappear {
@@ -943,11 +943,22 @@ struct MediaItemView: View {
     trailerOptions = TrailerOptions(play: options.play, all: listed, choice: options.choice)
   }
 
+  /// The player of this title's trailer, from the banner or the row it plays in. A TMDB card's
+  /// plays under the card's own id while the page is Кинопаб's.
+  @discardableResult
+  private func takeLiveTrailer() -> Bool {
+    let id = itemModel.hero.mediaItem.id
+    if trailer.adoptLiveIfPossible(itemID: id) { return true }
+    guard let card = itemModel.knownTrailer?.itemID, card != id else { return false }
+    return trailer.adoptLiveIfPossible(itemID: card)
+  }
+
   /// A trailer was chosen in «Trailer ›»: forget the kept answer, drop the playing one, ask again.
   private func trailerChosen() async {
     let id = itemModel.mediaItemId
     await appContext.metadataService.tvoeTrailers?.forgetTrailers(
       kinopub: id > 0 ? id : nil, tmdb: ExternalTitle(itemID: id)?.tmdbKey)
+    itemModel.forgetKnownTrailer()
     trailer.stop()
     trailerRevision += 1
   }
@@ -1105,10 +1116,13 @@ struct MediaItemView: View {
   }
 #endif
 
-  /// TMDB's first trailer on the title page, for the hero's Trailer on a title kino.pub does
-  /// not have (no kino.pub trailer to play there).
+  /// The hero's Trailer where kino.pub has none to play: TMDB's first on the title page, for a
+  /// title kino.pub does not have; on any page the one it was opened from (`KnownTrailers`).
   private var externalTrailer: TrailerRef? {
-    titlePageVideos.first { $0.type.caseInsensitiveCompare("Trailer") == .orderedSame } ?? titlePageVideos.first
+    let known = itemModel.knownTrailer?.video
+    guard itemModel.isExternal else { return known }
+    return titlePageVideos.first { $0.type.caseInsensitiveCompare("Trailer") == .orderedSame }
+      ?? titlePageVideos.first ?? known
   }
 
   /// The page draws from the card's copy of the title at once — the banner or the
@@ -1374,8 +1388,8 @@ struct MediaItemView: View {
                             kinoPubCopy: { kinoPubCopyPlay },
                             isUnreleasedTitle: itemModel.hero.isUnreleased,
                             upcomingReleaseText: itemModel.upcomingReleaseText,
-                            externalTrailer: itemModel.isExternal ? externalTrailer : nil,
-                            playExternalTrailer: itemModel.isExternal ? { await playExternalTrailer() } : nil,
+                            externalTrailer: externalTrailer,
+                            playExternalTrailer: { await playExternalTrailer() },
                             versionSources: versionSources,
                             onVersionPickerOpen: probeVersionSources,
                             versionSourcesSearching: itemModel.resolver.lampacSearching,
@@ -1602,7 +1616,8 @@ struct MediaItemView: View {
   /// Where «+ ещё N» lands: the first version the hero had no pill for.
   private var firstVersionWithoutPill: Int? {
     let variants = itemModel.hero.mediaItem.playChoices
-    let limit = MediaActionCatalog.versionPillLimit(showsTrailer: itemModel.hero.mediaItem.trailerURL != nil)
+    let limit = MediaActionCatalog.versionPillLimit(showsTrailer: itemModel.hero.mediaItem.trailerURL != nil
+      || externalTrailer != nil)
     return variants.indices.contains(limit) ? variants[limit].id : nil
   }
 
@@ -3044,9 +3059,7 @@ struct MediaItemView: View {
   /// device. The YouTube app (the web elsewhere) only when none of them plays.
   private func playExternalTrailer() async {
     let item = itemModel.hero.mediaItem
-    if let external = ExternalTitle(itemID: item.id),
-       let client = appContext.metadataService.tvoeTrailers,
-       let best = await client.heroTrailers(tmdb: external.tmdbKey).first(where: \.hasSound) {
+    if let best = await bestTrailer(itemID: item.id) {
       return showExternalPlayer(ExternalVideo(titleID: item.id, titleName: item.localizedTitle,
                                               name: nil, streamURL: best.url, userAgent: nil,
                                               sourceKey: best.url.absoluteString,
@@ -3056,7 +3069,7 @@ struct MediaItemView: View {
     if let stream = video.streamURL {
       return showExternalPlayer(ExternalVideo(titleID: item.id, titleName: item.localizedTitle,
                                               name: video.name, streamURL: stream, userAgent: nil,
-                                              sourceKey: video.key, pageURL: video.webURL))
+                                              sourceKey: video.key, isHLS: video.isHLS, pageURL: video.webURL))
     }
     if FeatureFlags.youTubeInAppPlayerEnabled, video.isYouTube,
        let stream = await TrailersRailView.resolve(video.key, within: TrailersRailView.resolveDeadline) {
@@ -3075,6 +3088,19 @@ struct MediaItemView: View {
       openURL(url)
     }
 #endif
+  }
+
+  /// The worker's best trailer with sound; else that of the season whose card opened the page.
+  private func bestTrailer(itemID: Int) async -> HeroTrailerRef? {
+    guard let client = appContext.metadataService.tvoeTrailers else { return nil }
+    let own = if let external = ExternalTitle(itemID: itemID) {
+      await client.heroTrailers(tmdb: external.tmdbKey)
+    } else {
+      await client.heroTrailers(kinopub: itemID)
+    }
+    if let best = own.first(where: \.hasSound) { return best }
+    guard let known = itemModel.knownTrailer, let key = known.tmdbKey else { return nil }
+    return await client.heroTrailers(tmdb: key, season: known.season).first(where: \.hasSound)
   }
 
   private func showExternalPlayer(_ video: ExternalVideo) {

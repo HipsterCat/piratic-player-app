@@ -403,6 +403,8 @@ final class MediaItemModel: PlaybackTitle {
   let seasonsRail = SeasonsRailMemory()
   /// The hero's ambient trailer (macOS), kept with the page: coming back resumes it.
   let trailer = TrailerPreviewModel()
+  /// The title's trailer as another screen found it before this page opened (`KnownTrailers`).
+  @ObservationIgnored private(set) var knownTrailer: KnownTrailers.Trailer?
   public var myVote: MediaItemUserVote  {
     get { hero.myVote }
     set { hero.myVote = newValue }
@@ -1384,7 +1386,16 @@ final class MediaItemModel: PlaybackTitle {
         }
       }
       .store(in: &libraryCancellables)
+    knownTrailer = KnownTrailers.shared.trailer(forPage: mediaItemId)
+    if knownTrailer != nil { updateVideosPlace() }
     didFinishInit = true
+  }
+
+  /// The title's trailer was chosen or turned off by hand.
+  func forgetKnownTrailer() {
+    guard let knownTrailer else { return }
+    KnownTrailers.shared.forget(itemID: knownTrailer.itemID)
+    self.knownTrailer = nil
   }
 
   /// True when this page fetched its item with `nolinks=1` — episode links then arrive
@@ -4147,7 +4158,8 @@ final class MediaItemModel: PlaybackTitle {
         || !videoAvailable.isEmpty
         || videoChecked < videoCandidates.count,
       allAnswered: videosAskOver || (detailsKnown && videoCandidatesKnown && videoTVOEKnown && videoStreamsSettled),
-      waitOver: videosWaitOver, from: videosPlace)
+      // Opened from its trailer: the place is held from the first frame.
+      waitOver: videosWaitOver || knownTrailer != nil, from: videosPlace)
     if place != videosPlace { videosPlace = place }
     if place != .unknown { videosWait?.cancel() }
 #endif
