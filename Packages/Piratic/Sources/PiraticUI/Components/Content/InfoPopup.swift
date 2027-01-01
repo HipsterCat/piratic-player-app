@@ -514,9 +514,12 @@ public struct InfoPopupView<Content: View>: View {
       // After the bar, so the clip takes the bar's height in too: clipped on the scroll view
       // alone, the text stopped at the bar's top edge.
       .clipped()
-      // Ideal height too: a plain `.sheet` (no page host, e.g. Settings › About) sizes
-      // itself from it.
-      .frame(idealHeight: macPanelHeight, maxHeight: macPanelHeight)
+      // Ideal height too: a plain `.sheet` (no page host, e.g. a review) sizes itself from
+      // it. A measured body leaves it to the scroll view, which answers for the width asked
+      // about: a sheet is first laid out 143 pt wide, and the height measured there opened
+      // the window at its tallest, where it sometimes stayed, 40 pt empty above the header
+      // and below the text (Sasha, 2027-01-02).
+      .frame(idealHeight: header == nil && !grouped ? nil : macPanelHeight, maxHeight: macPanelHeight)
     }
     .frame(maxWidth: InfoPopupMetrics.maxWidth)
     // In a real sheet (a review, a comment, Licenses) the window's own ground takes the
@@ -596,8 +599,8 @@ public struct InfoPopupView<Content: View>: View {
             }
           }
       } else {
-        // A title and subtitle hang from the close button's line.
-        ZStack(alignment: .topLeading) {
+        // A title and subtitle hang from the close button's line; a title alone is centred on it.
+        ZStack(alignment: subtitle == nil ? .leading : .topLeading) {
           VStack(spacing: 2) {
             title
               .font(.headline)
@@ -610,7 +613,7 @@ public struct InfoPopupView<Content: View>: View {
           .multilineTextAlignment(.center)
           .frame(maxWidth: .infinity)
           .padding(.horizontal, 48)
-          .padding(.top, 4)
+          .padding(.top, subtitle == nil ? 0 : 4)
           closeButton(fillsHeight: false)
           if menu != nil {
             moreMenu(fillsHeight: false)
