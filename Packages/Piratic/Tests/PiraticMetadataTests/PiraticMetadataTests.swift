@@ -1,3 +1,4 @@
+import PiraticMedia
 import XCTest
 @testable import PiraticMetadata
 
@@ -500,7 +501,10 @@ final class TitleImageRouteTests: XCTestCase {
     let en = URL(string: "https://worker.example/img/backdrop/by/kinopub/7/und/backdrop.jpg")!
     XCTAssertEqual(WorkerArtworkLanguageTag.parseStampedURL(en), .und)
     XCTAssertEqual(WorkerArtworkLanguageTag.normalize("en-US"), .en)
-    XCTAssertNil(WorkerArtworkLanguageTag.normalize("de"))
+    let zh = URL(string: "https://worker.example/img/logo/by/kinopub/129064/zh/logo.png?w=600")!
+    XCTAssertEqual(WorkerArtworkLanguageTag.parseStampedURL(zh), .other)
+    XCTAssertEqual(WorkerArtworkLanguageTag.normalize("xx"), .und)
+    XCTAssertNil(WorkerArtworkLanguageTag.normalize("logo.png"))
   }
 
   func testServedLanguageHeaderWinsOverStampedPath() {
@@ -508,7 +512,7 @@ final class TitleImageRouteTests: XCTestCase {
     let stamped = URL(string: "https://worker.example/img/cover/by/kinopub/7/ru/cover.jpg?wide=1")!
     XCTAssertEqual(WorkerArtworkLanguageTag.resolved(answeredURL: stamped, contentLanguageHeader: "und"), .und)
     XCTAssertEqual(WorkerArtworkLanguageTag.resolved(answeredURL: stamped, contentLanguageHeader: nil), .ru)
-    XCTAssertNil(WorkerArtworkLanguageTag.resolved(answeredURL: nil, contentLanguageHeader: "de"))
+    XCTAssertEqual(WorkerArtworkLanguageTag.resolved(answeredURL: nil, contentLanguageHeader: "de"), .other)
   }
 
   func testDeliveredLanguageDrivesCaptionKind() {
@@ -527,6 +531,32 @@ final class TitleImageRouteTests: XCTestCase {
         localized: "Уэнсдэй", original: "Wednesday"),
       "Wednesday"
     )
+  }
+
+  func testForeignLogoIsNamedInTheAppsLanguage() {
+    func line(_ tag: WorkerArtworkLanguageTag, _ localized: String, _ original: String,
+              partner: String? = nil, _ language: MediaLanguage = .ru) -> String? {
+      TitleLogoRequestKind(deliveredLanguage: tag)
+        .supplementaryUnderLogo(localized: localized, original: original, partner: partner, language: language)
+    }
+    XCTAssertEqual(line(.other, "Игра личностей", "Tian cai you xi"), "Игра личностей")
+    XCTAssertEqual(line(.other, "Игра личностей", "Игра личностей"), "Игра личностей")
+    XCTAssertEqual(line(.other, "Игра личностей", "Tian cai you xi", .en), "Tian cai you xi")
+    XCTAssertEqual(line(.other, "Game of Identity", "天才游戏", .en), "Game of Identity")
+    // No Russian name: what stood there stays.
+    XCTAssertEqual(line(.other, "Game of Identity", "天才游戏"), "天才游戏")
+    XCTAssertNil(line(.other, "Solo", "Solo"))
+
+    XCTAssertEqual(line(.und, "Игра личностей", "Tian cai you xi"), "Игра личностей")
+    XCTAssertEqual(line(.und, "Игра личностей", "", partner: "Game of Identity"), "Игра личностей")
+    XCTAssertEqual(line(.und, "Би-2", "Концерт в Минске"), "Концерт в Минске")
+    XCTAssertNil(line(.und, "Следствие вели…", "Следствие вели…"))
+    XCTAssertEqual(line(.und, "Игра личностей", "Tian cai you xi", .en), "Tian cai you xi")
+
+    XCTAssertEqual(line(.ru, "Игра личностей", "Tian cai you xi"), "Tian cai you xi")
+    XCTAssertEqual(line(.en, "Игра личностей", "Tian cai you xi"), "Игра личностей")
+    XCTAssertEqual(line(.en, "Игра личностей", ""), "Игра личностей")
+    XCTAssertNil(line(.en, "Dino Ranch", "Dino Ranch"))
   }
 
   func testSupplementaryUnderLogoFollowsRequestLanguage() {

@@ -1,4 +1,5 @@
 import Foundation
+import PiraticMedia
 
 /// The worker's image route by kino.pub id:
 /// `GET {worker}/img/{kind}/by/kinopub/{id}?w=&s=&e=&imdb=&lang=` answers **`302`**
@@ -31,6 +32,10 @@ public enum TitleLogoRequestKind: Sendable, Equatable {
   case russianPreferred
   /// `lang=en` on the route.
   case english
+  /// Served in a third language: a Chinese film with neither a Russian nor an English logo.
+  case foreign
+  /// Served with no language on record.
+  case untagged
 
   public init(routeLanguage: String?) {
     self = routeLanguage == "en" ? .english : .russianPreferred
@@ -40,30 +45,61 @@ public enum TitleLogoRequestKind: Sendable, Equatable {
   public init(deliveredLanguage: WorkerArtworkLanguageTag) {
     switch deliveredLanguage {
     case .en: self = .english
-    case .ru, .und: self = .russianPreferred
+    case .ru: self = .russianPreferred
+    case .other: self = .foreign
+    case .und: self = .untagged
     }
   }
 
-  /// Caption under a confirmed logo. kino.pub splits `title` only on **` / `**
-  /// (spaced slash — not `9/11` inside a name). First segment → ``localized``,
-  /// second → ``original`` (``KinoPubBilingualTitle`` in KinoPubBackend). When both exist:
-  /// **EN wordmark** → Russian (`localized`); **RU wordmark** → original after the slash.
-  /// No ` / ` in the catalog → no second line (``partner`` only fills a missing slash).
+  /// Caption under a confirmed logo: **the name the logo does not say**, so that one of the
+  /// two is always in the viewer's language (Sasha, 2027-01-01: «天才游戏» stood over
+  /// «Tian cai you xi», and nothing said «Игра личностей»).
+  ///
+  /// kino.pub splits `title` only on **` / `** (spaced slash — not `9/11` inside a name).
+  /// First segment → ``localized``, second → ``original`` (``KinoPubBilingualTitle`` in
+  /// KinoPubBackend); ``partner`` fills a missing slash.
+  /// - **RU wordmark** → the original name.
+  /// - **EN wordmark** → the Russian name, a title without a slash included.
+  /// - **Another language** → the name in the app's language; with none, as under a RU one.
+  /// - **No language on record** → the same, but only when the title has two names: a
+  ///   Russian show's untagged logo most likely says its only name already.
   public func supplementaryUnderLogo(
     localized: String,
     original: String,
-    partner: String? = nil
+    partner: String? = nil,
+    language: MediaLanguage = .current
   ) -> String? {
     let partner = partner?.trimmingCharacters(in: .whitespacesAndNewlines)
     let hasPair = localized != original && !original.isEmpty
+    let otherName: String? = if hasPair {
+      original
+    } else if let partner, !partner.isEmpty, partner != localized {
+      partner
+    } else {
+      nil
+    }
+    let viewerName = [localized, original, partner ?? ""].first { Self.isWritten($0, in: language) }
     switch self {
     case .english:
-      guard hasPair else { return nil }
-      return localized.isEmpty ? nil : localized
+      if hasPair, !localized.isEmpty { return localized }
+      return language == .ru ? viewerName : nil
     case .russianPreferred:
-      if hasPair { return original }
-      if let partner, !partner.isEmpty, partner != localized { return partner }
-      return nil
+      return otherName
+    case .foreign:
+      return viewerName ?? otherName
+    case .untagged:
+      // «Би-2 / Концерт в Минске»: the artist's logo, and the second half is the show.
+      guard let otherName, !Self.isWritten(otherName, in: language) else { return otherName }
+      return viewerName ?? otherName
+    }
+  }
+
+  /// By its letters: nothing else says what language a catalogue's name is in.
+  private static func isWritten(_ name: String, in language: MediaLanguage) -> Bool {
+    let isCyrillic = name.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
+    switch language {
+    case .ru: return isCyrillic
+    case .en: return !isCyrillic && name.contains { $0.isASCII && $0.isLetter }
     }
   }
 }

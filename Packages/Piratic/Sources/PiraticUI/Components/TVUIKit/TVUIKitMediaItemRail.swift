@@ -419,9 +419,9 @@ public extension TVUIKitMediaItem {
 
   /// The line under the tile once the picture is known: without the title when the
   /// picture is a cover lettered in `ru` / `en`; as built otherwise — a textless
-  /// backdrop, kino.pub's own wide (`und`), or a language not known yet.
+  /// backdrop, kino.pub's own wide (`und`), a third language, or one not known yet.
   func caption(over artworkLanguage: WorkerArtworkLanguageTag?) -> String? {
-    guard let titled = captionOverTitledArt, let artworkLanguage, !artworkLanguage.isTextless else {
+    guard let titled = captionOverTitledArt, artworkLanguage == .ru || artworkLanguage == .en else {
       return caption
     }
     return titled

@@ -1,8 +1,9 @@
 import Foundation
 
 /// Language stamped on a worker image after redirect or on the durable URL:
-/// `…/by/kinopub/{id}/{tag}/{kind}.ext`. The worker uses exactly **`ru`**, **`en`**, or
-/// **`und`** — not BCP-47 (`en-US` is normalized to `en`). The same tag is returned in
+/// `…/by/kinopub/{id}/{tag}/{kind}.ext`: **`ru`**, **`en`**, **`und`**, or another language's
+/// own code (`zh`, `ko`: a title with no Russian or English logo gets its original one),
+/// kept here as ``other``. Not BCP-47 (`en-US` is normalized to `en`). The same tag is returned in
 /// **`Content-Language`** when the worker serves bytes from `/img/…/ru/logo.png` etc.
 ///
 /// - **`und`**: no language on the picture (textless backdrops, language-neutral logos).
@@ -10,11 +11,14 @@ public enum WorkerArtworkLanguageTag: String, Sendable, Equatable, Hashable {
   case ru
   case en
   case und
+  /// Lettered in a language that is neither Russian nor English.
+  case other
 
   /// Whether the asset is textless / language-neutral (`und`).
   public var isTextless: Bool { self == .und }
 
-  /// Worker tags only; strips a BCP-47 suffix (`en-US` → `en`).
+  /// Strips a BCP-47 suffix (`en-US` → `en`); any other two- or three-letter code is
+  /// ``other``, TMDB's «no language» codes are ``und``, anything else is no tag.
   public static func normalize(_ raw: String) -> WorkerArtworkLanguageTag? {
     let token = raw
       .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -22,7 +26,13 @@ public enum WorkerArtworkLanguageTag: String, Sendable, Equatable, Hashable {
       .split(separator: "-", maxSplits: 1, omittingEmptySubsequences: true)
       .first
       .map(String.init) ?? ""
-    return WorkerArtworkLanguageTag(rawValue: token)
+    switch token {
+    case "ru": return .ru
+    case "en": return .en
+    case "und", "xx", "zxx": return .und
+    default:
+      return (2...3).contains(token.count) && token.allSatisfy { ("a"..."z").contains($0) } ? .other : nil
+    }
   }
 
   /// Reads the `{lang}` segment from a stamped worker URL

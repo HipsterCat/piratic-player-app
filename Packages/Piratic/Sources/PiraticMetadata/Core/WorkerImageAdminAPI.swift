@@ -197,6 +197,7 @@ public struct WorkerImageAdminCatalog: Sendable, Codable {
     case .ru: return ru
     case .en: return en
     case .und: return und
+    case .other: return []  // Under their own codes: `extraLanguageSections`.
     }
   }
 

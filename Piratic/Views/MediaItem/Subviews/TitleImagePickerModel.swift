@@ -711,7 +711,7 @@ extension WorkerArtworkLanguageTag {
     switch self {
     case .und:
       return String(localized: "No Language")
-    case .ru, .en:
+    case .ru, .en, .other:
       let name = Locale.current.localizedString(forLanguageCode: rawValue) ?? rawValue
       return name.prefix(1).uppercased() + name.dropFirst()
     }

@@ -1,0 +1,6 @@
+{
+  "date": "2027-01-01",
+  "kind": "improved",
+  "ru": ["Если логотип фильма или сериала не на русском, под ним написано русское название"],
+  "en": ["When a title's logo is in another language, its name in your language stands below"]
+}
