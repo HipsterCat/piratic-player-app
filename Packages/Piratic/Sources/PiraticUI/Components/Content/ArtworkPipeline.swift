@@ -635,6 +635,19 @@ public enum Artwork {
     try await tracedResponse(url, size: size, mode: mode).image
   }
 
+  /// A full-screen picture shown once and gone (the Apple TV screen saver): taken from memory
+  /// when it is there, never kept in it, so a run of them does not push the page's own out.
+  public static func passingImage(for url: URL, size: CGSize, mode: ResizeMode) async throws -> PlatformImage {
+    var passing = request(url, size: size, mode: mode)
+    passing.options.insert(.disableMemoryCacheWrites)
+    do {
+      return try await pipeline.image(for: passing)
+    } catch {
+      if isDefinitiveMiss(error) { noteMiss(url) }
+      throw error
+    }
+  }
+
   /// Title-logo decode. Same key as ``cachedLogo(for:)``.
   public static func logoImage(for url: URL) async throws -> PlatformImage {
     try await image(for: url, size: logoDecodeSize, mode: .logo)
@@ -1174,6 +1187,12 @@ public enum Artwork {
 }
 
 extension MediaCardContextPreviewSpec {
+  /// Decoded already, nothing is fetched for it.
+  var standIn: PlatformImage? {
+    guard waitsWithCover else { return nil }
+    return artworkURLs.lazy.compactMap { Artwork.standIn(for: $0) }.first
+  }
+
   func loadImage() async -> PlatformImage? {
     if reusesShelfArtwork {
       for url in artworkURLs {

@@ -585,10 +585,10 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
     do {
       var fetch = URLRequest(url: remote)
       if let userAgent { fetch.setValue(userAgent, forHTTPHeaderField: "User-Agent") }
-      let data: Data
+      var data: Data
       // Lampac's links answer with a redirect: what the playlist names is relative to where
       // it came from.
-      let base: URL
+      var base: URL
       if StreamMasterStore.isMaster(remote), AppContext.apiHosts.hosts.contains(where: { $0.url.host == remote.host }) {
         // Кинопаб's own: mostly here before the press, and asked at its other addresses when
         // this one is silent.
@@ -605,6 +605,9 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
           throw URLError([403, 410].contains(http.statusCode) ? .noPermissionsToReadFile : .badServerResponse)
         }
         (data, base) = (body, response.url ?? remote)
+      }
+      if SingleVoiceStream.isLink(remote), !tracks.isEmpty {
+        (data, base) = try await listingEveryDub(data, base: base)
       }
       var body = relabeledIfPossible(data, base: base)
       // A source may give one quality's playlist and no master (Lampac): it gets a master of
@@ -640,6 +643,24 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
       recordFailure("master fetch failed: \(error.localizedDescription)")
       request.finishLoading(with: error)
     }
+  }
+
+  /// Кинопаб's one-dub master with all its dubs in the menu (`SingleVoiceStream`). One without
+  /// sound was asked for by a row the file doesn't have (a re-upload): the first dub then, as
+  /// it is, because the other rows can't be trusted either.
+  private func listingEveryDub(_ data: Data, base: URL) async throws -> (Data, URL) {
+    guard let text = String(data: data, encoding: .utf8), text.contains("#EXT-X-STREAM-INF") else { return (data, base) }
+    guard SingleVoiceStream.hasSound(text) else {
+      Logger.app.error("tracks · one-dub link: this number has no sound, taking the first dub")
+      let (first, response) = try await session.data(from: SingleVoiceStream.link(remote, audio: 1))
+      if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+        throw URLError(.badServerResponse)
+      }
+      return (first, response.url ?? remote)
+    }
+    guard let full = SingleVoiceStream.master(text, listing: tracks) else { return (data, base) }
+    Logger.app.notice("tracks · one-dub link: \(self.tracks.count) dubs listed")
+    return (Data(full.utf8), base)
   }
 
   /// Why this loader failed the item, if it did. A custom-scheme asset has no fallback of

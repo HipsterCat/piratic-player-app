@@ -269,7 +269,7 @@ struct HistoryView: View {
   @State private var pagination: Pagination?
   @State private var isLoaded = false
   /// The heading that has scrolled up out of sight, shown as the window title in place
-  /// of «Недавно смотрели», as Music does (Sasha, 2026-12-07).
+  /// of «История просмотров», as Music does (Sasha, 2026-12-07).
   @State private var scrolledSectionTitle: String?
   @State private var isFetching = false
   @State private var loadFailed = false

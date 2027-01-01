@@ -265,7 +265,7 @@ private enum SBMock {
               count: "\($0.count)")
       }
     }
-    let history = [SBRow(item: .history, title: long ? "Недавно смотрели" : "History",
+    let history = [SBRow(item: .history, title: long ? "История просмотров" : "History",
                          symbol: "clock", count: nil)]
     let groups = [watching, saved, history]
     return config.grouping == .sections ? groups : [groups.flatMap { $0 }]

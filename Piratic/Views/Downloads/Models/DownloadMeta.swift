@@ -191,12 +191,17 @@ extension DownloadMeta: DownloadFileNaming {
 }
 
 extension DownloadMeta {
+  var isEpisode: Bool { metadata.season != nil || episode?.isEmpty == false }
+
   /// The episode in the app's own words, «1 сезон, 3 серия: Name» (`EpisodeText`), not
   /// the stored «S1E3» file marker (Sasha 2026-12-07: «S1E10 я на русском нигде так не
   /// пишу»). Nil for a film.
-  var episodeLabel: String? {
+  var episodeLabel: String? { episodeLabel(showsSeason: true) }
+
+  /// Without the season where a heading says it: «3 серия: Name».
+  func episodeLabel(showsSeason: Bool) -> String? {
     if let video = metadata.video, let season = metadata.season {
-      return EpisodeText(season: season, number: video, name: episodeTitle).formatted(.medium)
+      return EpisodeText(season: showsSeason ? season : nil, number: video, name: episodeTitle).formatted(.medium)
     }
     guard let episode, !episode.isEmpty else { return nil }
     return episode
