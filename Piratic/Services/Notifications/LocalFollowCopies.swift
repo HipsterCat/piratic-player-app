@@ -91,11 +91,35 @@ final class LocalFollowCopies {
       for itemID in due(among: released, force: force, now: now) {
         guard let id = copies[itemID]?.kinopubID,
               let item = try? await service.fetchDetails(for: "\(id)", excludeLinks: true).item else { break }
-        if copies[itemID]?.kinopubID == id { note(item, for: itemID, at: now) }
+        // A mark made while this was out has a newer answer (`take`).
+        guard copies[itemID]?.kinopubID == id, copies[itemID]?.askedAt.map({ $0 <= now }) ?? true else { continue }
+        note(item, for: itemID, at: now)
       }
     }
-    guard copies != before else { return }
+    if copies != before { save() }
+  }
+
+  private func save() {
     defaults.set(try? JSONEncoder().encode(copies), forKey: Self.storageKey)
+  }
+
+  /// A mark landed on Кинопаб's page and `item` has the flags after it. A season's mark leaves
+  /// one finished record on the device, so nine seasons of «Футурама» took nine episodes off
+  /// the count until Кинопаб was asked again, two hours later (Sasha, 2027-01-01).
+  func take(_ item: MediaItem, at now: Date = Date()) {
+    guard item.seasons?.isEmpty == false else { return }
+    let follows = copies.filter { $0.value.kinopubID == item.id }.keys
+    guard !follows.isEmpty else { return }
+    for itemID in follows { note(item, for: itemID, at: now) }
+    save()
+  }
+
+  /// The same after a mark from a card or the player's list, which hold no flags. Only a
+  /// followed series is asked about.
+  func marksChanged(on kinopubID: Int, using service: VideoContentService) async {
+    guard copies.values.contains(where: { $0.kinopubID == kinopubID }),
+          let item = try? await service.fetchDetails(for: "\(kinopubID)", excludeLinks: true).item else { return }
+    take(item)
   }
 
   /// Which follow is which Кинопаб card. One that is not there any more, or is another card

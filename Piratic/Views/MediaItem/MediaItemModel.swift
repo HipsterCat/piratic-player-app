@@ -4907,6 +4907,7 @@ final class MediaItemModel: PlaybackTitle {
           model.libraryState.setWatched(ref, watched > 0)
         }
         model.markOnServers(watched: (watched ?? target) > 0, episodes: [(season.number, episode.number)])
+        LocalFollowCopies.shared.take(model.mediaItem)
         HomeCatalog.forgetTitleDetails(model.mediaItemId)
         model.contentStore.invalidate(family: .watch)
       } catch {
@@ -4998,6 +4999,14 @@ final class MediaItemModel: PlaybackTitle {
                                              video: episode.number, season: season.number)
         }
         model.markOnServers(watched: target > 0, episodes: season.episodes.map { (season.number, $0.number) })
+        // The finish the season's own mark left here would keep its last episode watched.
+        if target == 0 {
+          for episode in season.episodes where !episode.isWatchedToEnd {
+            AppContext.shared.localProgressStore.recordUnwatched(
+              mediaId: model.mediaItemId, duration: Double(max(episode.duration, 1)),
+              season: season.number, episode: episode.number)
+          }
+        }
         HomeCatalog.forgetTitleDetails(model.mediaItemId)
         model.contentStore.invalidate(family: .watch)
         // The optimistic flip above is a guess at what a bulk toggle did; the item's
@@ -5006,6 +5015,7 @@ final class MediaItemModel: PlaybackTitle {
         refreshed.stampSeasons()
         model.mediaItem = refreshed
         AppContext.shared.localProgressStore.cacheItem(refreshed)
+        LocalFollowCopies.shared.take(refreshed)
         model.isWatched = model.mediaItem.playbackAction == .playAgain
       } catch {
         model.setWatched(previous)
@@ -5900,6 +5910,7 @@ final class MediaItemModel: PlaybackTitle {
     refreshed.stampSeasons()
     mediaItem = refreshed
     AppContext.shared.localProgressStore.cacheItem(refreshed)
+    LocalFollowCopies.shared.take(refreshed)
     isWatched = mediaItem.playbackAction == .playAgain
   }
 
@@ -5948,6 +5959,7 @@ final class MediaItemModel: PlaybackTitle {
         refreshed.stampSeasons()
         model.mediaItem = refreshed
         AppContext.shared.localProgressStore.cacheItem(refreshed)
+        LocalFollowCopies.shared.take(refreshed)
         model.isWatched = model.mediaItem.playbackAction == .playAgain
       } catch {
         // Some toggles may have landed: kino.pub's own flags, not the old ones, or a retry
@@ -5962,6 +5974,7 @@ final class MediaItemModel: PlaybackTitle {
           if !landed { model.revertLocalFinish(finish) }
           model.mediaItem = refreshed
           AppContext.shared.localProgressStore.cacheItem(refreshed)
+          LocalFollowCopies.shared.take(refreshed)
           model.isWatched = model.mediaItem.playbackAction == .playAgain
         }
         model.errorHandler.setError(error)
