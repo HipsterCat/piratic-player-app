@@ -1,5 +1,5 @@
 import XCTest
-@testable import PiraticMetadata
+@testable import PiraticLogging
 
 final class EncryptedDNSTests: XCTestCase {
 
@@ -7,9 +7,12 @@ final class EncryptedDNSTests: XCTestCase {
   private actor World {
     var system: Set<String> = []
     var answers: [String: Set<String>] = [:]
+    /// Addresses that show the host's certificate.
+    var genuine: Set<String> = ["5.5.5.5"]
     private(set) var applied: [String] = []
     private(set) var asked = 0
-    func set(system: Set<String>? = nil, answers: [String: Set<String>]? = nil) {
+    func set(system: Set<String>? = nil, answers: [String: Set<String>]? = nil, genuine: Set<String>? = nil) {
+      if let genuine { self.genuine = genuine }
       if let system { self.system = system }
       if let answers { self.answers = answers }
     }
@@ -31,6 +34,7 @@ final class EncryptedDNSTests: XCTestCase {
     let world = world
     return EncryptedDNS(
       outside: .init(system: { _ in await world.system }, ask: { resolver, _ in await world.ask(resolver.id) },
+                     reaches: { _, address in await world.genuine.contains(address) },
                      apply: { await world.apply($0?.id) }),
       defaults: UserDefaults(suiteName: suite)!,
       resolvers: EncryptedDNS.Resolver.all.map { .init(id: $0.id, url: $0.url) })
@@ -48,6 +52,57 @@ final class EncryptedDNSTests: XCTestCase {
     await world.set(system: ["10.10.34.34"], answers: ["Google": ["5.5.5.5"]])
     let helped = await make().helps(host: host, error: URLError(.serverCertificateUntrusted), since: Date())
     XCTAssertTrue(helped)
+  }
+
+  func testACDNsOtherAddressIsNotALie() async {
+    await world.set(system: ["7.7.7.7"], answers: ["Google": ["5.5.5.5"]], genuine: ["5.5.5.5", "7.7.7.7"])
+    let helped = await make().helps(host: "image.tmdb.org", error: URLError(.timedOut), since: Date())
+    XCTAssertFalse(helped)
+    // Neither answers: the server is down or its address blocked, and a name changes nothing.
+    await world.set(genuine: [])
+    let down = await make().helps(host: "image.tmdb.org", error: URLError(.timedOut), since: Date())
+    XCTAssertFalse(down)
+  }
+
+  /// TMDB's own DNS, asked from Russia: the servers that repeat it are passed over.
+  func testThisDeviceIsNoAnswerFromAnyone() async {
+    await world.set(system: ["127.0.0.1"], answers: ["Google": ["127.0.0.1"], "Piratic": ["5.5.5.5"]], genuine: [])
+    let dns = make()
+    let helped = await dns.helps(host: "api.themoviedb.org", error: URLError(.cannotConnectToHost), since: Date())
+    XCTAssertTrue(helped)
+    XCTAssertEqual(dns.active?.id, "Piratic")
+  }
+
+  func testAServerThatRepeatsThisDeviceGivesWayToABetterOne() async {
+    await world.set(system: [], answers: ["Google": ["5.5.5.5"]])
+    let dns = make()
+    _ = await dns.helps(host: host, error: gone, since: Date())
+    await world.set(answers: ["Google": ["127.0.0.1"]])
+    let alone = await dns.helps(host: "www.themoviedb.org", error: gone, since: Date())
+    XCTAssertFalse(alone)
+    XCTAssertEqual(dns.active?.id, "Google", "it still works for the rest")
+    await world.set(answers: ["Google": ["127.0.0.1"], "Piratic": ["5.5.5.5"]])
+    let helped = await dns.helps(host: "api.themoviedb.org", error: gone, since: Date())
+    XCTAssertTrue(helped)
+    XCTAssertEqual(dns.active?.id, "Piratic")
+  }
+
+  func testAHomeServersNameIsNotAskedOutside() async {
+    await world.set(system: [], answers: ["Google": ["5.5.5.5"]])
+    for host in ["192.168.1.5", "fe80::1", "nas", "plex.local", "nas.lan"] {
+      let helped = await make().helps(host: host, error: gone, since: Date())
+      XCTAssertFalse(helped, host)
+    }
+    let asked = await world.asked
+    XCTAssertEqual(asked, 0)
+  }
+
+  func testOnlyAReadIsSentTwiceAfterATimeout() {
+    var request = URLRequest(url: URL(string: "https://a.bc")!)
+    XCTAssertTrue(EncryptedDNS.canRepeat(request, after: URLError(.timedOut)))
+    request.httpMethod = "POST"
+    XCTAssertFalse(EncryptedDNS.canRepeat(request, after: URLError(.timedOut)))
+    XCTAssertTrue(EncryptedDNS.canRepeat(request, after: gone))
   }
 
   func testTheSameAddressLeavesTheSystemAlone() async {

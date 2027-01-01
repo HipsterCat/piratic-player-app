@@ -7890,13 +7890,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Comes on by itself when this network's DNS can't find Kinopub's servers. Doesn't help when the servers themselves are blocked."
+            "value" : "Comes on by itself when this network's DNS doesn't answer or gives a wrong address. Doesn't help when the servers themselves are blocked."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Включается сам, если DNS этой сети не находит серверы Кинопаба. Не поможет, если заблокированы сами серверы."
+            "value" : "Включается сам, если DNS этой сети не отвечает или даёт неверный адрес. Не поможет, если заблокированы сами серверы."
           }
         }
       }

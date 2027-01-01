@@ -1,4 +1,5 @@
 import Foundation
+import PiraticLogging
 
 /// One outside service a title can have an id on, as the worker lists it (`GET /v1/services`,
 /// `workers/tmdb-proxy/src/services.js` in piratic-watch): which hosts its pages live on, how a
@@ -169,7 +170,7 @@ public final class ServiceCatalog: @unchecked Sendable {
     request.timeoutInterval = 10
     // The table is kept here with its own day; a forced ask is for a row the kept one lacks.
     request.cachePolicy = .reloadIgnoringLocalCacheData
-    guard let (data, response) = try? await URLSession.shared.data(for: request),
+    guard let (data, response) = try? await URLSession.shared.resolvedData(for: request),
           (response as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) == true,
           let body = try? JSONDecoder().decode(Answer.self, from: data), !body.services.isEmpty else { return }
     install(body.services)

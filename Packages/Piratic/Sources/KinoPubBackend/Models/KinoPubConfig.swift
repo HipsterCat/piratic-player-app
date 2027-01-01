@@ -86,7 +86,7 @@ public struct KinoPubConfig: Decodable, Sendable {
     request.timeoutInterval = 8
     let activity = NetworkActivity.begin(request)
     defer { NetworkActivity.end(activity) }
-    if let (data, response) = try? await session.data(for: request),
+    if let (data, response) = try? await session.resolvedData(for: request),
        (response as? HTTPURLResponse)?.statusCode == 200,
        let config = try? JSONDecoder().decode(KinoPubConfig.self, from: data) {
       if let disk { try? data.write(to: disk) }

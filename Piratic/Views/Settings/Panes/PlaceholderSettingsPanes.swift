@@ -10,6 +10,7 @@
 import SwiftUI
 import UserNotifications
 import PiraticMedia
+import PiraticLogging
 import PiraticMetadata
 import PiraticUI
 import KinoPubBackend

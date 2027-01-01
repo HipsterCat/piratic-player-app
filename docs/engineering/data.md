@@ -140,18 +140,27 @@ idea had been «50 items on every launch for every shelf» before; it must not b
   play, collections) are listed in `PAGE_SIZES` in `tools/ci-guards.py`. CI fails on a page
   size typed anywhere else. The worker's lists have their own fixed pages, cached for everyone.
 
-## When a network's DNS hides Кинопаб
+## When a network's DNS is silent or wrong
 
-`EncryptedDNS` (PiraticMetadata) is off until it is needed. A request to an API host
-(`APIClient`) or a picture mirror (`ArtworkDataLoader`) that fails as a wrong address would
-has the name asked over HTTPS at five servers at once; only when the network's own DNS says
-otherwise does the whole process move (`NWParameters.PrivacyContext.default`), and the request
-goes again. Another network, a server that stopped answering and the switch in Settings ›
-Network all give the system back.
+`EncryptedDNS` (PiraticLogging, so every module may use it) is off until it is needed. A request
+that fails as a wrong address would has the name asked over HTTPS at five servers at once. The
+whole process moves (`NWParameters.PrivacyContext.default`), and the request goes again, only when
+the network's own DNS gave no address, gave «this device» (127.x, 0.x), or gave one that does not
+show the host's certificate while ours does. A plain difference proves nothing: a CDN gives every
+resolver other addresses. Another network, a server that stopped answering and the switch in
+Settings › Network all give the system back.
+
+New code that asks a server on the internet uses `URLSession.resolvedData(for:)` instead of
+`data(for:)`. Plex, Jellyfin, Emby and add-ons do not: they may be at home, known to the home's
+DNS alone.
+
+TMDB's own DNS answers 127.0.0.1 to Russia and Belarus (checked 2027-01-01 with client subnets
+through dns.google), and an encrypted resolver near the viewer repeats that. Such an answer is
+passed over; our relay (`api.piratic.app/dns-query`) asks again as from Germany.
 
 Measured on macOS 27.4 (2027-01-01): `URLSession`, `getaddrinfo` and `AVPlayer` all follow the
 setting, and it can be changed while running; open connections live on. With its server blocked
 nothing falls back: a request waits out its whole timeout and `AVPlayer` reports nothing at all.
 Hence never on without an answer from the server first. `.local` and `localhost` keep working.
 Background downloads run in a system process and were not measured. `-PIRATICHidingDNS YES`
-(DEBUG) moves the app as if this network hid Кинопаб.
+(DEBUG) moves the app as if this network's DNS knew no names.

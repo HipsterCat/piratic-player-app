@@ -1,6 +1,6 @@
 //
 //  DNSMessage.swift
-//  PiraticMetadata
+//  PiraticLogging
 //
 //  The little of RFC 1035 a DNS-over-HTTPS question needs (RFC 8484 carries the plain
 //  wire format): one question for a name's IPv4 addresses, and those addresses out of the

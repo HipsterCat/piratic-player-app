@@ -1299,22 +1299,27 @@ final class ArtworkDataLoader: DataLoading, Sendable {
   }
 
   /// A picture on the image host, which is also asked from the worker itself when that host
-  /// goes silent (`ImageHost`). Everything else loads as it is.
+  /// goes silent (`ImageHost`). Everything else loads as it is. Both are sent once more when
+  /// the failure was the network's DNS.
   private func load(
     _ request: URLRequest,
     didReceiveData: @escaping @Sendable (Data, URLResponse) -> Void,
     completion: @escaping @Sendable (Error?) -> Void
   ) -> any Cancellable {
     guard let url = request.url, let direct = direct(url) else {
-      return inner.loadData(with: request, didReceiveData: didReceiveData, completion: completion)
+      return loadPlain(request, didReceiveData: didReceiveData, completion: completion)
     }
     return MirrorLoad(task: Task {
-      let order = imageHost.isStalled() ? [direct, url] : [url, direct]
+      var order = imageHost.isStalled() ? [direct, url] : [url, direct]
+      var wasRecovered = false
       var imageHostFailed = false
       var allSilent = true
       let isSlow = imageHost.isSlow()
-      for (index, candidate) in order.enumerated() {
+      var index = 0
+      while index < order.count {
         guard !Task.isCancelled else { return }
+        let candidate = order[index]
+        let start = Date()
         var attempt = request
         attempt.url = candidate
         let isLast = index == order.count - 1
@@ -1340,14 +1345,72 @@ final class ArtworkDataLoader: DataLoading, Sendable {
           if !ImageHostHealth.isSilence(error) { allSilent = false }
           // Neither address said a word: the network is slow, not one of them.
           if isLast, allSilent, order.count > 1 { imageHost.noteBothSilent() }
-          // No network at all: the other address is behind the same one.
-          if isLast || (error as? URLError)?.code == .notConnectedToInternet {
+          if isLast, !wasRecovered,
+             await EncryptedDNS.shared.helps(host: candidate.host, error: error, since: start) {
+            wasRecovered = true
+            order.append(url)
+          } else if isLast || (error as? URLError)?.code == .notConnectedToInternet {
+            // No network at all: the other address is behind the same one.
             completion(error)
             return
           }
+          index += 1
         }
       }
     })
+  }
+
+  private func loadPlain(
+    _ request: URLRequest,
+    didReceiveData: @escaping @Sendable (Data, URLResponse) -> Void,
+    completion: @escaping @Sendable (Error?) -> Void
+  ) -> any Cancellable {
+    let start = Date()
+    let load = RepeatableLoad()
+    let inner = inner
+    load.hold(inner.loadData(with: request, didReceiveData: { data, response in
+      load.noteData()
+      didReceiveData(data, response)
+    }, completion: { error in
+      // A picture that began to arrive cannot start over: Nuke has kept its first part.
+      guard let error, !load.hasData, EncryptedDNS.mayBeDNS(error) else { return completion(error) }
+      load.hold(MirrorLoad(task: Task {
+        guard await EncryptedDNS.shared.helps(host: request.url?.host, error: error, since: start),
+              !Task.isCancelled else { return completion(error) }
+        load.hold(inner.loadData(with: request, didReceiveData: didReceiveData, completion: completion))
+      }))
+    }), isFirst: true)
+    return load
+  }
+
+  /// Whichever transfer of a picture is under way.
+  private final class RepeatableLoad: Cancellable, Sendable {
+    private struct State {
+      var inner: (any Cancellable)?
+      var hasData = false
+      var isCancelled = false
+    }
+    private let state = Mutex(State())
+    var hasData: Bool { state.withLock { $0.hasData } }
+    func noteData() { state.withLock { $0.hasData = true } }
+
+    /// The first may already have failed by the time its caller gets it here: then the
+    /// repeat's is kept.
+    func hold(_ inner: any Cancellable, isFirst: Bool = false) {
+      let isCancelled = state.withLock { state in
+        if !isFirst || state.inner == nil { state.inner = inner }
+        return state.isCancelled
+      }
+      if isCancelled { inner.cancel() }
+    }
+
+    func cancel() {
+      let inner = state.withLock { state in
+        state.isCancelled = true
+        return state.inner
+      }
+      inner?.cancel()
+    }
   }
 
   /// A failure that means no network rather than no picture: a kept picture may stand in.

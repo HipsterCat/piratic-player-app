@@ -1,10 +1,11 @@
 //
 //  EncryptedDNS.swift
-//  PiraticMetadata
+//  PiraticLogging
 //
-//  Some providers answer a question for Кинопаб's servers with nothing, or with an address
-//  of their own. This asks the same over an encrypted channel, and when the network's DNS
-//  turns out to lie, moves the whole app to the encrypted one until the network changes.
+//  A network's DNS may not answer, or answer for a server with an address of its own; TMDB's
+//  own DNS answers Russia with 127.0.0.1. This asks the same over an encrypted channel, and
+//  when the network's answer turns out to be wrong, moves the whole app to the encrypted one
+//  until the network changes. Any request may bring it here (`URLSession.resolvedData`).
 //
 //  Never on without that proof. `requireEncryptedNameResolution` has no way back of its
 //  own: with its server blocked no name resolves at all, and since August 2026 Russian
@@ -16,7 +17,6 @@
 
 import Foundation
 import OSLog
-import PiraticLogging
 import Synchronization
 #if canImport(Network)
 import Network
@@ -48,11 +48,13 @@ public actor EncryptedDNS {
     var system: @Sendable (String) async -> Set<String>
     /// One encrypted question. Nil: the server did not answer.
     var ask: @Sendable (Resolver, String) async -> Set<String>?
+    /// Whether `host` shows its own certificate at this address.
+    var reaches: @Sendable (_ host: String, _ address: String) async -> Bool
     /// Moves the app's name resolution; nil gives it back to the system.
     var apply: @Sendable (Resolver?) async -> Void
   }
 
-  public static let shared = EncryptedDNS(outside: .live, defaults: .standard)
+  public static let shared = EncryptedDNS(outside: .live, defaults: .standard, isStarted: false)
 
   /// Posted on the main queue when the app moves to an encrypted DNS or back.
   public static let didChangeNotification = Notification.Name("PiraticEncryptedDNSDidChange")
@@ -72,6 +74,8 @@ public actor EncryptedDNS {
   private let outside: Outside
   private nonisolated(unsafe) let defaults: UserDefaults
   private let resolvers: [Resolver]
+  /// `shared` does nothing until `start()`: package tests run requests that fail on purpose.
+  private nonisolated let isStarted: Mutex<Bool>
 
   /// When name resolution last moved: a request begun before that failed under the other DNS.
   private var changed: Date?
@@ -84,7 +88,9 @@ public actor EncryptedDNS {
   /// How long the outcome of a check holds for a host that is still failing.
   static let checkInterval: TimeInterval = 60
 
-  init(outside: Outside, defaults: UserDefaults, resolvers: [Resolver] = Resolver.all) {
+  init(outside: Outside, defaults: UserDefaults, resolvers: [Resolver] = Resolver.all,
+       isStarted: Bool = true) {
+    self.isStarted = Mutex(isStarted)
     self.outside = outside
     self.defaults = defaults
     self.resolvers = resolvers
@@ -104,7 +110,8 @@ public actor EncryptedDNS {
   /// A request to `host`, sent at `start`, failed. True: names resolve differently since
   /// then, so the same request is worth sending again.
   public func helps(host: String?, error: Error, since start: Date) async -> Bool {
-    guard let host = host?.lowercased(), Self.mayBeDNS(error), Self.isOn(in: defaults) else { return false }
+    guard isStarted.withLock({ $0 }), let host = host?.lowercased(), Self.mayBeDNS(error), Self.isPublicName(host),
+          Self.isOn(in: defaults) else { return false }
     if let changed, changed > start { return true }
     if let check = checks[host] { return await check.value }
     if let last = checked[host], Date().timeIntervalSince(last) < Self.checkInterval { return false }
@@ -121,19 +128,48 @@ public actor EncryptedDNS {
     let era = era
     var moved = false
     if let active {
-      if await outside.ask(active, host) != nil { return false }
+      if let answer = await outside.ask(active, host) {
+        if answer.contains(where: { !Self.isNowhere($0) }) { return false }
+        // It works, but for this host it repeats «nowhere»: another one may know better.
+        guard let (resolver, _) = await firstAnswer(for: host), era == self.era else { return false }
+        await move(to: resolver, why: "\(active.id) has no address for \(host)")
+        return true
+      }
       guard era == self.era else { return false }
       // Blocked since. Back to the system first: our own server is found by name.
       await move(to: nil, why: "\(active.id) stopped answering")
       moved = true
     }
-    guard let (resolver, truth) = await firstAnswer(for: host), !truth.isEmpty else { return moved }
+    guard let (resolver, truth) = await firstAnswer(for: host) else { return moved }
     let system = await outside.system(host)
     guard era == self.era, system.isDisjoint(with: truth), !system.contains(where: Self.isStandIn) else { return moved }
     // Another host's check may have moved us meanwhile; then `system` was not the system's.
     if active != nil { return true }
-    await move(to: resolver, why: system.isEmpty ? "no address for \(host)" : "another address for \(host)")
+    let named = system.filter { !Self.isNowhere($0) }
+    if let theirs = named.sorted().first, let ours = truth.sorted().first {
+      // A CDN gives every resolver other addresses, so a difference proves nothing. The one
+      // that shows the host's certificate is right, and if both do the name was fine.
+      async let isOurs = outside.reaches(host, ours)
+      async let isTheirs = outside.reaches(host, theirs)
+      guard await isOurs, await !isTheirs, era == self.era else { return moved }
+      if active != nil { return true }
+    }
+    let why = named.isEmpty ? (system.isEmpty ? "no address" : "\(system.sorted()[0])") : "another's address"
+    await move(to: resolver, why: "\(why) for \(host)")
     return true
+  }
+
+  /// A name the public DNS knows: a home server's own is nobody's business outside.
+  static func isPublicName(_ host: String) -> Bool {
+    guard let last = host.split(separator: ".").last, host.contains("."), !host.contains(":"),
+          last.contains(where: \.isLetter) else { return false }
+    return !["local", "lan", "home", "internal", "localdomain", "arpa"].contains(String(last))
+  }
+
+  /// «This device» or «nowhere»: never where a server on the internet is. Blocking lists
+  /// answer so, and TMDB's own DNS does to Russian addresses (checked 2027-01-01).
+  static func isNowhere(_ address: String) -> Bool {
+    address.hasPrefix("127.") || address.hasPrefix("0.")
   }
 
   /// 198.18.0.0/15: a proxy app (Clash, sing-box) gives names addresses of its own and picks
@@ -142,8 +178,8 @@ public actor EncryptedDNS {
     address.hasPrefix("198.18.") || address.hasPrefix("198.19.")
   }
 
-  /// The first server to name an address. All are asked at once: a blocked one is silent for
-  /// as long as it is let. An empty answer counts only when no server has a better one.
+  /// The first server to name a real address. All are asked at once: a blocked one is silent
+  /// for as long as it is let, and one that passes the viewer's country on repeats «nowhere».
   private func firstAnswer(for host: String) async -> (Resolver, Set<String>)? {
     let ask = outside.ask
     return await withTaskGroup(of: (Resolver, Set<String>)?.self) { group in
@@ -151,17 +187,12 @@ public actor EncryptedDNS {
         group.addTask {
           if resolver.delay > .zero { try? await Task.sleep(for: resolver.delay) }
           guard !Task.isCancelled, let answer = await ask(resolver, host) else { return nil }
-          return (resolver, answer)
+          return (resolver, answer.filter { !Self.isNowhere($0) })
         }
       }
       defer { group.cancelAll() }
-      var empty: (Resolver, Set<String>)?
-      for await answer in group {
-        guard let answer else { continue }
-        if !answer.1.isEmpty { return answer }
-        empty = empty ?? answer
-      }
-      return empty
+      for await case let answer? in group where !answer.1.isEmpty { return answer }
+      return nil
     }
   }
 
@@ -248,7 +279,7 @@ extension EncryptedDNS.Outside {
     if EncryptedDNS.hidesForDebugging { return [] }
 #endif
     return await systemAddresses(host)
-  }, ask: askLive, apply: { resolver in
+  }, ask: askLive, reaches: reachesLive, apply: { resolver in
     let context = NWParameters.PrivacyContext.default
     guard let resolver, let host = resolver.url.host else {
       context.requireEncryptedNameResolution(false, fallbackResolver: nil)
@@ -259,6 +290,29 @@ extension EncryptedDNS.Outside {
     context.requireEncryptedNameResolution(true, fallbackResolver: .https(
       resolver.url, serverAddresses: addresses.map { .hostPort(host: .init($0), port: 443) }))
   })
+
+  /// A TLS handshake with the name at the address, and nothing sent after it.
+  @Sendable
+  private static func reachesLive(_ host: String, _ address: String) async -> Bool {
+    guard let address = IPv4Address(address) else { return false }
+    let options = NWProtocolTLS.Options()
+    sec_protocol_options_set_tls_server_name(options.securityProtocolOptions, host)
+    let connection = NWConnection(host: .ipv4(address), port: 443, using: NWParameters(tls: options))
+    defer { connection.cancel() }
+    return await withCheckedContinuation { continuation in
+      let answer = Answer(continuation)
+      connection.stateUpdateHandler = { state in
+        switch state {
+        case .ready: answer.give(true)
+        case .failed, .waiting, .cancelled: answer.give(false)
+        default: break
+        }
+      }
+      let queue = DispatchQueue(label: "com.piratic.encrypteddns.reach")
+      connection.start(queue: queue)
+      queue.asyncAfter(deadline: .now() + 3) { answer.give(false) }
+    }
+  }
 
   /// `getaddrinfo` blocks for as long as the resolver is silent, so it gets a thread of its
   /// own and three seconds.
@@ -291,10 +345,10 @@ extension EncryptedDNS.Outside {
   }
 
   /// One answer, the first given.
-  private final class Answer: Sendable {
-    private let waiting: Mutex<CheckedContinuation<Set<String>, Never>?>
-    init(_ continuation: CheckedContinuation<Set<String>, Never>) { waiting = Mutex(continuation) }
-    func give(_ found: Set<String>) {
+  private final class Answer<Value: Sendable>: Sendable {
+    private let waiting: Mutex<CheckedContinuation<Value, Never>?>
+    init(_ continuation: CheckedContinuation<Value, Never>) { waiting = Mutex(continuation) }
+    func give(_ found: Value) {
       waiting.withLock { waiting in
         let first = waiting
         waiting = nil
@@ -303,7 +357,7 @@ extension EncryptedDNS.Outside {
     }
   }
 #else
-  static let live = Self(system: { _ in [] }, ask: askLive, apply: { _ in })
+  static let live = Self(system: { _ in [] }, ask: askLive, reaches: { _, _ in false }, apply: { _ in })
 #endif
 }
 
@@ -316,6 +370,7 @@ extension EncryptedDNS {
 
   /// Once, at launch.
   public nonisolated func start() {
+    isStarted.withLock { $0 = true }
     Self.monitor.pathUpdateHandler = { path in
       guard path.status == .satisfied else { return }
       // The name of a Wi-Fi network needs a permission; its router and interface do not.
@@ -325,7 +380,7 @@ extension EncryptedDNS {
     }
     Self.monitor.start(queue: DispatchQueue(label: "com.piratic.encrypteddns"))
 #if DEBUG
-    // `-PIRATICHidingDNS YES`: as if this network's DNS knew no Кинопаб; the move itself is real.
+    // `-PIRATICHidingDNS YES`: as if this network's DNS knew no names; the move itself is real.
     if Self.hidesForDebugging {
       Task { _ = await self.helps(host: "api.service-kp.com", error: URLError(.cannotFindHost), since: Date()) }
     }
@@ -333,3 +388,30 @@ extension EncryptedDNS {
   }
 }
 #endif
+
+// MARK: - Any request
+
+extension EncryptedDNS {
+  /// Whether sending it twice does no harm: a read, or a failure from before it was sent.
+  static func canRepeat(_ request: URLRequest, after error: Error) -> Bool {
+    guard request.httpBodyStream == nil else { return false }
+    if ["GET", "HEAD"].contains(request.httpMethod ?? "GET") { return true }
+    return ![.timedOut, .networkConnectionLost].contains((error as? URLError)?.code)
+  }
+}
+
+public extension URLSession {
+  /// `data(for:)`, sent once more when the failure was the network's DNS. For servers on the
+  /// internet; one at the viewer's home is found by the home's DNS alone.
+  func resolvedData(for request: URLRequest,
+                    delegate: (any URLSessionTaskDelegate)? = nil) async throws -> (Data, URLResponse) {
+    let start = Date()
+    do {
+      return try await data(for: request, delegate: delegate)
+    } catch {
+      guard await EncryptedDNS.shared.helps(host: request.url?.host, error: error, since: start),
+            EncryptedDNS.canRepeat(request, after: error), !Task.isCancelled else { throw error }
+      return try await data(for: request, delegate: delegate)
+    }
+  }
+}

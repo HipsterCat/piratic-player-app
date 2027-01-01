@@ -1,4 +1,5 @@
 import Foundation
+import PiraticLogging
 
 /// Whether the viewer keeps a skip-times source on in Settings › Integrations.
 public protocol SkipTimesAccessProviding: Sendable {
@@ -248,7 +249,7 @@ enum SkipTimes {
     request.setValue("application/json", forHTTPHeaderField: "Accept")
     request.setValue("Piratic/1.0 (https://github.com/HipsterCat/piratic-player-app)",
                      forHTTPHeaderField: "User-Agent")
-    guard let (data, response) = try? await session.data(for: request),
+    guard let (data, response) = try? await session.resolvedData(for: request),
           let status = (response as? HTTPURLResponse)?.statusCode else { return nil }
     switch status {
     case 200: return MetadataCache.Entry(payload: data)

@@ -23,6 +23,7 @@
 //
 
 import Foundation
+import PiraticLogging
 
 /// A Lampac server the viewer connected: its address and, for a private server, the id it
 /// knows the viewer by (`accsdb` → `uid`).
@@ -341,7 +342,7 @@ public enum LampacClient {
   static func get(_ url: URL, session: URLSession, timeout: TimeInterval = timeout) async throws -> Data {
     var request = URLRequest(url: url, timeoutInterval: timeout)
     request.setValue("application/json", forHTTPHeaderField: "Accept")
-    let (data, response) = try await session.data(for: request)
+    let (data, response) = try await session.resolvedData(for: request)
     if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
       throw URLError(http.statusCode == 401 || http.statusCode == 403 ? .userAuthenticationRequired : .badServerResponse)
     }
