@@ -133,7 +133,8 @@ final class ConnectionTestModel {
   }
 
   /// `-PIRATICConnectionTestServers YES`: a made-up account on the slower server, to see the
-  /// choice without signing in. Nothing is measured or sent.
+  /// choice without signing in. The servers are not measured and the choice is not sent; the
+  /// other checks run as usual.
   private var sample: DeviceSettings? = {
 #if DEBUG
     guard UserDefaults.standard.bool(forKey: "PIRATICConnectionTestServers") else { return nil }
