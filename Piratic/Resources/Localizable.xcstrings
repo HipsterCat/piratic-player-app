@@ -8594,7 +8594,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A large card also shows a short summary, the length and the score. With Hide descriptions on, episodes you haven’t started keep their summary hidden."
+            "value" : "A large card also shows a short summary, the length and the score. With Hide Descriptions on, episodes you haven’t started keep their summary hidden."
           }
         },
         "ru" : {
@@ -14927,7 +14927,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Searches for subtitles in your preferred languages when you use Find subtitles in the player."
+            "value" : "Searches for subtitles in your preferred languages when you use Find Subtitles in the player."
           }
         },
         "ru" : {
@@ -28358,7 +28358,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "On poster keeps chips on the artwork. Under title moves them beside the name."
+            "value" : "On Poster keeps chips on the artwork. Under Title moves them beside the name."
           }
         },
         "ru" : {
@@ -28375,7 +28375,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "On poster uses the coloured plaque. Under title shows IMDb / Kinopoisk logos separately. High ratings are green or gold."
+            "value" : "On Poster uses the coloured plaque. Under Title shows IMDb / Kinopoisk logos separately. High ratings are green or gold."
           }
         },
         "ru" : {
@@ -33144,7 +33144,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The scores in the title page’s header and under the cast. By number of votes, the source more people rated comes first."
+            "value" : "The scores in the title page’s header and under the cast. By Number of Votes, the source more people rated comes first."
           }
         },
         "ru" : {
@@ -37594,7 +37594,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Always enabled: every title, in the first subtitle language it has. Shown with foreign audio: when the audio is in none of your audio languages. Manually selected: only when you turn them on. Whatever you pick in the player stays for that title until you pick again."
+            "value" : "Always Enabled: every title, in the first subtitle language it has. Shown with Foreign Audio: when the audio is in none of your audio languages. Manually Selected: only when you turn them on. Whatever you pick in the player stays for that title until you pick again."
           }
         },
         "ru" : {
@@ -37663,7 +37663,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Blurred picture: a blurred, darkened copy of the picture under the whole page. Picture colours: a soft gradient of its colours, like Plex; cheaper to draw. Posters and covers you have seen before wait in the same colours while they load."
+            "value" : "Blurred Picture: a blurred, darkened copy of the picture under the whole page. Picture Colours: a soft gradient of its colours, like Plex; cheaper to draw. Posters and covers you have seen before wait in the same colours while they load."
           }
         },
         "ru" : {
@@ -41922,7 +41922,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The ids are saved, but «Not this» was not:"
+            "value" : "The ids are saved, but «Not This» was not:"
           }
         },
         "ru" : {
