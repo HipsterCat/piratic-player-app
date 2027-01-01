@@ -13,9 +13,9 @@
 //  by its name; Sasha 2026-12-30: «приходится мне самому чаще всего гуглить»). What a site gave
 //  by an id of the title, or surely the title by name and year, is filed by the worker and sits in
 //  its row at once; the rest is listed as «Найдено сейчас», each with the title its page
-//  gives itself. The circle in front of a find takes it for Save (Sasha 2027-01-01: «так галочка
-//  неактивна»: it was only in the menu); a press opens the page, the row menu (long press, right
-//  click) confirms or rejects
+//  gives itself. Each find has a blue checkmark that takes it for Save and a cross that rejects it
+//  (Sasha 2027-01-01, when it was only in the menu: «жесть действительно спрятано… лучше две кнопки
+//  тогда галочка и крестик а галочка синяя круглая»); a press opens the page
 //  (Sasha 2026-12-19, Fallout 2006 drew the 2024 series' Rotten Tomatoes: «в попапе
 //  идентификаторов крутить лоадер с поиском… и там я смог бы выбирать… верно ли сматчило»).
 //  Save pins the changed ones through `POST /admin/kinopub/{id}/link` and forgets the rejected
@@ -160,9 +160,6 @@ struct TitleIDsForm: View {
     let pair = "\(candidate.source):\(candidate.value)"
     let rejected = model.rejections.contains(pair) || (model.loaded.rejected.contains(pair) && !model.accepted.contains(pair))
     let chosen = isCurrent && !rejected
-    let mark = Image(systemName: chosen ? "checkmark.circle.fill" : rejected ? "xmark.circle" : "circle")
-      .imageScale(.large)
-      .foregroundStyle(chosen ? AnyShapeStyle(.tint) : rejected ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
     let content = VStack(alignment: .leading, spacing: 3) {
       HStack(spacing: 8) {
         ServiceIDIcon(key: candidate.source, name: name)
@@ -178,28 +175,21 @@ struct TitleIDsForm: View {
       // Under the name, past the icon.
       pageTitleLine(candidate.url, rejected: rejected)
         .padding(.leading, ServiceIDIcon.side + 8)
+      if chosen || rejected {
+        Text(chosen ? "TitleIDs_WillSave" : "TitleIDs_WillNotReturn")
+          .font(.caption)
+          .foregroundStyle(chosen ? Color.blue : Color.red)
+          .padding(.leading, ServiceIDIcon.side + 8)
+      }
     }
 #if os(tvOS)
-    Button {
-      model.toggle(candidate.value, for: key, pair: pair)
-    } label: {
-      HStack(spacing: 16) {
-        mark
-        content
-      }
+    HStack(spacing: 24) {
+      content
+      decision(name: name, value: candidate.value, key: key, pair: pair, isDecided: chosen || rejected)
     }
-    .accessibilityAddTraits(chosen ? .isSelected : [])
+    .tvFieldRow()
 #else
     HStack(spacing: 8) {
-      Button { [weak model] in
-        model?.toggle(candidate.value, for: key, pair: pair)
-      } label: {
-        mark.contentShape(Rectangle())
-      }
-      .buttonStyle(.borderless)
-      .accessibilityLabel(Text(verbatim: name))
-      .accessibilityValue(rejected ? Text("TitleIDs_NotThis") : Text(verbatim: candidate.value))
-      .accessibilityAddTraits(chosen ? .isSelected : [])
       Button { [openURL] in
         openURL(candidate.url)
       } label: {
@@ -211,6 +201,7 @@ struct TitleIDsForm: View {
           .font(.headline)
         Text(verbatim: originText(candidate))
       }
+      decision(name: name, value: candidate.value, key: key, pair: pair, isDecided: chosen || rejected)
     }
     // Weak, and never `self`: an opened menu outlives the form (`TitleImagePickerModel.languageMark`).
     .contextMenu {
@@ -221,9 +212,7 @@ struct TitleIDsForm: View {
       }
       .disabled(chosen)
       Button(role: .destructive) { [weak model] in
-        model?.rejections.insert(pair)
-        model?.accepted.remove(pair)
-        if isCurrent { model?.fields[key] = "" }
+        model?.reject(candidate.value, for: key, pair: pair)
       } label: {
         Label("TitleIDs_NotThis", systemImage: "xmark.circle")
       }
@@ -236,14 +225,46 @@ struct TitleIDsForm: View {
         Label("TitleIDs_OpenPage", systemImage: "safari")
       }
     }
-    .accessibilityAction(named: Text("TitleIDs_ThisIsIt")) {
-      model.take(candidate.value, for: key, pair: pair)
+#endif
+  }
+
+  /// The cross and the checkmark of a find; once decided, the way back.
+  @ViewBuilder
+  private func decision(name: String, value: String, key: String, pair: String, isDecided: Bool) -> some View {
+    HStack(spacing: 14) {
+      if isDecided {
+        Button { [weak model] in
+          model?.undecide(value, for: key, pair: pair)
+        } label: {
+          Image(systemName: "arrow.uturn.backward.circle")
+            .foregroundStyle(.secondary)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(Text("TitleIDs_Undecide"))
+      } else {
+        Button { [weak model] in
+          model?.reject(value, for: key, pair: pair)
+        } label: {
+          Image(systemName: "xmark.circle")
+            .foregroundStyle(.secondary)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(Text("TitleIDs_NotThis"))
+        Button { [weak model] in
+          model?.take(value, for: key, pair: pair)
+        } label: {
+          Image(systemName: "checkmark.circle.fill")
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(.white, .blue)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(Text("TitleIDs_ThisIsIt"))
+      }
     }
-    .accessibilityAction(named: Text("TitleIDs_NotThis")) {
-      model.rejections.insert(pair)
-      model.accepted.remove(pair)
-      if isCurrent { model.fields[key] = "" }
-    }
+    .accessibilityHint(Text(verbatim: name))
+    .font(.title2)
+#if !os(tvOS)
+    .buttonStyle(.borderless)
 #endif
   }
 
@@ -814,15 +835,23 @@ final class TitleIDsModel {
     }
   }
 
-  /// The circle in front of a find: takes it for Save, or gives back what the row held.
-  func toggle(_ value: String, for key: String, pair: String) {
-    let isRejected = rejections.contains(pair) || (loaded.rejected.contains(pair) && !accepted.contains(pair))
-    guard !isRejected, TitleIDInput.same(key, value, fields[key]) else {
-      take(value, for: key, pair: pair)
-      return
-    }
-    fields[key] = opened[key]
+  /// A person said the page is another title's: forgotten and kept off on save.
+  func reject(_ value: String, for key: String, pair: String) {
+    giveBack(value, for: key)
+    rejections.insert(pair)
     accepted.remove(pair)
+  }
+
+  /// A find neither taken nor rejected after all: the row holds what it did.
+  func undecide(_ value: String, for key: String, pair: String) {
+    giveBack(value, for: key)
+    rejections.remove(pair)
+    accepted.remove(pair)
+  }
+
+  private func giveBack(_ value: String, for key: String) {
+    guard TitleIDInput.same(key, value, fields[key]) else { return }
+    fields[key] = opened[key]
     if opened[key] == nil { shown.remove(key) }
   }
 
