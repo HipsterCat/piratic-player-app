@@ -60,7 +60,8 @@ final class CatalogHubModel: ObservableObject {
   private static let plainFilter = LibraryFilter(sort: .watchers, sortDescending: true)
   /// How many titles «Скоро» asks for: a studio's are all there, a genre's are the most awaited.
   private var comingCount: Int { hub.isCompany ? 200 : 40 }
-  /// The longest the titles wait for it, from the page's opening.
+  /// The longest the titles, once here, wait for it. Counted from their answer, not from the
+  /// page's opening: a studio nobody has opened lately takes the worker 3–4 s for either.
   private static let comingGrace: Swift.Duration = .milliseconds(1500)
 
   init(hub: CatalogHub, isGuest: Bool) {
@@ -77,10 +78,6 @@ final class CatalogHubModel: ObservableObject {
   func start() async {
     guard !didStart else { return }
     didStart = true
-    Task {
-      try? await Task.sleep(for: Self.comingGrace)
-      settle()
-    }
     reload()
     async let ahead: Void = loadComing()
     async let facts: Void = loadCompany()
@@ -230,32 +227,39 @@ final class CatalogHubModel: ObservableObject {
     let order: MergedTitleLists.Order = hub.isCompany ? .date(descending: false) : .popularity
     let dated = MergedTitleLists(paths: hub.coming().map(\.path), order: order, page: page)
     let unvoted = MergedTitleLists(paths: hub.unvoted().map(\.path), order: .popularity, page: page)
-    async let first = dated.next(comingCount)
+    // A studio's first page of each, which the titles wait for; the rest follows.
+    async let first = dated.next(hub.isCompany ? 20 : comingCount)
     async let second = unvoted.next()
-    let (days, announced) = await (first, second)
+    let (firstDays, firstAnnounced) = await (first, second)
     defer { settle() }
-    guard days != nil || announced != nil else {
+    guard firstDays != nil || firstAnnounced != nil else {
       if nothingIsOut {
         isLoading = false
         loadFailed = true
       }
       return
     }
-    // A studio's announced film is news before it has a poster; in a genre it is noise.
-    ahead = hub.isCompany
-      ? (days ?? []).filter { !$0.isReleased() } + Self.undated(announced)
-      : HomeCatalog.guestShown(days ?? [], coming: true, hidesAnime: false)
+    var days = firstDays ?? []
+    var announced = Self.undated(firstAnnounced)
     loadedAhead = true
     if nothingIsOut { isLoading = false }
-    showAhead()
+    setAhead(days, announced)
     settle()
-    // The rest of a big studio's, all at once.
-    var rest: [CatalogTitlesClient.ListTitle] = []
-    while ahead.count + rest.count < comingCount, !unvoted.reachedEnd, let more = await unvoted.next() {
-      rest += Self.undated(more)
+    guard hub.isCompany else { return }
+    let known = days.count + announced.count
+    while days.count < comingCount, !dated.reachedEnd, let more = await dated.next() { days += more }
+    while days.count + announced.count < comingCount, !unvoted.reachedEnd, let more = await unvoted.next() {
+      announced += Self.undated(more)
     }
-    guard !rest.isEmpty else { return }
-    ahead += rest
+    // All at once, and only if there was more.
+    if days.count + announced.count > known { setAhead(days, announced) }
+  }
+
+  private func setAhead(_ days: [CatalogTitlesClient.ListTitle], _ announced: [CatalogTitlesClient.ListTitle]) {
+    // A studio's announced film is news before it has a poster; in a genre it is noise.
+    ahead = hub.isCompany
+      ? days.filter { !$0.isReleased() } + announced
+      : HomeCatalog.guestShown(days, coming: true, hidesAnime: false)
     showAhead()
   }
 
@@ -296,6 +300,10 @@ final class CatalogHubModel: ObservableObject {
 
   private func comingSettled() async {
     guard !settled else { return }
+    Task {
+      try? await Task.sleep(for: Self.comingGrace)
+      settle()
+    }
     await withCheckedContinuation { waiting.append($0) }
   }
 
