@@ -60,6 +60,14 @@ enum NamedAccounts {
     isHeld ? nil : defaults.string(forKey: key)
   }
 
+  /// Writes what is kept beside an account's key, nil to remove it. Not in a test copy: an
+  /// account signed in there is the copy's own, and lives as long as it runs.
+  static func keep(_ value: Any?, for key: String, in defaults: UserDefaults = .standard,
+                   isHeld: Bool = BackgroundCopy.isOn) {
+    if isHeld { return }
+    if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
+  }
+
   @MainActor
   static func forgetNamesWithoutKeys() async {
     let accounts: [any NamedAccount] = [
@@ -112,14 +120,14 @@ final class SimklAccount: AccountSigningIn, NamedAccount {
   func forgetNameWithoutKey() async {
     let storage = Self.storage
     guard username != nil, await Task.detached(operation: { storage.isMissing(.trackerToken) }).value else { return }
-    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    NamedAccounts.keep(nil, for: Self.usernameDefaultsKey)
     username = nil
   }
 
   func signOut() {
     cancelSignIn()
     Self.storage.setObject(nil as TrackerToken?, for: .trackerToken)
-    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    NamedAccounts.keep(nil, for: Self.usernameDefaultsKey)
     username = nil
     // What still waits is this account's, not the next one's.
     TrackerOutbox.shared.removeJobs(for: .simkl)
@@ -248,7 +256,7 @@ final class SimklAccount: AccountSigningIn, NamedAccount {
        let found = (try? JSONDecoder().decode(Settings.self, from: result.0))?.user?.name, !found.isEmpty {
       name = found
     }
-    UserDefaults.standard.set(name, forKey: Self.usernameDefaultsKey)
+    NamedAccounts.keep(name, for: Self.usernameDefaultsKey)
     username = name
   }
 
@@ -300,15 +308,15 @@ final class ShikimoriAccount: AccountSigningIn, NamedAccount {
   func forgetNameWithoutKey() async {
     let storage = Self.storage
     guard username != nil, await Task.detached(operation: { storage.isMissing(.trackerToken) }).value else { return }
-    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    NamedAccounts.keep(nil, for: Self.usernameDefaultsKey)
     username = nil
   }
 
   func signOut() {
     cancelSignIn()
     Self.storage.setObject(nil as TrackerToken?, for: .trackerToken)
-    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
-    UserDefaults.standard.removeObject(forKey: Self.userIDDefaultsKey)
+    NamedAccounts.keep(nil, for: Self.usernameDefaultsKey)
+    NamedAccounts.keep(nil, for: Self.userIDDefaultsKey)
     username = nil
     // What still waits is this account's, not the next one's.
     TrackerOutbox.shared.removeJobs(for: .shikimori)
@@ -405,6 +413,7 @@ final class ShikimoriAccount: AccountSigningIn, NamedAccount {
   nonisolated static let userIDDefaultsKey = "shikimoriUserID"
   /// The viewer's Shikimori user id: `user_rates` are filed under it.
   nonisolated static var storedUserID: Int? {
+    if BackgroundCopy.isOn { return nil }
     let id = UserDefaults.standard.integer(forKey: userIDDefaultsKey)
     return id > 0 ? id : nil
   }
@@ -418,9 +427,9 @@ final class ShikimoriAccount: AccountSigningIn, NamedAccount {
        (response as? HTTPURLResponse)?.statusCode == 200,
        let me = try? JSONDecoder().decode(WhoAmI.self, from: data) {
       if let found = me.nickname, !found.isEmpty { name = found }
-      if let id = me.id { UserDefaults.standard.set(id, forKey: Self.userIDDefaultsKey) }
+      if let id = me.id { NamedAccounts.keep(id, for: Self.userIDDefaultsKey) }
     }
-    UserDefaults.standard.set(name, forKey: Self.usernameDefaultsKey)
+    NamedAccounts.keep(name, for: Self.usernameDefaultsKey)
     username = name
   }
 
@@ -486,14 +495,14 @@ final class WetrakrAccount: AccountSigningIn, NamedAccount {
   func forgetNameWithoutKey() async {
     let storage = Self.storage
     guard username != nil, await Task.detached(operation: { storage.isMissing(.trackerToken) }).value else { return }
-    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    NamedAccounts.keep(nil, for: Self.usernameDefaultsKey)
     username = nil
   }
 
   func signOut() {
     cancelSignIn()
     Self.storage.setObject(nil as TrackerToken?, for: .trackerToken)
-    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    NamedAccounts.keep(nil, for: Self.usernameDefaultsKey)
     username = nil
     // What still waits is this account's, not the next one's.
     TrackerOutbox.shared.removeJobs(for: .wetrakr)
@@ -608,7 +617,7 @@ final class WetrakrAccount: AccountSigningIn, NamedAccount {
        let found = [info.displayName, info.username].compactMap({ $0 }).first(where: { !$0.isEmpty }) {
       name = found
     }
-    UserDefaults.standard.set(name, forKey: Self.usernameDefaultsKey)
+    NamedAccounts.keep(name, for: Self.usernameDefaultsKey)
     username = name
   }
 
@@ -657,14 +666,14 @@ final class AniListAccount: AccountSigningIn, NamedAccount {
   func forgetNameWithoutKey() async {
     let storage = Self.storage
     guard username != nil, await Task.detached(operation: { storage.isMissing(.trackerToken) }).value else { return }
-    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    NamedAccounts.keep(nil, for: Self.usernameDefaultsKey)
     username = nil
   }
 
   func signOut() {
     cancelSignIn()
     Self.storage.setObject(nil as TrackerToken?, for: .trackerToken)
-    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    NamedAccounts.keep(nil, for: Self.usernameDefaultsKey)
     username = nil
     // What still waits is this account's, not the next one's.
     TrackerOutbox.shared.removeJobs(for: .anilist)
@@ -747,7 +756,7 @@ final class AniListAccount: AccountSigningIn, NamedAccount {
        status == 200, let found = (try? JSONDecoder().decode(Answer.self, from: data))?.data?.Viewer?.name, !found.isEmpty {
       name = found
     }
-    UserDefaults.standard.set(name, forKey: Self.usernameDefaultsKey)
+    NamedAccounts.keep(name, for: Self.usernameDefaultsKey)
     username = name
   }
 
