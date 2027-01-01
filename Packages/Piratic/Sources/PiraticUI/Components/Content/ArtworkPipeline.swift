@@ -1254,9 +1254,12 @@ final class ArtworkDataLoader: DataLoading, Sendable {
         var attempt = request
         attempt.timeoutInterval = Self.mirrorAttemptTimeout
         var lastError: Error = URLError(.badServerResponse)
-        for candidate in candidates {
+        var wasRecovered = false
+        var index = 0
+        while index < candidates.count {
           guard !Task.isCancelled else { return }
-          attempt.url = candidate
+          let start = Date()
+          attempt.url = candidates[index]
           do {
             let (data, response) = try await inner.session.data(for: attempt)
             if let error = DataLoader.validate(response: response) { throw error }
@@ -1270,6 +1273,13 @@ final class ArtworkDataLoader: DataLoading, Sendable {
             return
           } catch {
             lastError = error
+            // The name was wrong, not the mirror: the same one again, once.
+            if !wasRecovered, !Task.isCancelled,
+               await EncryptedDNS.shared.helps(host: candidates[index].host, error: error, since: start) {
+              wasRecovered = true
+            } else {
+              index += 1
+            }
           }
         }
         if !Task.isCancelled { completion(lastError) }

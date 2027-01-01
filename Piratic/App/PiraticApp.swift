@@ -136,6 +136,8 @@ struct PiraticApp: App {
       if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
         SettingsCloudSync.shared.start()
       }
+      // Which network this is: a DNS that hid Кинопаб here before is left at once.
+      EncryptedDNS.shared.start()
       // Plays of earlier accounts, before the first lists ask for them.
       ImportedLibrary.load()
       // They read iCloud when made: before the first press on Play asks what they remember.

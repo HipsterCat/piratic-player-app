@@ -1,0 +1,6 @@
+{
+  "date": "2027-01-01",
+  "kind": "new",
+  "ru": ["Если провайдер прячет адреса Кинопаба, приложение само находит их через шифрованный DNS"],
+  "en": ["When a provider hides Kinopub's addresses, the app finds them through encrypted DNS"]
+}

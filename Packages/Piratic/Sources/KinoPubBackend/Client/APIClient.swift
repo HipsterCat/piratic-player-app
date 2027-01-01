@@ -8,17 +8,23 @@ public final class APIClient: Sendable {
   private let cache: ResponseCaching?
   /// kino.pub's API hosts. Nil: every request goes to `baseUrl`, as before.
   public let hosts: APIHostPool?
+  /// Told of a host that could not be reached and since when it was asked. True: its name
+  /// resolves differently now, so the same host is asked once more (`EncryptedDNS`).
+  public typealias NameRecovery = @Sendable (_ host: String?, _ error: Error, _ start: Date) async -> Bool
+  private let nameRecovery: NameRecovery?
 
   public init(baseUrl: String,
               plugins: [APIClientPlugin] = [],
               session: URLSessionProtocol = URLSessionImpl(session: .shared),
               cache: ResponseCaching? = nil,
-              hosts: APIHostPool? = nil) {
+              hosts: APIHostPool? = nil,
+              nameRecovery: NameRecovery? = nil) {
     self.baseUrl = URL(string: baseUrl)!
     self.plugins = plugins
     self.session = session
     self.cache = cache
     self.hosts = hosts
+    self.nameRecovery = nameRecovery
     self.requestBuilder = RequestBuilder(baseURL: self.baseUrl)
   }
 
@@ -106,8 +112,12 @@ public final class APIClient: Sendable {
     var isCancelled = false
     defer { hosts.requestEnded(cancelled: isCancelled) }
     let order = hosts.attemptOrder(for: requestData)
-    for (attempt, host) in order.enumerated() {
+    var attempt = 0
+    var wasRecovered = false
+    while attempt < order.count {
+      let host = order[attempt]
       let isLast = attempt == order.count - 1
+      let start = Date()
       do {
         let (data, response) = try await sendOnce(
           requestData, host: host.url,
@@ -120,7 +130,10 @@ public final class APIClient: Sendable {
           // the sticky one, even when every host says so. An HTML page in place of JSON
           // (nginx 404/200, Cloudflare) is that same front talking.
           hosts.recordFailure(of: host, reason: hostPage ? "HTML page, HTTP \(status)" : "HTTP \(status)")
-          if !isLast, requestData.isRepeatable { continue }
+          if !isLast, requestData.isRepeatable {
+            attempt += 1
+            continue
+          }
           // Every host's front says the backend is gone: ask Кинопаб's status page
           // (through our worker, at most once a minute) so the error can say why.
           Task.detached(priority: .utility) { await KinopubStatusMonitor.shared.refresh() }
@@ -137,10 +150,13 @@ public final class APIClient: Sendable {
         if underlying is URLError {
           hosts.recordFailure(of: host, reason: APIHostPool.reason(for: underlying))
         }
-        guard !isLast,
-              APIHostPool.shouldMoveOn(after: underlying, repeatable: requestData.isRepeatable) else {
-          throw error
+        let canRepeat = APIHostPool.shouldMoveOn(after: underlying, repeatable: requestData.isRepeatable)
+        if !wasRecovered, await nameRecovery?(host.url.host, underlying, start) == true, canRepeat {
+          wasRecovered = true
+          continue
         }
+        guard !isLast, canRepeat else { throw error }
+        attempt += 1
       }
     }
     // Unreachable: the last host either returns or throws.

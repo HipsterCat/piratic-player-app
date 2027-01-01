@@ -1,0 +1,156 @@
+import XCTest
+@testable import PiraticMetadata
+
+final class EncryptedDNSTests: XCTestCase {
+
+  /// What the outside answers, and what was done to it.
+  private actor World {
+    var system: Set<String> = []
+    var answers: [String: Set<String>] = [:]
+    private(set) var applied: [String] = []
+    private(set) var asked = 0
+    func set(system: Set<String>? = nil, answers: [String: Set<String>]? = nil) {
+      if let system { self.system = system }
+      if let answers { self.answers = answers }
+    }
+    func ask(_ id: String) -> Set<String>? { asked += 1; return answers[id] }
+    func apply(_ id: String?) { applied.append(id ?? "system") }
+  }
+
+  private let suite = "EncryptedDNSTests"
+  private let world = World()
+  private let gone = URLError(.cannotFindHost)
+  private let host = "api.service-kp.com"
+
+  override func setUp() {
+    super.setUp()
+    UserDefaults().removePersistentDomain(forName: suite)
+  }
+
+  private func make() -> EncryptedDNS {
+    let world = world
+    return EncryptedDNS(
+      outside: .init(system: { _ in await world.system }, ask: { resolver, _ in await world.ask(resolver.id) },
+                     apply: { await world.apply($0?.id) }),
+      defaults: UserDefaults(suiteName: suite)!,
+      resolvers: EncryptedDNS.Resolver.all.map { .init(id: $0.id, url: $0.url) })
+  }
+
+  func testAHiddenNameMovesTheAppToTheServerThatAnswers() async {
+    await world.set(system: [], answers: ["Quad9": ["5.5.5.5"]])
+    let dns = make()
+    let helped = await dns.helps(host: host, error: gone, since: Date())
+    XCTAssertTrue(helped)
+    XCTAssertEqual(dns.active?.id, "Quad9")
+  }
+
+  func testAForeignAddressCountsAsHidden() async {
+    await world.set(system: ["10.10.34.34"], answers: ["Google": ["5.5.5.5"]])
+    let helped = await make().helps(host: host, error: URLError(.serverCertificateUntrusted), since: Date())
+    XCTAssertTrue(helped)
+  }
+
+  func testTheSameAddressLeavesTheSystemAlone() async {
+    await world.set(system: ["5.5.5.5", "6.6.6.6"], answers: ["Google": ["6.6.6.6"]])
+    let dns = make()
+    let first = await dns.helps(host: host, error: URLError(.timedOut), since: Date())
+    let asked = await world.asked
+    let second = await dns.helps(host: host, error: URLError(.timedOut), since: Date())
+    XCTAssertFalse(first || second)
+    let (applied, askedAgain) = await (world.applied, world.asked)
+    XCTAssertEqual(applied, [])
+    XCTAssertEqual(asked, askedAgain, "not asked again within a minute")
+  }
+
+  func testNothingMovesWhenEveryEncryptedServerIsBlockedOrKnowsNoBetter() async {
+    for answers in [[:], ["Google": []]] as [[String: Set<String>]] {
+      await world.set(system: [], answers: answers)
+      let dns = make()
+      let helped = await dns.helps(host: host, error: gone, since: Date())
+      XCTAssertFalse(helped)
+      XCTAssertNil(dns.active)
+    }
+  }
+
+  func testAProxyAppsStandInAddressIsNotALie() async {
+    await world.set(system: ["198.18.0.7"], answers: ["Google": ["5.5.5.5"]])
+    let helped = await make().helps(host: host, error: URLError(.timedOut), since: Date())
+    XCTAssertFalse(helped)
+  }
+
+  func testAServerBlockedLaterIsLeft() async {
+    await world.set(system: [], answers: ["Google": ["5.5.5.5"]])
+    let dns = make()
+    _ = await dns.helps(host: host, error: gone, since: Date())
+    await world.set(answers: [:])
+    let helped = await dns.helps(host: "m.pushbr.com", error: gone, since: Date())
+    XCTAssertTrue(helped)
+    XCTAssertNil(dns.active)
+    let applied = await world.applied
+    XCTAssertEqual(applied, ["Google", "system"])
+  }
+
+  func testARequestSentBeforeTheMoveIsSentAgain() async {
+    await world.set(system: [], answers: ["Google": ["5.5.5.5"]])
+    let dns = make()
+    let before = Date()
+    _ = await dns.helps(host: host, error: gone, since: before)
+    let late = await dns.helps(host: "api.srvkp.com", error: URLError(.timedOut), since: before)
+    XCTAssertTrue(late)
+  }
+
+  func testAnotherNetworkGivesTheSystemBackAndTheSameOneReturnsAtOnce() async {
+    await world.set(system: [], answers: ["Google": ["5.5.5.5"]])
+    let dns = make()
+    await dns.networkChanged(to: "en0 192.168.1.1")
+    _ = await dns.helps(host: host, error: gone, since: Date())
+    await dns.networkChanged(to: "en0 10.0.0.1")
+    XCTAssertNil(dns.active)
+
+    let relaunched = make()
+    await relaunched.networkChanged(to: "en0 192.168.1.1")
+    XCTAssertEqual(relaunched.active?.id, "Google")
+    // Blocked since: a name must still resolve, so the system keeps the app.
+    await world.set(answers: [:])
+    let blocked = make()
+    await blocked.networkChanged(to: "en0 192.168.1.1")
+    XCTAssertNil(blocked.active)
+  }
+
+  func testSwitchedOffItNeitherChecksNorStays() async {
+    await world.set(system: [], answers: ["Google": ["5.5.5.5"]])
+    let dns = make()
+    _ = await dns.helps(host: host, error: gone, since: Date())
+    await dns.setOn(false)
+    XCTAssertNil(dns.active)
+    let helped = await dns.helps(host: host, error: gone, since: Date())
+    XCTAssertFalse(helped)
+  }
+
+  func testOtherFailuresAreNotAboutNames() {
+    XCTAssertFalse(EncryptedDNS.mayBeDNS(URLError(.notConnectedToInternet)))
+    XCTAssertFalse(EncryptedDNS.mayBeDNS(URLError(.cancelled)))
+  }
+
+  // MARK: - The message
+
+  func testQuestionAndAnswer() {
+    let question = DNSMessage.question(for: "a.bc")!
+    XCTAssertEqual([UInt8](question), [0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 97, 2, 98, 99, 0, 0, 1, 0, 1])
+    XCTAssertNil(DNSMessage.question(for: "localhost"))
+
+    var answer = [UInt8](question)
+    answer[2] = 0x81
+    answer[3] = 0x80
+    answer[7] = 2
+    // A CNAME to skip, then an address; both names are pointers.
+    answer += [0xC0, 12, 0, 5, 0, 1, 0, 0, 0, 60, 0, 2, 0xC0, 14]
+    answer += [0xC0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 91, 2, 3, 4]
+    XCTAssertEqual(DNSMessage.addresses(in: Data(answer)), ["91.2.3.4"])
+    XCTAssertNil(DNSMessage.addresses(in: Data(answer.dropLast(2))))
+    XCTAssertNil(DNSMessage.addresses(in: Data("<html>blocked</html>".utf8)))
+    answer[3] = 0x83
+    answer[7] = 0
+    XCTAssertEqual(DNSMessage.addresses(in: Data(answer)), [])
+  }
+}

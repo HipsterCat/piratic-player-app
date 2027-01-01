@@ -549,6 +549,11 @@ final class TVSettingsCatalog {
              kind: .toggle(key: kind.settingsKey))
     }))
     sections.append(TSKSection(title: "API server".localized, rows: apiRows))
+    sections.append(TSKSection(rows: [
+      TSKRow(title: "EncryptedDNS_Title".localized,
+             description: EncryptedDNSText.footer(EncryptedDNS.shared.active),
+             kind: .toggle(key: EncryptedDNS.storageKey)),
+    ]))
     return sections
   }
 
@@ -3149,6 +3154,8 @@ final class TVSettingsCatalog {
                        self.host.reloadPages()
                      })
     }
+    store.bindBool(EncryptedDNS.storageKey, get: { EncryptedDNS.isOn() },
+                   set: { isOn in Task { await EncryptedDNS.shared.setOn(isOn) } })
     for kind in KeepAfterSignOut.allCases {
       store.bindBool(kind.settingsKey, get: { kind.isOn() }, set: { kind.set($0) })
     }

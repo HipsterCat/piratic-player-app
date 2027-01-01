@@ -514,7 +514,8 @@ struct AppContext: AppContextProtocol {
       session: session,
       // Genres/countries only (see CacheableRequest). Personalized rows stay on ContentStore.
       cache: ResponseCache(),
-      hosts: apiHosts
+      hosts: apiHosts,
+      nameRecovery: { await EncryptedDNS.shared.helps(host: $0, error: $1, since: $2) }
     )
   }
 }
