@@ -220,7 +220,7 @@ struct PersonItemsView: View {
     // Without TMDB's credits there is nothing to draw before kino.pub.
     guard !personMetadata.credits.isEmpty, graceTask == nil else { return }
     graceTask = Task { @MainActor in
-      try? await Task.sleep(for: Self.creditsGrace)
+      try? await Task.sleep(for: personMetadata.isVoiceActor ? Self.voiceGrace : Self.creditsGrace)
       guard !Task.isCancelled else { return }
       showCredits()
     }
@@ -271,11 +271,12 @@ struct PersonItemsView: View {
     rebuildKnownRoles()
   }
 
-  /// Only the titles the page can open count.
+  /// Only the titles the page can open count. Once both answers are in: a voice actor's few
+  /// screen roles came first and were swapped for the anime ones a moment later.
   private func rebuildKnownRoles() {
-    guard creditsResolved, personRoles?.isEmpty == false || !voiceRoles.isEmpty else { return }
+    guard creditsResolved, voicesAnswered, let personRoles, !(personRoles.isEmpty && voiceRoles.isEmpty) else { return }
     let renown = PersonFilmography.actingRenown(personMetadata.credits)
-    knownRoles = KnownRole.known(roles: personRoles ?? [], voices: voiceRoles) { renown[$0] }
+    knownRoles = KnownRole.known(roles: personRoles, voices: voiceRoles) { renown[$0] }
   }
 
   private func loadRoles() async {
@@ -455,6 +456,11 @@ struct PersonItemsView: View {
         .keyboardFocusRail()
         .horizontalPagingArrows(artwork: CastPortraitView.railArtwork)
       }
+#if !os(macOS)
+      // The header's too: without the page's margins it takes the iPhone's, half the iPad's.
+      .environment(\.pageMargins, PageMargins(leading: pageInset, trailing: pageInset,
+                                              contentWidth: containerWidth, base: pageInset))
+#endif
       .modifier(GridAlignedShelf(width: containerWidth))
       .padding(.top, Self.verticalPadding)
       .transition(.opacity)
@@ -1354,6 +1360,7 @@ struct PersonItemsView: View {
       rebuildExternalCards()
     }
     voicesAnswered = true
+    rebuildKnownRoles()
     resolveCreditsIfReady()
   }
 
@@ -1487,6 +1494,9 @@ struct PersonItemsView: View {
 
   /// How long TMDB's grid waits for the worker's answer and kino.pub's first page.
   static let creditsGrace: Swift.Duration = .milliseconds(1500)
+  /// A voice actor's: their anime roles take two more asks, and come as cards and as the row
+  /// over the grid, which would move under the viewer.
+  static let voiceGrace: Swift.Duration = .seconds(3)
 
   /// Built the same way from every navigation stack; only the routes differ.
   static func make(person: MediaPerson,
