@@ -32,15 +32,10 @@ public extension View {
                               overVideo: false))
   }
 
-  /// Siri's panel of macOS 27: dark glass, near black at the top and clearing downwards. For
-  /// text read over any page, so dark in Light too; the content is given the dark scheme by
-  /// its owner.
-  func piraticSiriGlass(in shape: some Shape) -> some View {
-    background(LinearGradient(stops: [.init(color: .black.opacity(0.82), location: 0),
-                                      .init(color: .black.opacity(0.68), location: 0.5),
-                                      .init(color: .black.opacity(0.5), location: 1)],
-                              startPoint: .top, endPoint: .bottom), in: shape)
-      .piraticGlass(in: shape)
+  /// Siri's panel of macOS 27: glass near black at the top and clearing downwards. Siri's own
+  /// stays dark in Light; ours follows the scheme, near white at the top there.
+  func piraticSiriGlass(in shape: some InsettableShape) -> some View {
+    modifier(PiraticSiriGlassModifier(shape: shape))
   }
 
   /// Glass for surfaces drawn over **live video** — player HUD, controls, notices.
@@ -140,6 +135,36 @@ public func piraticGlassGroup<Content: View>(spacing: CGFloat? = nil,
 #else
   GlassEffectContainer(spacing: spacing, content: content)
 #endif
+}
+
+private struct PiraticSiriGlassModifier<S: InsettableShape>: ViewModifier {
+  let shape: S
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.colorSchemeContrast) private var contrast
+
+  /// White clears less than black: dark text has to stay readable over a dark banner.
+  private var veil: [Gradient.Stop] {
+    colorScheme == .dark
+      ? [.init(color: .black.opacity(0.82), location: 0),
+         .init(color: .black.opacity(0.68), location: 0.5),
+         .init(color: .black.opacity(0.5), location: 1)]
+      : [.init(color: .white.opacity(0.9), location: 0),
+         .init(color: .white.opacity(0.82), location: 0.5),
+         .init(color: .white.opacity(0.72), location: 1)]
+  }
+
+  func body(content: Content) -> some View {
+    content
+      .background(LinearGradient(stops: veil, startPoint: .top, endPoint: .bottom), in: shape)
+      .piraticGlass(in: shape)
+      .overlay {
+        // White glass on a white page needs an edge of its own.
+        if colorScheme == .light {
+          shape.strokeBorder(.black.opacity(contrast == .increased ? 0.6 : 0.08), lineWidth: 1)
+            .allowsHitTesting(false)
+        }
+      }
+  }
 }
 
 private struct PiraticGlassModifier<S: Shape>: ViewModifier {

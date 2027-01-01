@@ -2,8 +2,8 @@
 //  MacCommandPaletteView.swift
 //  Piratic
 //
-//  How ⌘K looks (`MacCommandPalette`): Siri's panel of macOS 27. Dark glass, near black at the
-//  top and clearing downwards, large white text, a caret that glows in Siri's colours, what
+//  How ⌘K looks (`MacCommandPalette`): Siri's panel of macOS 27, in the app's own light or dark
+//  (Siri's is always dark). Glass, densest at the top and clearing downwards, large text, a caret that glows in Siri's colours, what
 //  Return opens written on after the text, «Показать все» as a pill under the panel.
 //
 
@@ -34,6 +34,12 @@ struct MacCommandPaletteHost: View {
             // From the top, not centred: the field stays put while the list under it grows.
             .padding(.top, proxy.size.height * 0.14)
             .transition(.siriPanel)
+#if DEBUG
+            // `-PIRATICHighContrast YES`: Increase Contrast for this panel, not for the whole Mac.
+            .transformEnvironment(\._colorSchemeContrast) {
+              if UserDefaults.standard.bool(forKey: "PIRATICHighContrast") { $0 = .increased }
+            }
+#endif
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -95,6 +101,13 @@ struct MacCommandPaletteShield: ViewModifier {
   }
 }
 
+private extension ColorScheme {
+  /// What the panel's text, caret and fills are drawn with.
+  var paletteInk: Color { self == .dark ? .white : .black }
+  /// The same fill shows more in black on white than in white on black.
+  func paletteFill(_ opacity: Double) -> Color { paletteInk.opacity(self == .dark ? opacity : opacity * 0.55) }
+}
+
 private extension AnyTransition {
   static var siriPanel: AnyTransition {
     .scale(scale: 0.96, anchor: .top).combined(with: .opacity)
@@ -108,6 +121,7 @@ private struct MacCommandPalettePanel: View {
   let listLimit: CGFloat
 
   @State private var listHeight: CGFloat = 0
+  @Environment(\.colorScheme) private var colorScheme
   private static let radius: CGFloat = 30
   private static let fade: CGFloat = 26
   private static let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
@@ -136,7 +150,7 @@ private struct MacCommandPalettePanel: View {
       }
       .piraticSiriGlass(in: Self.shape)
       .overlay { SiriEdgeLight(shape: Self.shape, isSearching: palette.isSearching) }
-      .shadow(color: .black.opacity(0.35), radius: 30, y: 14)
+      .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.22), radius: 30, y: 14)
 
       if palette.showsAllResults {
         Button { palette.showAllResults() } label: {
@@ -156,8 +170,6 @@ private struct MacCommandPalettePanel: View {
     .animation(.smooth(duration: 0.25), value: palette.showsAllResults)
     .animation(.smooth(duration: 0.25), value: listHeight)
     .background { PaletteSurfaceReader(palette: palette) }
-    // Siri's panel is dark over a light page too.
-    .environment(\.colorScheme, .dark)
     .foregroundStyle(.primary)
     .accessibilityElement(children: .contain)
     .accessibilityAddTraits(.isModal)
@@ -172,7 +184,7 @@ private struct MacCommandPalettePanel: View {
             .foregroundStyle(.primary.opacity(isOn ? 1 : 0.7))
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
-            .background(.white.opacity(isOn ? 0.16 : 0), in: .capsule)
+            .background(colorScheme.paletteFill(isOn ? 0.16 : 0), in: .capsule)
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
@@ -254,6 +266,7 @@ private struct KeyHint: View {
 
 private struct KeyCap: View {
   let key: String
+  @Environment(\.colorScheme) private var colorScheme
   init(_ key: String) { self.key = key }
 
   var body: some View {
@@ -262,7 +275,7 @@ private struct KeyCap: View {
       .foregroundStyle(.secondary)
       .padding(.horizontal, 6)
       .padding(.vertical, 2)
-      .background(.white.opacity(0.12), in: .rect(cornerRadius: 5))
+      .background(colorScheme.paletteFill(0.12), in: .rect(cornerRadius: 5))
   }
 }
 
@@ -270,6 +283,7 @@ private struct PaletteRow: View {
   let row: MacCommandPalette.Row
   let isCurrent: Bool
   let pick: () -> Void
+  @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
     Button(action: pick) {
@@ -277,7 +291,7 @@ private struct PaletteRow: View {
         icon.frame(width: 28, height: 28)
         // One line, as Spotlight's: the name, then what it is.
         // One text, so a long name ends in one «…».
-        Text("\(Text(verbatim: row.title))  \(Text(verbatim: row.caption ?? "").foregroundStyle(.white.opacity(0.65)))")
+        Text("\(Text(verbatim: row.title))  \(Text(verbatim: row.caption ?? "").foregroundStyle(colorScheme.paletteInk.opacity(0.65)))")
           .lineLimit(1)
           .font(.title3)
         Spacer(minLength: 0)
@@ -285,7 +299,7 @@ private struct PaletteRow: View {
       }
       .padding(.horizontal, 14)
       .frame(minHeight: 42)
-      .background(.white.opacity(isCurrent ? 0.15 : 0), in: .rect(cornerRadius: 18, style: .continuous))
+      .background(colorScheme.paletteFill(isCurrent ? 0.15 : 0), in: .rect(cornerRadius: 18, style: .continuous))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
@@ -359,11 +373,12 @@ private enum SiriColors {
 
 private struct SiriCaret: View {
   static let width: CGFloat = 3
+  @Environment(\.colorScheme) private var colorScheme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     Capsule()
-      .fill(.white)
+      .fill(colorScheme.paletteInk)
       .frame(width: Self.width, height: 27)
       .background {
         Capsule()
@@ -487,8 +502,6 @@ private struct PaletteField: NSViewRepresentable {
     field.usesSingleLineMode = true
     field.cell?.isScrollable = true
     field.font = Self.font
-    field.textColor = .white
-    field.appearance = NSAppearance(named: .darkAqua)
     field.placeholderString = prompt
     field.setAccessibilityLabel(prompt)
     field.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -498,6 +511,12 @@ private struct PaletteField: NSViewRepresentable {
 
   func updateNSView(_ field: Field, context: Context) {
     context.coordinator.text = $text
+    let isDark = context.environment.colorScheme == .dark
+    let appearance: NSAppearance.Name = isDark ? .darkAqua : .aqua
+    if field.appearance?.name != appearance {
+      field.appearance = NSAppearance(named: appearance)
+      field.textColor = isDark ? .white : .black
+    }
     field.caretMoved = { x in
       if caret != x { caret = x }
     }
