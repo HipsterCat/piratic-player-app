@@ -94,7 +94,7 @@ final class MacCommandPalette {
   private var following: [MediaCard] = []
 
   /// Its own, so the sidebar's field and this one never answer each other.
-  @ObservationIgnored private let suggestions = SearchSuggestions()
+  @ObservationIgnored private lazy var suggestions = SearchSuggestions()
   @ObservationIgnored private var context: Context?
   @ObservationIgnored private var monitor: Any?
   @ObservationIgnored private weak var window: NSWindow?
@@ -120,6 +120,9 @@ final class MacCommandPalette {
     let rows = sections.flatMap(\.rows)
     return rows.first { $0.id == picked } ?? rows.first
   }
+
+  /// `NavigationState` makes one with itself, off any actor.
+  nonisolated init() {}
 
   // MARK: Opening and closing
 
