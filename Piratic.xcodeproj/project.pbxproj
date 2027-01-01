@@ -383,8 +383,8 @@
 		FD6E3F6B592CFA2F098ACD0F /* TitleSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9974583BEC1624FE8B49623 /* TitleSearch.swift */; };
 		A1C5E5B00000000000005E01 /* SearchSuggestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C5E5B00000000000005E02 /* SearchSuggestions.swift */; };
 		A1C5E5B00000000000005E11 /* MacSearchDropDown.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C5E5B00000000000005E12 /* MacSearchDropDown.swift */; };
-		A1CDA1E00000000000005E11 /* MacCommandPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1CDA1E000000000000005E12 /* MacCommandPalette.swift */; };
-		A1CDA1E10000000000005E11 /* MacCommandPaletteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1CDA1E100000000000005E12 /* MacCommandPaletteView.swift */; };
+		A1CDA1E00000000000005E11 /* MacCommandPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1CDA1E00000000000005E12 /* MacCommandPalette.swift */; };
+		A1CDA1E10000000000005E11 /* MacCommandPaletteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1CDA1E10000000000005E12 /* MacCommandPaletteView.swift */; };
 		CE7B40378F33FEB94F125C37 /* NavigationLinkProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4B5C147932350E32F525F14 /* NavigationLinkProvider.swift */; };
 		CE97EB7E0F90FF641A37A8E9 /* BookmarksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C02F42EF34A8D7A60F16108F /* BookmarksView.swift */; };
 		CEF9037FE1C8C4E4FD4856B8 /* LocalWatchProgressStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C89DBD0B40FBD3BA2B03A287 /* LocalWatchProgressStore.swift */; };
