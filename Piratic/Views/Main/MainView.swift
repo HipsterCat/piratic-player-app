@@ -1246,6 +1246,7 @@ private struct PageTitle: ViewModifier {
 #if os(iOS)
   /// The banner is under the bar, dark under the title (`heroCarriesBarTitle`).
   @State private var isOverBanner = false
+  @State private var isNarrow = false
   /// iPad's top bar says only «Сервисы» while its sidebar is closed, and the tabs take the
   /// title's place in its middle: the page names itself at the leading end.
   @Environment(\.tabBarPlacement) private var tabBarPlacement
@@ -1284,20 +1285,25 @@ private struct PageTitle: ViewModifier {
       .toolbar {
         if namesService {
           ToolbarItem(placement: .topBarLeading) {
-            // No margins without the glass: with them «MyAnimeList» under its mark found no room
-            // before the tabs on an upright 11-inch iPad, and the system took it off the bar.
-            barTitle.fixedSize().padding(.horizontal, isBlank ? 8 : 0)
+            // Smaller than a title, as the tabs beside it, and no margins without the glass: an
+            // upright 11-inch iPad has 123 pt before the tabs, and «MyAnimeList» that did not fit
+            // was taken off the bar. An iPad mini has less still: the mark alone.
+            barTitle(font: isBlank ? .headline : .subheadline.weight(.semibold),
+                     markSide: isBlank || isNarrow ? 26 : 22, spacing: isBlank ? 7 : 5,
+                     showsName: isBlank || !isNarrow)
+              .fixedSize().padding(.horizontal, isBlank ? 8 : 0)
           }
           .sharedBackgroundVisibility(isBlank ? .automatic : .hidden)
         } else if drawsPushedTitle {
           // Stands in for the system's title in the bar alone; that one never goes light over
           // a dark banner (Sasha, 2027-01-01). Our own item, not a bar scheme: a forced scheme
           // stuck once the rows came under the bar (`HeroUnderChrome`).
-          ToolbarItem(placement: .principal) { barTitle }
+          ToolbarItem(placement: .principal) { barTitle() }
         }
       }
       .onPreferenceChange(BarTitleOverBannerKey.self) { isOverBanner = $0 }
       .environment(\.heroCarriesBarTitle, drawsPushedTitle)
+      .onGeometryChange(for: Bool.self) { $0.size.width < 800 } action: { isNarrow = $0 }
 #endif
 #endif
 #endif
@@ -1306,17 +1312,21 @@ private struct PageTitle: ViewModifier {
 #if os(iOS)
   private var drawsPushedTitle: Bool { isPushed && (hasHero || service != nil) }
 
-  private var barTitle: some View {
-    HStack(spacing: 7) {
+  private func barTitle(font: Font = .headline, markSide: CGFloat = 26, spacing: CGFloat = 7,
+                        showsName: Bool = true) -> some View {
+    HStack(spacing: spacing) {
       if let service {
-        ServiceMarkDisc(mark: service.rowMark, side: 26)
+        ServiceMarkDisc(mark: service.rowMark, side: markSide)
       }
-      Text(title)
-        .font(.headline)
-        .lineLimit(1)
-        .foregroundStyle(titleColor)
+      if showsName {
+        Text(title)
+          .font(font)
+          .lineLimit(1)
+          .foregroundStyle(titleColor)
+      }
     }
-    .accessibilityElement(children: .combine)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text(title))
     .accessibilityAddTraits(.isHeader)
     .animation(.easeInOut(duration: 0.2), value: isOverBanner)
   }
