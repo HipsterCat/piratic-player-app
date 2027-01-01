@@ -13,7 +13,7 @@ import XCTest
 
 final class TVScreenSaverUITests: XCTestCase {
   private var app: XCUIApplication!
-  private let remote = XCUIRemote.shared
+  private var remote: XCUIRemote { .shared }
 
   override func setUpWithError() throws {
     continueAfterFailure = false
@@ -24,6 +24,10 @@ final class TVScreenSaverUITests: XCTestCase {
                            "-featureFlag.homeHeroTrailer", "NO", "-featureFlag.heroAmbientTrailer", "NO",
                            "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
   }
+
+  /// The wait before it, and then its first full-screen picture over a slow network: it never
+  /// comes without one.
+  private let arrival: TimeInterval = 90
 
   private var saver: XCUIElement {
     app.descendants(matching: .any).matching(identifier: "piratic.screensaver").firstMatch
@@ -44,11 +48,22 @@ final class TVScreenSaverUITests: XCTestCase {
   /// On a card of a shelf, a few steps in: where focus comes back to must be a place of its own.
   private func restOnACard() -> String {
     XCTAssertTrue(app.buttons["piratic.hero.play"].waitForExistence(timeout: 40), "no Home banner")
-    for press in [XCUIRemote.Button.down, .right, .right] {
-      remote.press(press)
+    // The shelves come after the banner: until then Down stays on the banner's buttons.
+    for _ in 0..<40 where !isOnACard {
+      remote.press(.down)
       Thread.sleep(forTimeInterval: 1)
     }
+    for _ in 0..<2 {
+      remote.press(.right)
+      Thread.sleep(forTimeInterval: 1)
+    }
+    XCTAssertTrue(isOnACard, "not on a shelf's card: \(focused)")
     return focused
+  }
+
+  private var isOnACard: Bool {
+    let place = focused
+    return ["piratic.poster.", "piratic.card.", "piratic.rail.item."].contains { place.hasPrefix($0) }
   }
 
   func testComesTurnsAndGivesTheSamePlaceBack() {
@@ -57,7 +72,7 @@ final class TVScreenSaverUITests: XCTestCase {
     XCTAssertFalse(place.isEmpty, "nothing has focus on Home")
     shoot("0-home")
     for (name, button) in [("menu", XCUIRemote.Button.menu), ("left", .left), ("playPause", .playPause)] {
-      XCTAssertTrue(saver.waitForExistence(timeout: 30), "no screen saver before \(name)")
+      XCTAssertTrue(saver.waitForExistence(timeout: arrival), "no screen saver before \(name)")
       Thread.sleep(forTimeInterval: 2)
       shoot("1-\(name)")
       if name == "menu" {
@@ -77,7 +92,7 @@ final class TVScreenSaverUITests: XCTestCase {
   func testSelectOpensTheTitle() {
     app.launch()
     let place = restOnACard()
-    XCTAssertTrue(saver.waitForExistence(timeout: 30), "no screen saver")
+    XCTAssertTrue(saver.waitForExistence(timeout: arrival), "no screen saver")
     Thread.sleep(forTimeInterval: 1.5)
     shoot("4-before-select")
     remote.press(.select)
@@ -105,13 +120,15 @@ final class TVScreenSaverUITests: XCTestCase {
   /// A menu over a card keeps it away, and closing the menu starts the whole wait again.
   func testStaysAwayFromAMenu() {
     app.launch()
-    _ = restOnACard()
+    let place = restOnACard()
     remote.press(.select, forDuration: 1.5)
+    Thread.sleep(forTimeInterval: 1.5)
+    XCTAssertNotEqual(focused, place, "the card's menu did not open")
     XCTAssertFalse(saver.waitForExistence(timeout: 14), "the screen saver came over a menu")
     shoot("8-menu")
     remote.press(.menu)
     XCTAssertFalse(saver.waitForExistence(timeout: 4), "it came right after the menu closed")
-    XCTAssertTrue(saver.waitForExistence(timeout: 30), "it never came after the menu closed")
+    XCTAssertTrue(saver.waitForExistence(timeout: arrival), "it never came after the menu closed")
   }
 }
 #endif

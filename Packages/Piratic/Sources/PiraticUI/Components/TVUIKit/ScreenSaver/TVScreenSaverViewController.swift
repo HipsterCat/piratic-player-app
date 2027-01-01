@@ -212,8 +212,13 @@ final class TVScreenSaverViewController: UIViewController {
     UIView.animate(withDuration: Motion.leave, delay: 0, options: .beginFromCurrentState) {
       self.stage.alpha = 0
     } completion: { _ in
-      self.presentingViewController?.dismiss(animated: false) { [onOpen = self.onOpen] in
-        if let slide { onOpen?(slide) }
+      let presenter = self.presentingViewController
+      presenter?.dismiss(animated: false) { [onOpen = self.onOpen] in
+        guard let slide else { return }
+        // Focus back on the page's card first: pushed over a page without it, the title left
+        // UIKit nothing to restore, and Menu came back to the top of Home.
+        if let presenter { UIFocusSystem.focusSystem(for: presenter)?.updateFocusIfNeeded() }
+        onOpen?(slide)
       }
     }
   }
