@@ -70,7 +70,7 @@ public enum PersonalMirror {
   private static func isAPI(at base: URL, session: URLSessionProtocol) async -> Bool {
     var request = URLRequest(url: base.appendingPathComponent("v1/types"))
     request.timeoutInterval = 10
-    guard let (data, response) = try? await session.resolvedData(for: request),
+    guard let (data, response) = try? await session.data(for: request),
           let http = response as? HTTPURLResponse,
           // Sent on to another host: that one answered, not the address typed.
           http.url?.scheme == "https", http.url?.host?.lowercased() == base.host else { return false }
