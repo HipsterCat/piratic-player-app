@@ -80,6 +80,7 @@ struct DownloadsView: View {
   private var page: some View {
     content
       .platformNavigationTitle("Downloaded")
+      .titleCount(DownloadsLibrary.countText(activities: center.activities, downloaded: center.downloaded))
       .toolbar {
         ToolbarItem(placement: .primaryAction) {
           DownloadsOptionsMenu(layout: layoutBinding,

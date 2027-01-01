@@ -36,6 +36,17 @@ class BookmarkModel: ObservableObject {
   }
   @Published public private(set) var pagination: Pagination?
 
+  /// Taken out of the folder here since Кинопаб last counted it.
+  private var takenOut: Set<Int> = []
+
+  /// How many titles the folder holds: what is listed once the last page is in, and until then
+  /// Кинопаб's own number, which the folder list brought (no request of its own).
+  var titleCount: Int {
+    if let pagination, pagination.current >= pagination.total { return items.count }
+    let folder = BookmarkFoldersStore.shared.folders.first { $0.id == bookmark.id } ?? bookmark
+    return max(items.count, LocalBookmarkHome.count(of: folder) - takenOut.count)
+  }
+
   init(bookmark: Bookmark, itemsService: VideoContentService, errorHandler: ErrorHandler) {
     self.contentService = itemsService
     self.bookmark = bookmark
@@ -43,10 +54,16 @@ class BookmarkModel: ObservableObject {
     assembleItems()
     WorkerTitles.followLateNames(in: self, \.serverItems)
       .store(in: &bag)
-    LocalBookmarkStore.shared.$records.dropFirst().map { _ in }
-      .merge(with: BookmarkFoldersStore.shared.$folders.dropFirst().map { _ in })
+    LocalBookmarkStore.shared.$records.dropFirst()
       .receive(on: RunLoop.main)
-      .sink { [weak self] in self?.assembleItems() }
+      .sink { [weak self] _ in self?.assembleItems() }
+      .store(in: &bag)
+    BookmarkFoldersStore.shared.$folders.dropFirst()
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in
+        self?.takenOut = []
+        self?.assembleItems()
+      }
       .store(in: &bag)
   }
 
@@ -67,8 +84,10 @@ class BookmarkModel: ObservableObject {
     let inFolder = folderIDs.contains(bookmark.id)
     let listed = serverItems.contains { $0.id == itemID }
     if !inFolder, listed {
+      takenOut.insert(itemID)
       serverItems.removeAll { $0.id == itemID }
     } else if inFolder, !listed {
+      takenOut.remove(itemID)
       Task { await reload() }
     }
   }
