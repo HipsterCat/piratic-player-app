@@ -1902,6 +1902,8 @@ class HomeCatalog {
     if includesWatchNowExtras, service == nil, authState.userState == .authorized {
       TopShelfPublisher.publish(rows: assembled, store: store)
     }
+#elseif os(iOS) || os(macOS)
+    if includesWatchNowExtras, service == nil { WidgetPublisher.setNeedsUpdate() }
 #endif
   }
 
@@ -1935,6 +1937,8 @@ class HomeCatalog {
     TopShelfPublisher.publishGuest(continueWatching: paintedContinueWatchingCards(),
                                    bookmarks: LocalBookmarkStore.shared.bookmarks,
                                    rows: guestRows, store: store)
+#elseif os(iOS) || os(macOS)
+    if includesWatchNowExtras, service == nil { WidgetPublisher.setNeedsUpdate() }
 #endif
   }
 

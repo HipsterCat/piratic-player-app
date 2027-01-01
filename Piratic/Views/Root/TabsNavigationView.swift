@@ -124,7 +124,7 @@ struct TabsNavigationView: View {
   /// sidebar. Written only from Settings, so observing it rebuilds nothing else.
   @AppStorage(TVNavigationStyle.storageKey) private var tvNavigationStyleRaw = TVNavigationStyle.tabBar.rawValue
 #endif
-#if !os(tvOS)
+#if os(iOS) || os(visionOS)
   @State private var newFolderPrompt = false
   @State private var newFolderName = ""
 #endif
@@ -273,6 +273,9 @@ struct TabsNavigationView: View {
         if phase == .background {
           NewEpisodesBackgroundRefresh.schedule()
           AppAbsence.left()
+#if os(iOS) || os(macOS)
+          WidgetPublisher.update()
+#endif
         }
         if phase == .active {
           Task {
@@ -677,7 +680,6 @@ struct TabsNavigationView: View {
       }
       .listStyle(.sidebar)
       .environment(\.symbolVariants, .none)
-      .newBookmarkFolderPrompt(isPresented: $newFolderPrompt, name: $newFolderName, create: createFolder)
         // Under the list, not over it: an inset let the last folder scroll beneath it.
         MacSidebarAccount(userService: appContext.userService)
       }
@@ -887,17 +889,8 @@ struct TabsNavigationView: View {
       }
       ForEach(places.filter { !leading.contains($0) }) { macLibraryRow($0, editing: editing) }
     } header: {
-      MacSidebarHeader(title: "Library".localized, group: .library, edit: macSidebarEdit) {
-        // Mail's «new folder»: the folders are kino.pub's.
-        if hasSource {
-          Button("New Folder", systemImage: BookmarkFolderMenu.newFolderGlyph) {
-            newFolderName = ""
-            newFolderPrompt = true
-          }
-          .labelStyle(.iconOnly)
-          .help(Text("New Folder".localized))
-        }
-      }
+      // No «New Folder» here (Sasha, 2027-01-01): it is in a title's bookmark menu.
+      MacSidebarHeader(title: "Library".localized, group: .library, edit: macSidebarEdit)
     }
   }
 
@@ -981,10 +974,7 @@ struct TabsNavigationView: View {
                                 editing: Bool) -> some View {
     HStack(spacing: 6) {
       if editing {
-        Toggle(title, isOn: isOn ?? .constant(true))
-          .toggleStyle(.checkbox)
-          .labelsHidden()
-          .disabled(isOn == nil)
+        MacSidebarTick(title: title, isOn: isOn)
       }
       row
     }
@@ -1970,7 +1960,7 @@ struct TabsNavigationView: View {
   }
 #endif
 
-#if !os(tvOS)
+#if os(iOS) || os(visionOS)
   /// Mail's «New Folder»: a kino.pub bookmark folder, then selected in the sidebar.
   private func createFolder(named name: String) {
     let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -3761,14 +3751,30 @@ private struct MacSidebarEditScope<Content: View>: View {
   var body: some View { content(edit.group == group) }
 }
 
-/// A section's name, with Edit / Done and what else the section has at the trailing end only
-/// while the pointer is over the header, in the header's own style: plain, secondary, no
-/// button chrome. Shown throughout while editing.
-private struct MacSidebarHeader<Accessory: View>: View {
+/// A row's tick in Edit, in the viewer's own accent: the app's monochrome tint draws it grey,
+/// as if disabled. On the highlighted row the accent's box is lost in the highlight, and the
+/// monochrome one is white there (Sasha, 2027-01-01). Dimmed where `isOn` is nil.
+private struct MacSidebarTick: View {
+  let title: String
+  let isOn: Binding<Bool>?
+  @Environment(\.backgroundProminence) private var backgroundProminence
+
+  var body: some View {
+    Toggle(title, isOn: isOn ?? .constant(true))
+      .toggleStyle(.checkbox)
+      .labelsHidden()
+      .tint(backgroundProminence == .increased ? .primary : nil)
+      .disabled(isOn == nil)
+  }
+}
+
+/// A section's name, with Edit / Done at the trailing end only while the pointer is over the
+/// header, in the header's own style: plain, no button chrome, no colour of its own (secondary
+/// came out darker than the name and read as bolder). Shown throughout while editing.
+private struct MacSidebarHeader: View {
   let title: String
   let group: SidebarPlace.Group
   let edit: MacSidebarEdit
-  @ViewBuilder var accessory: () -> Accessory
   @State private var hovered = false
 
   var body: some View {
@@ -3777,33 +3783,23 @@ private struct MacSidebarHeader<Accessory: View>: View {
     HStack(spacing: 8) {
       Text(title)
       Spacer()
-      Group {
-        accessory()
-        Button(editing ? "Done".localized : "Edit".localized) {
-          // No animation: the list would fade every row out and back in.
-          var instant = Transaction()
-          instant.disablesAnimations = true
-          withTransaction(instant) { edit.group = editing ? nil : group }
-        }
+      Button(editing ? "Done".localized : "Edit".localized) {
+        // No animation: the list would fade every row out and back in.
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) { edit.group = editing ? nil : group }
       }
       .buttonStyle(.plain)
-      .foregroundStyle(.secondary)
       .opacity(shown ? 1 : 0)
       .allowsHitTesting(shown)
     }
-    // The header runs to the column's edge; the buttons sit in from it.
+    // The header runs to the column's edge; the button sits in from it.
     .padding(.trailing, 8)
     .contentShape(Rectangle())
     .onHover { hovered = $0 }
-    // A touch has no hover: a finger's tap on the header shows the buttons without pressing
-    // them (HIG Pointing devices › Touch support for hidden controls: Finder's sidebar).
+    // A touch has no hover: a finger's tap on the header shows the button without pressing
+    // it (HIG Pointing devices › Touch support for hidden controls: Finder's sidebar).
     .onDirectTouchTap { hovered = true }
-  }
-}
-
-extension MacSidebarHeader where Accessory == EmptyView {
-  init(title: String, group: SidebarPlace.Group, edit: MacSidebarEdit) {
-    self.init(title: title, group: group, edit: edit) { EmptyView() }
   }
 }
 #endif
