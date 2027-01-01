@@ -66,7 +66,7 @@ final class APIHostPoolTests: XCTestCase {
   func testConfiguredPrimaryComesBeforeTheFallbacks() {
     let pool = APIHostPool(primary: URL(string: "https://api.service-kp.com/")!, defaults: .suite(suite))
     XCTAssertEqual(pool.hosts.map(\.label), [
-      "api.service-kp.com", "api.srvkp.com", "kino.watch/api", "api.alador.space",
+      "api.service-kp.com", "api.srvkp.com", "kino.watch/api", "api.srvkp.net", "api.alador.space",
       "api.teleos.club", "api.soi.lat", "api.boramoraboom.ru"
     ])
     XCTAssertEqual(pool.current.label, "api.service-kp.com")
@@ -259,7 +259,7 @@ final class APIHostPoolTests: XCTestCase {
     for host in established { session.replies[host] = .status(503) }
 
     _ = try await client.performRequest(with: ReadRequest(), decodingType: Probe.self)
-    XCTAssertEqual(session.asked.last?.host, "api.alador.space")
+    XCTAssertEqual(session.asked.last?.host, "api.srvkp.net")
     pool.select(pool.hosts[3])
 
     let writesAndOAuth: [any Endpoint] = [
@@ -273,7 +273,7 @@ final class APIHostPoolTests: XCTestCase {
     session.replies["api.service-kp.com"] = .status(200)
     _ = try await client.performRequest(with: writesAndOAuth[0], decodingType: Probe.self)
     XCTAssertEqual(session.asked.last?.host, "api.service-kp.com")
-    XCTAssertEqual(pool.current.label, "api.alador.space")
+    XCTAssertEqual(pool.current.label, "api.srvkp.net")
   }
 
   func testADeviceLeftOnAMirrorByTheOldRuleReturns() async throws {

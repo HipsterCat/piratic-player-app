@@ -181,57 +181,6 @@ public final class CatalogTitlesClient: Sendable {
     return out
   }
 
-  /// How big a series is, all its seasons together.
-  public struct SeriesTotals: Hashable, Sendable, Codable {
-    public let seasons: Int?
-    public let episodes: Int?
-
-    public init(seasons: Int?, episodes: Int?) {
-      self.seasons = seasons
-      self.episodes = episodes
-    }
-  }
-
-  /// kino.pub cards → the series they are, by season and episode count (`GET /v2/titles`).
-  /// A film, and a card the worker holds nothing for, are absent. Nil when some of them could
-  /// not be asked.
-  public func seriesTotals(kinopub ids: [Int]) async -> [Int: SeriesTotals]? {
-    let unique = Array(Set(ids.filter { $0 > 0 })).sorted()
-    guard !unique.isEmpty else { return [:] }
-    guard let base = configuration.proxyBaseURL else { return nil }
-    var out: [Int: SeriesTotals] = [:]
-    for start in stride(from: 0, to: unique.count, by: Self.rowBatch) {
-      let joined = unique[start..<min(start + Self.rowBatch, unique.count)].map(String.init).joined(separator: ",")
-      guard var components = URLComponents(url: base.appending(path: "v2/titles"), resolvingAgainstBaseURL: false)
-      else { return nil }
-      components.queryItems = [URLQueryItem(name: "kinopub", value: joined)]
-      guard let url = components.url else { return nil }
-      let entry = await cache.deduped(key: "v2/titles/kinopub/\(joined)", ttl: Self.ttl) { [client] in
-        (try? await client.getData(url: url, cachePolicy: .reloadIgnoringLocalCacheData)).map { MetadataCache.Entry(payload: $0) }
-      }
-      guard let found = entry.flatMap({ Self.seriesTotals($0.payload) }) else { return nil }
-      out.merge(found) { _, new in new }
-    }
-    return out
-  }
-
-  static func seriesTotals(_ data: Data) -> [Int: SeriesTotals]? {
-    struct Body: Decodable {
-      struct Row: Decodable {
-        let query: String?
-        let tv: SeriesTotals?
-      }
-      let results: [Row]
-    }
-    guard let body = try? JSONDecoder().decode(Body.self, from: data) else { return nil }
-    let prefix = "kinopub:"
-    return Dictionary(body.results.compactMap { row in
-      guard let query = row.query, query.hasPrefix(prefix), let id = Int(query.dropFirst(prefix.count)),
-            let totals = row.tv, totals.seasons ?? 0 > 0 || totals.episodes ?? 0 > 0 else { return nil }
-      return (id, totals)
-    }, uniquingKeysWith: { first, _ in first })
-  }
-
   private func rows(_ keys: [String], language: MediaLanguage) async -> [ListTitle]? {
     guard let base = configuration.proxyBaseURL,
           var components = URLComponents(url: base.appending(path: "v2/titles"), resolvingAgainstBaseURL: false)
@@ -855,6 +804,8 @@ public final class CatalogTitlesClient: Sendable {
   public struct SearchPage: Sendable {
     public let titles: [ListTitle]
     public let people: [SearchPerson]
+    /// Titles of Кинопаб that TMDB does not have, which a pasted link or a number named.
+    public let catalog: [CatalogTitle]
     public let totalPages: Int
     /// How many the worker says the query found, people included. A service's own search
     /// counts only the page it answers with.
@@ -882,6 +833,7 @@ public final class CatalogTitlesClient: Sendable {
     let body = try? JSONDecoder().decode(SearchBody.self, from: data)
     return SearchPage(titles: titles.map(Self.latinOrOriginal),
                       people: Self.people(body?.results ?? []),
+                      catalog: Self.searchCatalog(data),
                       totalPages: body?.total_pages ?? 1,
                       totalResults: body?.total_results)
   }
@@ -909,6 +861,11 @@ public final class CatalogTitlesClient: Sendable {
     guard needsEnglishName(title), let original = title.originalTitle, !original.isEmpty else { return title }
     let probe = title.renamed(original)
     return needsEnglishName(probe) ? title : probe
+  }
+
+  static func searchCatalog(_ data: Data) -> [CatalogTitle] {
+    struct Body: Decodable { let catalog: [CatalogTitle]? }
+    return ((try? JSONDecoder().decode(Body.self, from: data))?.catalog ?? []).filter { !$0.kinopubIDs.isEmpty }
   }
 
   static func people(_ results: [SearchBody.Result]) -> [SearchPerson] {
