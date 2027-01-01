@@ -41,10 +41,11 @@ enum SettingsDetailRoute: Hashable {
   case languageList(PlaybackLanguageList.Kind)
   /// Downloads › the dubs and subtitles a download takes along.
   case downloadLanguages
-#if !os(macOS)
-  /// About › its pages; the Mac shows them in the info popup.
-  case whatsNew
+  /// About › where the metadata comes from.
   case dataSources
+#if !os(macOS)
+  /// About › its texts; the Mac shows them in the info popup.
+  case whatsNew
   case licenses
 #endif
 #if DEBUG

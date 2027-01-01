@@ -501,13 +501,15 @@ struct SettingsRootView: View {
 #if os(iOS) || os(visionOS)
         .navigationTitle("DownloadsSettings_Languages")
 #endif
+    case .dataSources:
+      DataSourcesPage()
+#if !os(macOS)
+        .navigationTitle("Data sources")
+#endif
 #if !os(macOS)
     case .whatsNew:
       WhatsNewPage()
         .navigationTitle("What's new")
-    case .dataSources:
-      DataSourcesPage()
-        .navigationTitle("Data sources")
     case .licenses:
       AboutTextPage { OpenSourceLicensesView() }
         .navigationTitle("Licenses")
@@ -561,6 +563,7 @@ struct SettingsRootView: View {
     case .titleInfoStrip: return "Age rating badge"
     case .languageList(let kind): return kind.titleKey
     case .downloadLanguages: return "DownloadsSettings_Languages"
+    case .dataSources: return "Data sources"
 #if DEBUG
     case .streamSurvey: return "Stream survey"
     case .uiLab(let chrome): return LocalizedStringKey(chrome.windowTitle)

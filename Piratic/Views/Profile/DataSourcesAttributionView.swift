@@ -36,31 +36,10 @@ private struct DataSourceLink: View {
   }
 }
 
-#if os(macOS)
-/// The info popup's text.
-struct DataSourcesAttributionView: View {
-  var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
-      ForEach(DataSourceCredit.current) { credit in
-        VStack(alignment: .leading, spacing: 4) {
-          Text(credit.name)
-            .font(.headline)
-            .foregroundStyle(Color.Piratic.text)
-          Text(credit.text)
-            .foregroundStyle(Color.Piratic.subtitle)
-            .fixedSize(horizontal: false, vertical: true)
-          if let host = credit.host { DataSourceLink(host: host) }
-        }
-      }
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-  }
-}
-#else
 /// Settings › About › Data sources.
 struct DataSourcesPage: View {
   var body: some View {
-    List {
+    Form {
       ForEach(DataSourceCredit.current) { credit in
         Section(credit.name) {
           Text(credit.text)
@@ -71,7 +50,7 @@ struct DataSourcesPage: View {
         }
       }
     }
+    .formStyle(.grouped)
   }
 }
-#endif
 #endif

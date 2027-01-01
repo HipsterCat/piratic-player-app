@@ -4,7 +4,8 @@
 //
 //  About on iOS, iPadOS and macOS (tvOS draws the same rows in TVSettingKit,
 //  `TVSettingsCatalog.aboutSections`): the app's icon, the version as plain text; What's
-//  New, the data sources and the licences are pages on iOS, the shared info popup on the Mac.
+//  New, the data sources and the licences are pages (on the Mac the first and the last are
+//  the shared info popup).
 //
 
 import PiraticMedia
@@ -19,7 +20,6 @@ struct AboutView: View {
   )
   @State private var showsHistory = false
   @State private var showsLicenses = false
-  @State private var showsSources = false
 #endif
 #if DEBUG
   private let look = AboutLook(rawValue: UserDefaults.standard.string(forKey: "PIRATICAboutLook") ?? "") ?? .icon
@@ -45,13 +45,24 @@ struct AboutView: View {
           macButtons
         }
       case .banner:
+#if os(macOS)
+        // A grouped row keeps its own insets and fill on the Mac: the banner is the header.
+        Section {
+          versionRows
+        } header: {
+          AboutBannerHeader()
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.bottom, 12)
+        } footer: {
+          macButtons
+        }
+#else
         Section {
           AboutBannerHeader()
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.black)
-        } footer: {
-          macButtons
         }
+#endif
       }
 
 #if !os(macOS)
@@ -91,10 +102,7 @@ struct AboutView: View {
         .infoPopup(Text("What's new"), isPresented: $showsHistory) {
           ChangelogHistory(languageCode: selectedLanguage)
         }
-      Button("Data sources") { showsSources = true }
-        .infoPopup(Text("Data sources"), isPresented: $showsSources) {
-          DataSourcesAttributionView()
-        }
+      NavigationLink("Data sources", value: SettingsDetailRoute.dataSources)
       Button("Licenses") { showsLicenses = true }
         .infoPopup(Text("Licenses"), isPresented: $showsLicenses) {
           OpenSourceLicensesView()
@@ -203,6 +211,7 @@ private struct AboutBannerHeader: View {
       Text(verbatim: Bundle.main.appDisplayName)
         .font(.title.weight(.bold))
         .foregroundStyle(.white)
+#if !os(macOS)
       Group {
         Text("Version \(AboutVersion.number)")
         if let builtAt = AboutVersion.builtAt { Text(verbatim: builtAt) }
@@ -210,6 +219,7 @@ private struct AboutBannerHeader: View {
       .font(.subheadline)
       .foregroundStyle(.white.opacity(0.65))
       .textSelection(.enabled)
+#endif
     }
     .frame(maxWidth: .infinity)
     .padding(.vertical, 24)
