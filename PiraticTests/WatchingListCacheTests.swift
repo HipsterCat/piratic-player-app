@@ -790,8 +790,9 @@ final class KinopubRequestBudgetTests: XCTestCase {
     let fiveHours = start.addingTimeInterval(5 * 60 * 60)
     cache.store(item(id: 7), id: 7, version: "4/10/6", payloadAt: start, now: fiveHours)
     XCTAssertNotNil(cache.item(id: 7, version: "4/10/6", now: fiveHours))
-    XCTAssertNil(cache.item(id: 7, version: "4/10/6",
-                            now: start.addingTimeInterval(ContinueWatchingDetailCache.maxAge + 1)))
+    let limit = start.addingTimeInterval(ContinueWatchingDetailCache.payloadMaxAge)
+    XCTAssertEqual(cache.kept(id: 7, now: limit)?.payloadAt, start)
+    XCTAssertNil(cache.kept(id: 7, now: limit.addingTimeInterval(1)), "the new marks don't make the payload younger")
   }
 
   func testMarksOnlyWhileTheEpisodesStand() {
