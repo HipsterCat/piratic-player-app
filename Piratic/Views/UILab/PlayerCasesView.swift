@@ -62,9 +62,6 @@ struct PlayerCasesView: View {
         .id(token)
       }
     }
-#else
-    // The Settings stacks register no `Route` destinations of their own.
-    .appRouteDestinations()
 #endif
     .task {
       if model.cases.allSatisfy({ $0.playable == nil }) {

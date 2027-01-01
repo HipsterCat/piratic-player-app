@@ -9,6 +9,7 @@
 //  (`PosterSelectionView` / `PosterGridView`, github.com/samuelhe52/AniShelf).
 //
 
+import KinoPubBackend
 import SwiftUI
 import ImageIO
 import UniformTypeIdentifiers
@@ -1431,6 +1432,8 @@ enum WorkerAdminErrorText {
     if WorkerImageAdminClient.isHostUnreachable(error) {
       return String(localized: "This network won’t let the app reach the Piratic server. Try another network or a VPN.")
     }
+    // A dropped request is nobody's answer: never the system's «cancelled».
+    if error.isCancellation { return "Check your connection and try again.".localized }
     return error.localizedDescription
   }
 }

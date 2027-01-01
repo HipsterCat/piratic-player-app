@@ -225,7 +225,7 @@ final class RememberedSourcePlayback {
       for server in known where !server.items(season: numbers?.season, episode: numbers?.episode).isEmpty {
         let id = server.source.kind.rawValue
         guard kinds.insert(id).inserted else { continue }
-        found.append(.init(id: id, title: String(format: String(localized: "Player_FailurePlayOn"), server.source.kind.title),
+        found.append(.init(id: id, title: String(format: String(localized: "Player_FailurePlayOn"), server.source.label),
                            needsPick: true) {
           self.title.resolver.setServerTitles(known)
           switch await self.play(from: id, numbers) {

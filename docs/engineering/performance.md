@@ -333,8 +333,8 @@ window at −5000, −5000, trailer playing before the first pass, copies in tur
 
 - The 70 ms was not the banner but its trailer: scrolled half out, `HomeHeroTrailer.playing` went nil
   on the Mac, so the `AVPlayerView` was taken out, and coming back made a new one (`AVPlayerView`'s
-  own controller, its layers, a wait for the media server). It stays in now, paused and transparent
-  (`HeroVideoSource.mounted`, `TrailerCropHostView.isVideoShown`); nothing plays out of sight.
+  own controller, its layers, a wait for the media server). It stays in now, paused on its frame
+  (`HeroVideoSource.mounted`, `TrailerCropHostView.isResting`); nothing plays out of sight.
 - Left: about 210 M there, a third of it AppKit laying the toolbar out for the trailer's two buttons.
   The 38 ms frames have no more instructions than the rest: they wait, for what was not caught.
 - The way down is unchanged, 32–41 ms at 204 pt: two thirds of it is `AVPlayerItem.currentTime`

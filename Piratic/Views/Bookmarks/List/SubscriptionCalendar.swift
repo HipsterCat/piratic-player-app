@@ -155,7 +155,7 @@ final class SubscriptionCalendar {
       return WidgetFeed.Series(itemID: id, title: title, poster: poster.flatMap(URL.init(string:)), left: left,
                                newest: answer?.newestOut(now: now),
                                coming: isLocal ? answer?.comingOut(after: now) ?? [] : [],
-                               link: TopShelfLink.title(id).url)
+                               link: TopShelfLink.title(id).url, isShow: EpisodeNoun.of(id) == .issue)
     }
     let follows = LocalFollowStore.shared.follows
     let refs = Dictionary(follows.map { ($0.itemID, Self.ref($0)) }, uniquingKeysWith: { a, _ in a })
@@ -444,7 +444,7 @@ final class SubscriptionCalendar {
                          itemID: itemID, isSeries: true, viewerState: ViewerState(isFollowing: true),
                          primaryAction: .openDetail)
     card.fallbackLandscapeURL = posterURL
-    card.release = cardRelease(release)
+    card.release = cardRelease(release, noun: card.episodeNoun)
     return card
   }
 
@@ -459,23 +459,23 @@ final class SubscriptionCalendar {
 #endif
   }
 
-  static func cardRelease(_ release: CalendarRelease) -> MediaCardRelease? {
+  static func cardRelease(_ release: CalendarRelease, noun: EpisodeNoun = .episode) -> MediaCardRelease? {
     guard let first = release.episodes.first else { return nil }
     guard release.episodes.count > 1 else {
       // Settings › Spoilers: an episode ahead keeps its name to itself (its frame is held
       // back by the card, `EpisodeSpoilers.hidesPointerStill`).
       let name = EpisodeSpoilers.hidesTitles ? nil : first.title()
       return MediaCardRelease(day: release.day,
-                              episode: EpisodeText(season: first.season, number: first.episode).formatted(.short),
+                              episode: EpisodeText(season: first.season, number: first.episode, noun: noun).formatted(.short),
                               name: name,
-                              shortEpisode: EpisodeText(season: nil, number: first.episode).formatted(.short))
+                              shortEpisode: EpisodeText(season: nil, number: first.episode, noun: noun).formatted(.short))
     }
     // «1–8 серии»: which ones, not how many. «8 серий» was read as the eighth (Sasha, 2026-12-23).
     let last = release.episodes[release.episodes.count - 1]
     let isRun = first.season == last.season && last.episode - first.episode == release.episodes.count - 1
     let count = isRun
-      ? String(format: "Library_EpisodeRange".localized, first.episode, last.episode)
-      : String.localizedStringWithFormat("NewEpisodesCount".localized, release.episodes.count)
+      ? String(format: "Library_EpisodeRange".localized(noun), first.episode, last.episode)
+      : String.localizedStringWithFormat("NewEpisodesCount".localized(noun), release.episodes.count)
     return MediaCardRelease(day: release.day,
                             episode: "\(SeasonText(first.season).formatted(.short)), \(count)",
                             shortEpisode: count)

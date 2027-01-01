@@ -72,6 +72,8 @@ struct TitleMenuItems: View {
   let actions: TitleMenuActions
   @Environment(\.openURL) private var openURL
 
+  private var noun: EpisodeNoun { model.hero.mediaItem.episodeNoun }
+
   var body: some View {
     if state.canRate || state.rateWaits {
       Button(action: actions.rate) { RateLabel(score: state.ownScore) }
@@ -80,7 +82,7 @@ struct TitleMenuItems: View {
     markItems
     if let id = state.autoDownloadID {
       Toggle(isOn: AutoDownloads.shared.binding(for: id)) {
-        Label("Download New Episodes", systemImage: "arrow.down.circle.dotted")
+        Label("Download New Episodes".localized(noun), systemImage: "arrow.down.circle.dotted")
       }
       Divider()
     }
@@ -141,11 +143,11 @@ struct TitleMenuItems: View {
       markRow
       Divider()
     case .episode(let season, let number, let seasonCount, let wider):
-      let episodeLabel = EpisodeText(season: season, number: number, seasonCount: seasonCount)
+      let episodeLabel = EpisodeText(season: season, number: number, seasonCount: seasonCount, noun: noun)
         .text(for: .contextMenu)
       Menu {
         Button { model.toggleWatched() } label: {
-          Label("Menu_ThisEpisode", systemImage: "checkmark")
+          Label("Menu_ThisEpisode".localized(noun), systemImage: "checkmark")
           Text(verbatim: episodeLabel)
         }
         if wider.season {
@@ -161,7 +163,7 @@ struct TitleMenuItems: View {
             guard let primary = model.hero.mediaItem.primaryEpisode else { return }
             model.markWatched(upTo: primary.1, in: primary.0)
           } label: {
-            Label("Menu_UpToHere", systemImage: "checkmark.circle")
+            Label("Menu_UpToHere".localized(noun), systemImage: "checkmark.circle")
             Text(verbatim: episodeLabel)
           }
         }

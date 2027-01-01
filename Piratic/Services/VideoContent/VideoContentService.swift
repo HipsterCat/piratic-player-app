@@ -173,7 +173,8 @@ struct VideoContentServiceMock: VideoContentService {
     guard let data = bookmarkItems?(id, page ?? 1) else { return BookmarkFolderItemsData(items: []) }
     if let folderID = Int(id) {
       let membership = BookmarkMembershipStore.shared
-      membership.note(folderID: folderID, itemIDs: data.items.map(\.id), pagination: data.pagination,
+      membership.note(folderID: folderID, itemIDs: data.items.map(\.id),
+                      createdAt: Dictionary(data.items.map { ($0.id, $0.createdAt) }, uniquingKeysWith: max), pagination: data.pagination,
                       askedAt: Date(), epoch: membership.epoch)
     }
     return data

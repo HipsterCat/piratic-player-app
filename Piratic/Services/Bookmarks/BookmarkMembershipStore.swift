@@ -77,6 +77,13 @@ final class BookmarkMembershipStore: Sendable {
     var titles: Set<Int> = []
     /// The folder's `updated` and count when all of it was last read (`BookmarkFolderIndex`).
     var stamp: String?
+    /// The titles as kino.pub lists them, newest bookmark first.
+    var order: [Int]?
+    /// A title was bookmarked no earlier than this: it was not on kino.pub before
+    /// (`created_at`), or not in the folder when that was last read.
+    var notBefore: [Int: Double]?
+    /// When every title of the folder was last known.
+    var readAt: Date?
   }
 
   fileprivate struct Walk {
@@ -84,6 +91,7 @@ final class BookmarkMembershipStore: Sendable {
     var nextPage: Int
     var startedAt: Date
     var titles: Set<Int>
+    var order: [Int] = []
   }
 
   private let state: Mutex<State>
@@ -189,11 +197,15 @@ final class BookmarkMembershipStore: Sendable {
 
   /// One page of a folder, as kino.pub just listed it: its titles are in the folder. Once
   /// every page has been read in order, titles the folder no longer lists leave it. A title
-  /// changed on this device around `askedAt` keeps that change.
-  func note(folderID: Int, itemIDs: [Int], pagination: Pagination?, askedAt: Date, epoch: Int) {
+  /// changed on this device around `askedAt` keeps that change. `createdAt`: when each title
+  /// came to kino.pub.
+  func note(folderID: Int, itemIDs: [Int], createdAt: [Int: Int] = [:], pagination: Pagination?,
+            askedAt: Date, epoch: Int) {
     let changed = state.withLock { state -> Bool in
       guard state.epoch == epoch else { return false }
       let before = state.listings[folderID]
+      state.listings[folderID, default: Listing()].place(itemIDs, createdAt: createdAt,
+                                                         isFirstPage: (pagination?.current ?? 1) <= 1)
       for id in itemIDs where !state.isSettling(id, at: askedAt) {
         state.listings[folderID, default: Listing()].titles.insert(id)
         state.map[id]?.insert(folderID)
@@ -204,6 +216,8 @@ final class BookmarkMembershipStore: Sendable {
           state.listings[folderID]?.titles.remove(id)
           state.map[id]?.remove(folderID)
         }
+        state.listings[folderID]?.order = whole.order
+        state.listings[folderID]?.notBefore?.keep(only: Set(whole.order))
       }
       return state.listings[folderID] != before
     }
@@ -214,16 +228,39 @@ final class BookmarkMembershipStore: Sendable {
     state.withLock { $0.listings[id]?.titles ?? [] }
   }
 
+  /// Nil for a folder never read whole, and for one read before the order was kept.
   func stamp(ofFolder id: Int) -> String? {
-    state.withLock { $0.listings[id]?.stamp }
+    state.withLock { state in
+      state.listings[id].flatMap { $0.readAt == nil ? nil : $0.stamp }
+    }
   }
 
-  func setStamp(_ stamp: String, forFolder id: Int, epoch: Int) {
+  func setStamp(_ stamp: String, forFolder id: Int, epoch: Int, now: Date = Date()) {
     state.withLock { state in
       guard state.epoch == epoch else { return }
       state.listings[id, default: Listing()].stamp = stamp
+      state.listings[id]?.readAt = now
     }
     scheduleSave()
+  }
+
+  /// When each title of these folders was bookmarked, as far as it can be told
+  /// (`BookmarkDateOrder.dates`). In several folders: the newest. `folders` nil: all of them.
+  func bookmarkDates(in folders: Set<Int>?, updated: [Int: Date]) -> [Int: Date] {
+    let (listings, known) = state.withLock { ($0.listings, $0.addedAt) }
+    var folderCount: [Int: Int] = [:]
+    for listing in listings.values { for id in listing.titles { folderCount[id, default: 0] += 1 } }
+    var result: [Int: Date] = [:]
+    for (folderID, listing) in listings where folders?.contains(folderID) ?? true {
+      let dates = BookmarkDateOrder.dates(
+        order: (listing.order ?? []).filter(listing.titles.contains),
+        notBefore: listing.notBefore ?? [:], known: known,
+        // The date of a title in two folders is that of the last one: it says nothing of the
+        // titles around it in the other.
+        isAnchor: { folderCount[$0] == 1 }, updated: updated[folderID])
+      result.merge(dates, uniquingKeysWith: max)
+    }
+    return result
   }
 
   /// Folders deleted since (on any device) hold nothing any more.
@@ -297,6 +334,32 @@ final class BookmarkMembershipStore: Sendable {
   }
 }
 
+private extension BookmarkMembershipStore.Listing {
+  /// A page's titles into the folder's order, before they join `titles`.
+  mutating func place(_ itemIDs: [Int], createdAt: [Int: Int], isFirstPage: Bool) {
+    let old = order ?? []
+    if isFirstPage {
+      let page = Set(itemIDs)
+      order = itemIDs + old.filter { !page.contains($0) }
+    } else {
+      let placed = Set(old)
+      order = old + itemIDs.filter { !placed.contains($0) }
+    }
+    var bounds = notBefore ?? [:]
+    for id in itemIDs {
+      let isNew = !titles.contains(id)
+      let bound = [bounds[id], createdAt[id].map(Double.init), isNew ? readAt?.timeIntervalSince1970 : nil]
+        .compactMap { $0 }.max()
+      if let bound, bound > 0 { bounds[id] = bound }
+    }
+    notBefore = bounds
+  }
+}
+
+private extension Dictionary where Key == Int {
+  mutating func keep(only ids: Set<Int>) { self = filter { ids.contains($0.key) } }
+}
+
 private extension BookmarkMembershipStore.State {
   /// The folder read whole, once `pagination` says this was the last page of a read that
   /// started at the first and missed none.
@@ -308,12 +371,69 @@ private extension BookmarkMembershipStore.State {
     }
     guard var walk = walks[folderID], walk.nextPage == max(1, pagination.current),
           walk.perPage == pagination.perpage else { return nil }
+    walk.order += itemIDs.filter { !walk.titles.contains($0) }
     walk.titles.formUnion(itemIDs)
     walk.nextPage += 1
     walks[folderID] = walk
     guard pagination.current >= pagination.total else { return nil }
     walks[folderID] = nil
     return walk
+  }
+}
+
+// MARK: - Order by date
+
+/// «Дата добавления» for a list that is kino.pub's bookmarks and the device's together. The
+/// device's have dates; kino.pub sends none, only the order within a folder. The device's used
+/// to stand above all of kino.pub's, films years from release over what was bookmarked
+/// yesterday (Sasha, 2027-01-01).
+enum BookmarkDateOrder {
+  /// A date for each title of a folder listed newest first. Exact for what was added on this
+  /// device (`known`) and for the folder's first title, added when the folder was last
+  /// `updated`. For the rest the latest date it cannot be older than: its own `notBefore` and
+  /// those of everything bookmarked before it.
+  static func dates(order: [Int], notBefore: [Int: Double], known: [Int: Date],
+                    isAnchor: (Int) -> Bool = { _ in true }, updated: Date?) -> [Int: Date] {
+    var result: [Int: Date] = [:]
+    var bound: Date?
+    func raise(_ date: Date?) {
+      if let date { bound = bound.map { max($0, date) } ?? date }
+    }
+    for (index, id) in order.enumerated().reversed() {
+      raise(notBefore[id].map(Date.init(timeIntervalSince1970:)))
+      if let date = known[id] {
+        if isAnchor(id) { raise(date) }
+        result[id] = date
+        continue
+      }
+      if index == 0 { raise(updated) }
+      result[id] = bound ?? .distantPast
+    }
+    return result
+  }
+
+  /// Both lists as one, newest first. `server` may be the first pages only: what is older than
+  /// a title still to come waits for it, so a page loaded later never lands above the viewer.
+  static func merged<T>(server: [T], device: [(element: T, date: Date)], dates: [Int: Date],
+                        isWhole: Bool, id: (T) -> Int) -> [T] {
+    // No dates yet (the folder was last read by an older version): the old order.
+    guard var date = server.compactMap({ dates[id($0)] }).first else {
+      return device.map(\.element) + server
+    }
+    // An undated title stays by the one above it.
+    let dated = server.map { element in
+      date = dates[id(element)] ?? date
+      return (element: element, date: date)
+    }
+    // On one date kino.pub's goes first: its own is «no earlier than».
+    let all = (dated + device).enumerated().sorted { a, b in
+      a.element.date == b.element.date ? a.offset < b.offset : a.element.date > b.element.date
+    }.map(\.element)
+    guard !isWhole else { return all.map(\.element) }
+    let loaded = Set(server.map(id))
+    guard let next = dates.filter({ !loaded.contains($0.key) }).values.max() else { return all.map(\.element) }
+    let ready = all.filter { $0.date >= next }
+    return (ready.isEmpty ? all : ready).map(\.element)
   }
 }
 
@@ -362,11 +482,12 @@ enum BookmarkFolderIndex {
   private static func read(_ folder: Bookmark, content: VideoContentService,
                            membership: BookmarkMembershipStore) async throws {
     let known = membership.titles(inFolder: folder.id)
+    let wasReadWhole = membership.stamp(ofFolder: folder.id) != nil
     for page in 1...pageLimit {
       let data = try await content.fetchBookmarkItems(id: "\(folder.id)", page: page, perPage: perPage)
       guard let pagination = data.pagination, pagination.current < pagination.total else { return }
       // Newest first: a first page we knew, and the right number in all, is our own change.
-      if page == 1, Int(folder.count) == known.count, known.isSuperset(of: data.items.map(\.id)) { return }
+      if page == 1, wasReadWhole, Int(folder.count) == known.count, known.isSuperset(of: data.items.map(\.id)) { return }
     }
   }
 }

@@ -9,6 +9,7 @@
 //
 
 import SwiftUI
+import PiraticUI
 import XCTest
 @testable import Piratic
 
@@ -61,7 +62,8 @@ final class SeasonTabStripTests: XCTestCase {
     XCTAssertEqual(SeasonTab.best.selectedWord?.prefix, "")
     XCTAssertEqual(SeasonTab.best.selectedWord?.suffix, "\u{00A0}" + SeasonTab.best.label)
     XCTAssertNil(SeasonTab.best.status.symbol)
-    XCTAssertEqual(SeasonTab.best.spokenLabel, "EpisodeList_Best".localized)
+    XCTAssertEqual(SeasonTab.best.spokenLabel(.episode), "EpisodeList_Best".localized)
+    XCTAssertEqual(SeasonTab.best.spokenLabel(.issue), "EpisodeList_Best.issue".localized)
   }
 
   /// The star's menu: as they aired, best first, or as last shuffled, with nothing lost when
@@ -86,10 +88,10 @@ final class SeasonTabStripTests: XCTestCase {
 
   /// The glyph alone means nothing spoken, so the pill's label says the status in words.
   func testTheSpokenLabelNamesTheStatusOfWhatCannotBeWatched() {
-    XCTAssertFalse(tab(1, 3).spokenLabel.contains(","))
-    XCTAssertTrue(tab(-1, 8, 8, .soon).spokenLabel.contains(","))
-    XCTAssertTrue(tab(-2, 4, 7, .unavailable).spokenLabel.contains("4"))
-    XCTAssertTrue(tab(-2, 4, 7, .unavailable).spokenLabel.contains("7"))
+    XCTAssertFalse(tab(1, 3).spokenLabel(.episode).contains(","))
+    XCTAssertTrue(tab(-1, 8, 8, .soon).spokenLabel(.episode).contains(","))
+    XCTAssertTrue(tab(-2, 4, 7, .unavailable).spokenLabel(.episode).contains("4"))
+    XCTAssertTrue(tab(-2, 4, 7, .unavailable).spokenLabel(.episode).contains("7"))
   }
 
 #if os(iOS)
@@ -148,6 +150,20 @@ final class SeasonTabStripTests: XCTestCase {
     XCTAssertGreaterThan(run.width, ten.width)
     XCTAssertGreaterThanOrEqual(one.width, SeasonTabMetrics.horizontalPadding * 2,
                                 "a pill's text has padding each side")
+  }
+
+  /// A section's count: one digit stands in a circle at every text size, more in a capsule
+  /// (Sasha, 2027-01-01).
+  func testACountOfOneDigitIsACircle() {
+    func size(_ count: String, _ typeSize: DynamicTypeSize) -> CGSize {
+      let host = UIHostingController(rootView: SectionCountCapsule(count).environment(\.dynamicTypeSize, typeSize))
+      return host.sizeThatFits(in: CGSize(width: 1_920, height: 600))
+    }
+    for typeSize in [DynamicTypeSize.xSmall, .large, .accessibility3] {
+      let one = size("8", typeSize)
+      XCTAssertEqual(one.width, one.height, accuracy: 0.5)
+      XCTAssertGreaterThan(size("24", typeSize).width, one.width)
+    }
   }
 
   /// The line is as tall as a pill: the section header's type plus the platform padding.

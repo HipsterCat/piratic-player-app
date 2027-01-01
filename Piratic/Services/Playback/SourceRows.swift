@@ -37,8 +37,10 @@ struct SourceExtent {
   var seasons: [Int]
   /// Of the season asked about.
   var episodes: Int
+  var noun: EpisodeNoun
 
-  init(_ found: (seasons: [Int], episodes: Int)) {
+  init(_ found: (seasons: [Int], episodes: Int), _ noun: EpisodeNoun) {
+    self.noun = noun
     seasons = found.seasons
     episodes = found.episodes
   }
@@ -49,7 +51,7 @@ struct SourceExtent {
       return String(format: String(localized: "VersionPicker_Seasons"), first, last)
     }
     guard episodes > 0 else { return nil }
-    return String(format: String(localized: "VersionPicker_EpisodeCount"), episodes)
+    return String(format: "VersionPicker_EpisodeCount".localized(noun), episodes)
   }
 }
 
@@ -70,7 +72,7 @@ extension PlaybackResolver {
         if row.status == .missing { missing.append(row) } else { rows.append(row) }
       }
     }
-    add(serverTitles.map { PlaybackSources.of($0.source.kind.rawValue) })
+    add(serverRows.map { PlaybackSources.of($0.id) })
     add(PlaybackSources.services.filter { !$0.isFoundByName })
     // Lampac is a server, not a source: each source it found is its own row, under that
     // service's name and mark (Sasha, 2026-12-13: «это независимые кнопки должны быть»).
