@@ -1144,6 +1144,7 @@ struct NetworkSettingsPane: View {
         checkButton
       }
 #endif
+      PersonalMirrorSection(personal: hosts.personal)
       EncryptedDNSSection()
     }
     .formStyle(.grouped)
