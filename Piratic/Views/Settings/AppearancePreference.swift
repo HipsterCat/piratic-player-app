@@ -38,8 +38,8 @@ enum AppearancePreference: String, CaseIterable, Identifiable, Sendable {
     }
   }
 
-  /// `nil` means follow the system — and means **omit** `.preferredColorScheme`
-  /// entirely (passing `nil` still pinned Dark on tvOS).
+  /// `nil` means follow the system. On tvOS that means **omit** `.preferredColorScheme`
+  /// entirely (passing `nil` still pinned Dark there).
   var preferredColorScheme: ColorScheme? {
     switch self {
     case .system: return nil
@@ -204,6 +204,8 @@ private struct PiraticAppearancePreferenceModifier: ViewModifier {
 #endif
   }
 
+#if os(tvOS)
+  /// On tvOS even `nil` pinned Dark, so System leaves the modifier out.
   @ViewBuilder
   private func apply(_ content: Content) -> some View {
     let preference = AppearancePreference(rawValue: rawValue) ?? .system
@@ -213,8 +215,15 @@ private struct PiraticAppearancePreferenceModifier: ViewModifier {
       content
     }
   }
+#else
+  /// One view for every choice: with an `if` here, going from System to Light or Dark made
+  /// the whole window anew, and Settings closed under the finger that picked the theme.
+  private func apply(_ content: Content) -> some View {
+    force((AppearancePreference(rawValue: rawValue) ?? .system).preferredColorScheme, on: content)
+  }
+#endif
 
-  private func force(_ scheme: ColorScheme, on content: Content) -> some View {
+  private func force(_ scheme: ColorScheme?, on content: Content) -> some View {
     content
 #if os(iOS)
       .modifier(StatusBarOverDarkPage(isLight: scheme == .light))
