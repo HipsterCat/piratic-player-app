@@ -848,6 +848,9 @@ enum TitleImageSource {
     case "simkl": "Simkl"
     case "myshows": "MyShows"
     case "wikidata": "Wikidata"
+    case "wikipedia": "TitleIDs_Wikipedia".localized
+    case "rutube": "Rutube"
+    case "vkvideo": "VK Видео"
     case "tpdb": "ThePosterDB"
     case "upload": String(localized: "Uploaded")
     case "admin": String(localized: "By Link")
