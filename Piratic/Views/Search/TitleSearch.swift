@@ -93,6 +93,8 @@ final class TitleSearch {
   private var searchTask: Task<Void, Never>?
   private var trendingTask: Task<Void, Never>?
   private var trendingLoaded = false
+  /// What «Скрыть аниме» said when they were loaded.
+  private var trendingHidesAnime = false
 
   func item(for card: MediaCard) -> MediaItem? { items[card.id] }
 
@@ -271,7 +273,8 @@ final class TitleSearch {
 
   /// Once a launch: the worker refreshes the list every few hours.
   func loadTrending() {
-    guard !trendingLoaded, trendingTask == nil else { return }
+    let hidesAnime = AnimeVisibility.isHidden
+    guard !trendingLoaded || trendingHidesAnime != hidesAnime, trendingTask == nil else { return }
     trendingTask = Task { [weak self] in
       guard let self else { return }
       let metadata = AppContext.shared.metadataService
@@ -284,7 +287,9 @@ final class TitleSearch {
       trendingFailed = false
       trendingLoaded = true
       trendingPeople = answer.people.map { Self.person($0, images: metadata.images) }
-      trendingCards = answer.titles.map { title in
+      trendingHidesAnime = hidesAnime
+      let titles = hidesAnime ? answer.titles.filter { !$0.isAnime } : answer.titles
+      trendingCards = titles.map { title in
         let entry = HomeCatalog.guestEntry(title, images: metadata.images)
         items[entry.card.id] = entry.item
         keys[entry.card.id] = title.key

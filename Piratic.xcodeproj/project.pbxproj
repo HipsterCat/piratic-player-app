@@ -470,6 +470,7 @@
 		EF0B64A62DE3C989A068DBF8 /* AuthorizationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBF74E8F6ABC303463A4E9D5 /* AuthorizationService.swift */; };
 		F1C1077D8748BE73715E481E /* PlaceholderSettingsPanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDA9952A21443E59651A168F /* PlaceholderSettingsPanes.swift */; };
 		F2745D2CD4B3B4543CAEC317 /* MediaCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEDC729FC6AE061D2CB1411F /* MediaCatalog.swift */; };
+		A1E7D2CD4B3B4543CAEC3A01 /* AnimeVisibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1E7D29FC6AE061D2CB14A02 /* AnimeVisibility.swift */; };
 		F369CD9EE95F01FC4BE274BD /* SubtitleOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF692C03B224A2C16208418E /* SubtitleOverlayView.swift */; };
 		F43C45947DA3CC7D1717A726 /* HLSAssetDownloadManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4362A20869272F24E45029A /* HLSAssetDownloadManager.swift */; };
 		D0A5C2E7B200000000000002 /* SourceDownloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0A5C2E7B200000000000001 /* SourceDownloads.swift */; };
@@ -974,6 +975,7 @@
 		A7D3C10F5B1F4E2C9A60F1B2 /* TitlePageFacts.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TitlePageFacts.swift; sourceTree = "<group>"; };
 		CECB29DEEE7FC49725289C62 /* LibraryCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryCatalog.swift; sourceTree = "<group>"; };
 		CEDC729FC6AE061D2CB1411F /* MediaCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaCatalog.swift; sourceTree = "<group>"; };
+		A1E7D29FC6AE061D2CB14A02 /* AnimeVisibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimeVisibility.swift; sourceTree = "<group>"; };
 		CEDE004DFD25FA63EB4762DD /* WhatsNewSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsNewSheet.swift; sourceTree = "<group>"; };
 		CEDF0EF0A06AA9E86ED20294 /* MediaCardMenuCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaCardMenuCoordinator.swift; sourceTree = "<group>"; };
 		CF078CA0203D7655CE7EF047 /* TVSettingsCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVSettingsCatalog.swift; sourceTree = "<group>"; };
@@ -1239,6 +1241,7 @@
 				F4BD337B9CBF3D7E6D9D0804 /* Filter */,
 				CE20295D7C24E1885E653FE0 /* Shortcut */,
 				CEDC729FC6AE061D2CB1411F /* MediaCatalog.swift */,
+				A1E7D29FC6AE061D2CB14A02 /* AnimeVisibility.swift */,
 				AEDF875EBB2DA6E8CE45ED62 /* MainView.swift */,
 				C6FE2B3CC6744E32A23995EB /* HomeCatalog.swift */,
 				F5714C78C9EFED39958EC203 /* HomePlaceView.swift */,
@@ -2890,6 +2893,7 @@
 				C68A544B4AAC192FD4DA4819 /* SettingsView.swift in Sources */,
 				CCE42BEA303296F430DEBAA8 /* ShortcutView.swift in Sources */,
 				F2745D2CD4B3B4543CAEC317 /* MediaCatalog.swift in Sources */,
+				A1E7D2CD4B3B4543CAEC3A01 /* AnimeVisibility.swift in Sources */,
 				E4D96EB3D3E2A2833C849EA9 /* MainView.swift in Sources */,
 				F78CD86E96776847DC8F4AF7 /* HomeCatalog.swift in Sources */,
 				F87ECA6DDA5B4A78C384951D /* HomePlaceView.swift in Sources */,
