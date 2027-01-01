@@ -1294,7 +1294,7 @@ struct LibraryFixtureRoot: View {
       onToggleWatched: {},
       watchedSubmenu: isEpisode
         ? .init(season: 2, episode: 1, seasonCount: 2, onMarkEpisode: {}, onMarkSeason: {},
-                onMarkUnwatchedInSeason: {}, onMarkAllEpisodes: {})
+                onMarkAllEpisodes: {})
         : nil,
       onHide: card.isLandscape ? {} : nil,
       showsImageURLs: false

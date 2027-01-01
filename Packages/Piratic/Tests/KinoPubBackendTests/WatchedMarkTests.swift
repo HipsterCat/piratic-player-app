@@ -4,8 +4,8 @@ import XCTest
 /// The rows of a series' checkmark menu.
 final class WatchedMarkTests: XCTestCase {
   /// `seasons`: episodes in each. `watched` and `started` are «season·100 + number».
-  private func rows(_ seasons: [Int], watched: Set<Int> = [], started: Int? = nil,
-                    notOut: Set<Int> = []) -> [String] {
+  private func item(_ seasons: [Int], watched: Set<Int> = [], started: Int? = nil,
+                    notOut: Set<Int> = []) -> MediaItem {
     var item = MediaItem.mock(id: 87940)
     item.seasons = seasons.enumerated().map { index, count in
       let number = index + 1
@@ -18,7 +18,12 @@ final class WatchedMarkTests: XCTestCase {
       }
       return Season(id: number, title: "", number: number, watching: SeasonWatching(status: 0), episodes: episodes)
     }
-    return item.watchedMarks.map {
+    return item
+  }
+
+  private func rows(_ seasons: [Int], watched: Set<Int> = [], started: Int? = nil,
+                    notOut: Set<Int> = []) -> [String] {
+    item(seasons, watched: watched, started: started, notOut: notOut).watchedMarks.map {
       switch $0 {
       case .episode(let number): "\(number)"
       case .episodes(let range): "\(range.lowerBound)-\(range.upperBound)"
@@ -53,5 +58,23 @@ final class WatchedMarkTests: XCTestCase {
 
   func testEpisodesNotOutDoNotCount() {
     XCTAssertEqual(rows([10], notOut: Set(104...110)), ["1", "all 3"])
+  }
+
+  /// «…» and its «Все серии до», which takes the earlier seasons too.
+  func testMenuOffersOnlyWhatMarksSomethingElse() {
+    func wider(_ seasons: [Int], watched: Set<Int> = [], started: Int? = nil) -> WiderWatchedMarks {
+      item(seasons, watched: watched, started: started).widerWatchedMarks
+    }
+    XCTAssertEqual(wider([9]), .init(series: true), "one season, its first episode")
+    XCTAssertEqual(wider([9], started: 105), .init(upToHere: true, series: true))
+    XCTAssertEqual(wider([9], started: 109), .init(series: true), "up to the last is all of them")
+    XCTAssertEqual(wider([9], watched: Set(101...104)), .init(series: true), "nothing unwatched before it")
+    XCTAssertTrue(wider([1]).isEmpty)
+    XCTAssertTrue(wider([9], watched: Set(101...108)).isEmpty, "only the last is left")
+    XCTAssertEqual(wider([9, 9]), .init(season: true, series: true))
+    XCTAssertEqual(wider([9, 9], started: 201), .init(upToHere: true, season: true, series: true),
+                   "the whole first season and this one")
+    XCTAssertEqual(wider([9, 9], started: 209), .init(season: true, series: true))
+    XCTAssertEqual(wider([9, 9], watched: Set(101...109)), .init(season: true), "season 2 is all that is left")
   }
 }
