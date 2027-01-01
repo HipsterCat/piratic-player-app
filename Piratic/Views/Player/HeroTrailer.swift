@@ -122,6 +122,63 @@ struct HeroTrailerStream: Hashable, Sendable {
   }
 }
 
+/// The trailers the viewer has come across outside a title's page: the Home banner's, a card of
+/// the trailers' row, one played from a card's menu. The page opened next has the trailer's
+/// button and its place among the rows from the first frame, instead of finding out again
+/// (Sasha, 2027-01-01). Kept for the launch.
+@MainActor
+final class KnownTrailers {
+  struct Trailer {
+    /// The card's title: a TMDB card may open Кинопаб's page of it, under another id.
+    let itemID: Int
+    /// The title by TMDB and the season, as the trailers' row asks for it.
+    var tmdbKey: String?
+    var season: Int?
+    var youTube: TrailerRef?
+    /// The one found, with sound: a silent background cut is no answer to a press.
+    var stream: HeroTrailerStream?
+
+    /// What the page's Trailer plays; nil: known, but nothing with sound to press for.
+    var video: TrailerRef? {
+      if let stream, !AmbientTrailerURL.isExpired(stream.url) {
+        return TrailerRef(site: "", key: stream.url.absoluteString, type: "Trailer", official: true, language: nil,
+                          streamURL: stream.url, isHLS: stream.url.pathExtension.lowercased() != "mp4")
+      }
+      return youTube
+    }
+  }
+
+  static let shared = KnownTrailers()
+  private var trailers: [Int: Trailer] = [:]
+
+  func note(_ stream: HeroTrailerStream, itemID: Int) {
+    var known = trailers[itemID] ?? Trailer(itemID: itemID)
+    known.stream = ([stream] + stream.alternatives).first(where: \.hasSound) ?? known.stream
+    trailers[itemID] = known
+  }
+
+  /// A card of the trailers' row: the worker lists only titles with a trailer.
+  func note(_ trailer: MediaCardTrailer, itemID: Int) {
+    var known = trailers[itemID] ?? Trailer(itemID: itemID)
+    known.tmdbKey = trailer.tmdbKey
+    known.season = trailer.season
+    known.youTube = trailer.youTubeKey.map {
+      TrailerRef(site: "YouTube", key: $0, type: "Trailer", official: true, language: nil, name: trailer.youTubeName)
+    }
+    trailers[itemID] = known
+  }
+
+  /// For the page `pageID`, whichever of the title's two cards it was opened from.
+  func trailer(forPage pageID: Int) -> Trailer? {
+    if let own = trailers[pageID] { return own }
+    return trailers.values.first {
+      TitlePageTwins.shared.pageID($0.itemID) == pageID || ExternalTitle.kinoPubHints[$0.itemID] == pageID
+    }
+  }
+
+  func forget(itemID: Int) { trailers[itemID] = nil }
+}
+
 /// The Home banner's trailer: the settled title's, muted over its picture, after a short
 /// lead-in, holding the banner on that title until it ends (`HeroVideoSource`).
 ///

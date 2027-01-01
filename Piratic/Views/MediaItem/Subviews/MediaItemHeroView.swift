@@ -1384,7 +1384,8 @@ struct MediaItemHeroView: View {
   var isUnreleasedTitle: Bool = false
   /// In place of the years for a title not out yet: «18 декабря 2027», «2027» or «Скоро».
   var upcomingReleaseText: String? = nil
-  /// Such a title's Trailer: TMDB's first video for the title page (it has no kino.pub one).
+  /// Trailer without a kino.pub one: TMDB's first video for the title page, or the trailer
+  /// the page was opened from. kino.pub's own takes over once its details name it.
   var externalTrailer: TrailerRef? = nil
   /// Such a title's Trailer pressed: the page plays the best trailer it can find in our
   /// own player (the worker's streams, then YouTube resolved on the device), the YouTube
@@ -5079,7 +5080,8 @@ struct MediaItemHeroView: View {
   /// iPhone: as soon as the listing names a trailer (its stream comes with the details;
   /// a press waits for it, `trailerControl`). Elsewhere once it can play.
   private var showsTrailer: Bool {
-    if isExternalTitle { return externalTrailer != nil }
+    if externalTrailer != nil { return true }
+    if isExternalTitle { return false }
 #if os(iOS) || os(visionOS)
     return mediaItem.trailerURL != nil || mediaItem.trailer != nil
 #else
@@ -5569,7 +5571,7 @@ struct MediaItemHeroView: View {
 
   @ViewBuilder
   private func trailerControl(_ appearance: MediaActionAppearance) -> some View {
-    if isExternalTitle, let externalTrailer {
+    if mediaItem.trailerURL == nil, let externalTrailer {
       // Played here (`playExternalTrailer`); without the page's player, TMDB's trailer
       // where the rail's card opens it: YouTube's app on Apple TV, the web link elsewhere.
       let waiting = Self.loading(appearance, externalTrailerLoading)
@@ -6067,7 +6069,7 @@ struct MediaItemHeroView: View {
   }
 
   private func tvTrailer(_ button: inout MediaItemTVHeroButton) {
-    guard isExternalTitle, let externalTrailer else {
+    guard mediaItem.trailerURL == nil, let externalTrailer else {
       button.press = { source in tvOpen(linkProvider.trailerPlayer(for: mediaItem), from: source) }
       return
     }

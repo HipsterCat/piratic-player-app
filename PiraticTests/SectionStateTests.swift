@@ -745,6 +745,42 @@ final class SectionStateTests: XCTestCase {
     XCTAssertLessThan(ContinuousClock.now - began, .seconds(10))
   }
 
+  /// Opened from its trailer: the videos' place is there before anything is asked, and closes
+  /// only when every source has answered without one.
+  func testAPageOpenedFromItsTrailerHoldsThePlaceAtOnce() async throws {
+    TitlePageMemory.shared.clear()
+    let id = ExternalTitle(tmdbID: 990_088, isSeries: false).itemID
+    defer { KnownTrailers.shared.forget(itemID: id) }
+    let stream = HeroTrailerStream(url: try XCTUnwrap(URL(string: "https://trailers.invalid/film.m3u8")))
+    KnownTrailers.shared.note(stream, itemID: id)
+    let model = videosPage(990_088, videos: [], delay: 0.3)
+    XCTAssertEqual(model.videosPlace, .assumed)
+    XCTAssertEqual(model.knownTrailer?.video?.streamURL, stream.url)
+    model.fetchData()
+    XCTAssertEqual(model.videosPlace, .assumed)
+    try await waitUntil { model.videosPlace == .absent }
+    model.cancelPageLoads()
+    TitlePageMemory.shared.clear()
+  }
+
+  func testKnownTrailersGiveAPressSomethingWithSound() throws {
+    let known = KnownTrailers()
+    let silent = try XCTUnwrap(URL(string: "https://trailers.invalid/background.mp4"))
+    let full = try XCTUnwrap(URL(string: "https://trailers.invalid/full.mp4"))
+    known.note(HeroTrailerStream(url: silent, hasSound: false), itemID: 1)
+    XCTAssertNotNil(known.trailer(forPage: 1))
+    XCTAssertNil(known.trailer(forPage: 1)?.video, "nothing to hear: no button")
+    var stream = HeroTrailerStream(url: silent, hasSound: false)
+    stream.alternatives = [HeroTrailerStream(url: full)]
+    known.note(stream, itemID: 1)
+    XCTAssertEqual(known.trailer(forPage: 1)?.video?.streamURL, full)
+    XCTAssertEqual(known.trailer(forPage: 1)?.video?.isHLS, false)
+
+    known.note(MediaCardTrailer(tmdbKey: "movie/2", youTubeKey: "abc", youTubeName: "Trailer"), itemID: 2)
+    XCTAssertEqual(known.trailer(forPage: 2)?.video?.key, "abc")
+    XCTAssertNil(known.trailer(forPage: 3))
+  }
+
   /// A late answer turns the held place into the rail's, or closes it. Late by far: a busy
   /// machine can hold up the rows' own wait (0.25 s) for more than a second.
   func testALateAnswerSettlesTheHeldPlace() async throws {

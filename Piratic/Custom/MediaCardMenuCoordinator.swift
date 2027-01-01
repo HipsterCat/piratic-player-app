@@ -751,14 +751,16 @@ final class MediaCardMenuCoordinator: ObservableObject {
                                     streamURL: best.url, userAgent: nil,
                                     sourceKey: best.url.absoluteString,
                                     isHLS: best.isHLS)
+          KnownTrailers.shared.note(HeroTrailerStream(best), itemID: card.itemID)
           pushRoute(.trailerPlayer(video, token: UUID()))
           return
         }
       }
       if external == nil,
          let item = try? await service.fetchDetails(for: "\(card.itemID)", excludeLinks: true).item,
-         item.trailerURL != nil {
+         let own = item.trailerURL {
         guard !Task.isCancelled else { return }
+        KnownTrailers.shared.note(HeroTrailerStream(url: own), itemID: card.itemID)
         pushRoute(.trailerPlayer(item, token: UUID()))
         return
       }
