@@ -556,7 +556,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .heroAmbientTrailer: "A second, muted AVPlayer behind the detail hero. iPhone / iPad: not in Low Power Mode, with Auto-Play Video Previews off or Reduce Motion on, on Low Data Mode or cellular."
     case .homeHeroTrailer: "The Home banner plays the shown title's trailer (TVOE HLS, else kino.pub's) muted over its picture and waits for it before turning. Same player and holds as the title page's trailer."
     case .homeTrailersRow: "Upcoming digital releases, new series and seasons on Home as wide cards; the settled one plays its trailer muted, a tap plays it with sound."
-    case .tvPosterTrailers: "Home, Movies, Series: a poster that rests under focus opens out to 16:9 and plays its trailer without sound. Off: posters stay posters."
+    case .tvPosterTrailers: "Home, Movies, Series: a poster that rests under focus opens out to 16:9 and plays its trailer, or else an early CUB short, without sound. Off: posters stay posters."
     case .detailAmbientBackdrop: "Blurred poster wash (iOS, macOS) or the hero still (tvOS)."
     case .tvOSSidecarSubtitles: "Our transport-bar Subtitles menu and cue overlay instead of the system's."
     case .rewritesStreamTrackMenus: "Relabel, collapse and re-default the HLS master's audio and subtitles. Off: AVKit names them."

@@ -35,6 +35,17 @@ public struct CubShot: Decodable, Equatable, Identifiable, Sendable {
 }
 
 public enum CubShots {
+  /// The one to play unasked, over a poster: the earliest that gives nothing away. Viewers cut
+  /// finales too, so a film's is from its first hour, a series' from its first three episodes;
+  /// nil when every cut is from later on.
+  public static func opening(of shots: [CubShot]) -> CubShot? {
+    shots.filter { shot in
+      guard shot.season != nil || shot.episode != nil else { return shot.start < 3600 }
+      return (shot.season ?? 1) == 1 && (shot.episode ?? 1) <= 3
+    }
+    .min { ($0.episode ?? 0, $0.start) < ($1.episode ?? 0, $1.start) }
+  }
+
   private struct Answer: Decodable {
     /// One that does not read leaves the others.
     struct One: Decodable {

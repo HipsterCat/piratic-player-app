@@ -210,4 +210,15 @@ final class CubTests: XCTestCase {
     XCTAssertNil(silent, "no answer is not «none»")
     XCTAssertEqual(service.calls.map(\.path), ["shots/card/95396/tv", "shots/card/550/movie", "shots/card/550/movie"])
   }
+
+  func testShortPlayedUnaskedIsAnEarlyOne() throws {
+    func shot(_ id: Int, season: Int = 0, episode: Int = 0, start: Int) throws -> CubShot {
+      try JSONDecoder().decode(CubShot.self, from: Data(#"{"id":\#(id),"status":"ready","file":"https://v.test/\#(id).mp4","season":\#(season),"episode":\#(episode),"start_point":\#(start),"end_point":\#(start + 60)}"#.utf8))
+    }
+    XCTAssertNil(CubShots.opening(of: []))
+    XCTAssertNil(CubShots.opening(of: [try shot(1, start: 7641)]), "a film's ending")
+    XCTAssertEqual(CubShots.opening(of: [try shot(1, start: 7641), try shot(2, start: 900), try shot(3, start: 300)])?.id, 3)
+    XCTAssertNil(CubShots.opening(of: [try shot(1, season: 2, episode: 1, start: 10), try shot(2, season: 1, episode: 10, start: 10)]))
+    XCTAssertEqual(CubShots.opening(of: [try shot(1, season: 1, episode: 3, start: 5), try shot(2, season: 1, episode: 1, start: 900)])?.id, 2)
+  }
 }
