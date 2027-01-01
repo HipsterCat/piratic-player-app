@@ -354,7 +354,7 @@ struct PersonItemsView: View {
       if let last = catalog.items.last { catalog.loadMoreContent(after: last) }
     })
     .remembersScroll()
-    .onScrollGeometryChange(for: Bool.self) { [nameBottom] geometry in
+    .onScrollReading(for: Bool.self) { [nameBottom] geometry in
       ScrolledTitleBar.isNameGone(geometry, nameBottom: nameBottom)
     } action: { _, away in
       headerScrolledAway = away
