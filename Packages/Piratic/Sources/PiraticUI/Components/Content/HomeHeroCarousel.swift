@@ -1222,12 +1222,14 @@ private struct HeroWordsHandFade: ViewModifier {
 final class HeroTopShade {
   var isBright = false
 
-  /// Above this black is easier to read than white, as for the caption over the title page's picture.
-  private static let brightLuminance = 0.6
+  /// Above this black is easier to read than white (the contrasts meet at about 0.46).
+  private static let brightLuminance = 0.5
 
+  /// The clock's corner decides: the bar has one colour, and over its whole width a light
+  /// corner was averaged away (Spider-Man, Harry Potter: white on light, contrast 1.6).
   /// `isCompact`: the phone shows the middle of the picture, the iPad all its width.
   func measure(_ feature: HomeHeroFeature, isCompact: Bool, isVideoShown: Bool) {
-    let strip = isCompact ? CGRect(x: 0.2, y: 0, width: 0.6, height: 0.1) : CGRect(x: 0, y: 0, width: 1, height: 0.05)
+    let strip = isCompact ? CGRect(x: 0.2, y: 0, width: 0.2, height: 0.1) : CGRect(x: 0, y: 0, width: 0.25, height: 0.05)
     // Trailers are mostly dark, and the still says nothing about them.
     let luminance: Double? = isVideoShown ? nil : feature.backdropCandidates.lazy
       .compactMap { Artwork.anyCachedImage(for: $0) }
