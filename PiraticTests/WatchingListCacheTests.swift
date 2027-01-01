@@ -660,9 +660,10 @@ final class KinopubRequestBudgetTests: XCTestCase {
     let now = Date()
     let first = ContinueWatchingDetailCache(directory: dir, usesDisk: true)
     first.store(item(id: 7), id: 7, version: "1/10/9/-", now: now)
-    // The write waits a moment for the rest of the batch.
+    // The write waits a moment for the rest of the batch, then runs at low priority: a busy CI Mac
+    // took over 5 s. The wait ends as soon as the file is there.
     let file = dir.appendingPathComponent("continue-watching-details-v1.json")
-    let deadline = Date().addingTimeInterval(5)
+    let deadline = Date().addingTimeInterval(30)
     while !FileManager.default.fileExists(atPath: file.path), Date() < deadline {
       RunLoop.current.run(until: Date().addingTimeInterval(0.1))
     }

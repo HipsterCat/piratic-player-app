@@ -385,18 +385,10 @@ private struct GalleryZoomView: NSViewRepresentable {
       session?.zoomed = magnification > 1.01
     }
 
+    // No double-click zoom (Sasha 2027-01-01): most files are no larger than they are shown.
     override func smartMagnify(with event: NSEvent) {
-      toggle(at: event.locationInWindow)
-    }
-
-    override func mouseDown(with event: NSEvent) {
-      if event.clickCount == 2 { toggle(at: event.locationInWindow) }
-      else { super.mouseDown(with: event) }
-    }
-
-    /// The view fills the screen around the picture; the black there is not the picture's.
-    private func toggle(at point: CGPoint) {
-      let point = canvas.convert(point, from: nil)
+      // The view fills the screen around the picture; the black there is not the picture's.
+      let point = canvas.convert(event.locationInWindow, from: nil)
       guard photo.frame.contains(point) else { return }
       setMagnification(magnification > 1.01 ? 1 : 2, centeredAt: point)
       session?.zoomed = magnification > 1.01
