@@ -243,7 +243,7 @@ final class LibrarySectionCardsTests: XCTestCase {
       if case let .option(option, _) = node { return option.id }
       return nil
     }
-    XCTAssertEqual(menuIDs, [TVSearchFilters.folderRename, TVSearchFilters.folderDelete])
+    XCTAssertEqual(menuIDs, [TVSearchFilters.folderDelete])
     switch chips.first?.menu?.nodes.last {
     case .option(let option, _)?:
       XCTAssertTrue(option.isDestructive)

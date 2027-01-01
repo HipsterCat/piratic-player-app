@@ -1,0 +1,6 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "ru": ["Если сеть подвела, закладки с устройства переносятся в Кинопаб со следующей попытки"],
+  "en": ["If the network fails, bookmarks on the device move to Kinopub on the next try"]
+}

@@ -85,6 +85,7 @@ struct AdvancedSettingsPane: View {
         }
         WatchedStatusCheckButton()
         CatalogFilterCheckButton()
+        BookmarkRenameCheckButton()
       } header: {
         Text("For developers")
       }
@@ -124,6 +125,60 @@ struct AdvancedSettingsPane: View {
 
   private var diagnosticsNote: some View {
     Text("The log keeps every request with its headers, body and timing for 14 days on this device. Nothing leaves the device unless you switch on streaming; tokens are redacted before they are written either way. Streaming finds the Pulse app on the same network and connects to it — the first time, the system will ask for local network access.")
+  }
+}
+
+/// Runs `BookmarkRenameCheck` and shows each answer. Temporary, for developers, so its words
+/// are not in the string catalogue.
+private struct BookmarkRenameCheckButton: View {
+  @Environment(\.appContext) private var appContext
+  @State private var report: String?
+  @State private var isRunning = false
+
+  var body: some View {
+    Button {
+      isRunning = true
+      Task {
+        report = await check()
+        isRunning = false
+      }
+    } label: {
+      LabeledContent {
+        if isRunning { ProgressView().controlSize(.small) }
+      } label: {
+        Text(verbatim: "Проверить переименование папки")
+      }
+    }
+    .disabled(isRunning)
+    if let report {
+      Text(verbatim: report)
+        .foregroundStyle(.secondary)
+#if !os(tvOS)
+        .textSelection(.enabled)
+#endif
+    }
+  }
+
+  private func check() async -> String {
+    let content = appContext.contentService, actions = appContext.actionsService
+    let check = BookmarkRenameCheck(
+      list: {
+        SharedContentRequests.shared.invalidateBookmarks()
+        return try await content.fetchBookmarks().items
+      },
+      create: { try await actions.createBookmarkFolder(title: $0) },
+      send: { try await actions.sendFolderUpdate(UpdateBookmarkFolderRequest(id: $0, title: $1, form: $2)) },
+      remove: { try await actions.removeBookmarkFolder(id: $0) })
+    do {
+      let result = try await check.run()
+      let verdict = result.works.map { "Переименование работает: \($0.rawValue)." } ?? "Переименовать не получилось."
+      let own = result.othersAreAsBefore ? "Твои папки как были." : "Внимание: изменилась одна из твоих папок."
+      let test = result.isCleanedUp ? "Пробная папка удалена." : "Пробная папка «Piratic test» осталась, удали её."
+      Logger.app.info("[FOLDER-RENAME] \(result.lines.joined(separator: " | "), privacy: .public)")
+      return ([verdict, own, test] + result.lines).joined(separator: "\n")
+    } catch {
+      return "Не получилось: \(error.userFacingMessage)"
+    }
   }
 }
 

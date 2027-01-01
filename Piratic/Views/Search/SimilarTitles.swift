@@ -24,14 +24,19 @@ final class SimilarTitles {
   private var rows: [SearchSuggestion] = []
   private var query = ""
 
-  /// Runs under `.task(id:)`: the next letter cancels it.
-  func load(_ asked: String, pause: Swift.Duration) async {
+  /// Runs under `.task(id:)`: the next letter cancels it. A request that failed is repeated
+  /// after each of `retries`: kino.pub's type-ahead goes silent now and then, and the page
+  /// would say «Нет результатов» until the text changes.
+  func load(_ asked: String, pause: Swift.Duration, retries: [Swift.Duration] = [.seconds(1), .seconds(3)],
+            fetch: (String) async throws -> [SearchAutocompleteEntry] = { try await SearchAutocomplete.fetch($0) }) async {
     guard asked.count >= Self.minimumLength else { return take([], for: asked) }
-    if pause > .zero { try? await Task.sleep(for: pause) }
-    guard !Task.isCancelled else { return }
-    let entries = (try? await SearchAutocomplete.fetch(asked)) ?? []
-    guard !Task.isCancelled else { return }
-    take(entries, for: asked)
+    for wait in [pause] + retries {
+      if wait > .zero { try? await Task.sleep(for: wait) }
+      guard !Task.isCancelled else { return }
+      let entries = try? await fetch(asked)
+      guard !Task.isCancelled else { return }
+      if let entries { return take(entries, for: asked) }
+    }
   }
 
   /// An answer somebody already has: the Apple TV asks for its completions anyway.

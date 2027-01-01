@@ -797,6 +797,22 @@ final class SearchSuggestionTests: XCTestCase {
   }
 
   /// A title on screen is not offered again: by its id, or TMDB's card of the same film.
+  @MainActor
+  func testSimilarNamesAreAskedAgainAfterAFailure() async {
+    let similar = SimilarTitles()
+    let images = TitleImageRoute(baseURL: nil)
+    var asked = 0
+    await similar.load("матрца", pause: .zero, retries: [.zero, .zero]) { _ in
+      asked += 1
+      guard asked == 2 else { throw URLError(.timedOut) }
+      return [SearchAutocompleteEntry(id: 113, value: "Матрица / The Matrix (1999)", type: "movie")]
+    }
+    XCTAssertEqual(asked, 2)
+    XCTAssertEqual(similar.cards(for: "матрца", besides: [], images: images).map(\.id), [113])
+    await similar.load("матрца", pause: .zero, retries: [.zero]) { _ in asked += 1; return [] }
+    XCTAssertEqual(asked, 3, "nothing found is an answer")
+  }
+
   func testSimilarNamesAreNotOnScreenAlready() {
     let rows = [kinopub(113, "Матрица / The Matrix (1999)"), kinopub(7, "Матрица / The Matrix (1999)", type: "3d"),
                 kinopub(8, "Матрица времени / Before I Fall (2017)")]
