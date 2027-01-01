@@ -9295,6 +9295,24 @@
         }
       }
     },
+    "EpisodeScores_Averaged" : {
+      "comment" : "VoiceOver, the small chart of a long series: its line is averages of neighbouring episodes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chart of averaged ratings, not every single one"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "График усреднённых оценок, а не каждой отдельно"
+          }
+        }
+      }
+    },
     "EpisodeScores_AxisEpisodes" : {
       "extractionState" : "manual",
       "localizations" : {

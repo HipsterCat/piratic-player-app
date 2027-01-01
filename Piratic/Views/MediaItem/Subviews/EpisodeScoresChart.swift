@@ -13,7 +13,8 @@ import PiraticUI
 #if !os(tvOS)
 struct EpisodeScoresChart: View {
   let board: EpisodeScoreBoard
-  /// The title page's card: the line alone, without axes.
+  /// The title page's card: the line alone, without axes, and in a long series averages of
+  /// neighbouring episodes (`EpisodeScoreBoard.overview`).
   var isPlain = false
   /// The episode under the pointer or the finger.
   @Binding var selected: Int?
@@ -62,29 +63,58 @@ struct EpisodeScoresChart: View {
   }
 
   var body: some View {
-    let points = points
-    let last = Double(points.count) - 0.5
-    let floor = board.axisFloor
-    Chart {
+    if isPlain { overview } else { full }
+  }
+
+  private var overview: some View {
+    let line = board.overview
+    let tint = EpisodeScoreTint.gradient(floor: line.axisFloor)
+    return Chart {
       averageMark
-      ForEach(points) { lineMark($0, tint: EpisodeScoreTint.gradient(floor: floor)) }
-      if !isPlain {
-        if points.count <= Self.dottedLimit {
-          ForEach(points) { dotMark($0, size: 22) }
-        }
-        if let selected, points.indices.contains(selected) {
-          selectionMark(points[selected])
-          dotMark(points[selected], size: 90)
-        }
+      ForEach(line.points, id: \.middle) { point in
+        scoreLine(x: point.middle, y: point.score, tint: tint)
       }
     }
-    .chartXScale(domain: -0.5...last)
-    // A little room over a ten, or its dot is cut in half.
-    .chartYScale(domain: floor...10.15)
-    .chartLegend(.hidden)
-    .modifier(Axes(isPlain: isPlain, edges: edges, numbers: numbers, floor: floor))
-    .modifier(Selection(isOn: !isPlain, count: points.count, selected: $selected))
-    .accessibilityElement(children: isPlain ? .ignore : .contain)
+    .modifier(Scales(count: board.cells.count, floor: line.axisFloor))
+    .chartXAxis(.hidden)
+    .chartYAxis(.hidden)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(line.isAveraged ? Text("EpisodeScores_Averaged") : Text(verbatim: ""))
+  }
+
+  private var full: some View {
+    let points = points
+    let floor = board.axisFloor
+    return Chart {
+      averageMark
+      ForEach(points) { lineMark($0, tint: EpisodeScoreTint.gradient(floor: floor)) }
+      if points.count <= Self.dottedLimit {
+        ForEach(points) { dotMark($0, size: 22) }
+      }
+      if let selected, points.indices.contains(selected) {
+        selectionMark(points[selected])
+        dotMark(points[selected], size: 90)
+      }
+    }
+    .modifier(Scales(count: points.count, floor: floor))
+    .modifier(Axes(edges: edges, numbers: numbers, floor: floor))
+    .chartXSelection(value: Binding<Double?>(
+      get: { selected.map(Double.init) },
+      set: { selected = $0.map { min(max(Int($0.rounded()), 0), points.count - 1) } }))
+    .accessibilityElement(children: .contain)
+  }
+
+  private struct Scales: ViewModifier {
+    let count: Int
+    let floor: Double
+
+    func body(content: Content) -> some View {
+      content
+        .chartXScale(domain: -0.5...(Double(count) - 0.5))
+        // A little room over a ten, or its dot is cut in half.
+        .chartYScale(domain: floor...10.15)
+        .chartLegend(.hidden)
+    }
   }
 
   private var averageMark: some ChartContent {
@@ -95,14 +125,18 @@ struct EpisodeScoresChart: View {
   }
 
   private func lineMark(_ point: Point, tint: LinearGradient) -> some ChartContent {
-    LineMark(x: .value("Episode", Double(point.id)), y: .value("Score", point.score))
+    scoreLine(x: Double(point.id), y: point.score, tint: tint)
+      .accessibilityLabel(Text(verbatim: EpisodeText(season: point.position.season, number: point.position.episode)
+        .accessibilityLabel()))
+      .accessibilityValue(Text(verbatim: EpisodeScoreLabel.text(point.score)))
+  }
+
+  private func scoreLine(x: Double, y: Double, tint: LinearGradient) -> some ChartContent {
+    LineMark(x: .value("Episode", x), y: .value("Score", y))
       .interpolationMethod(.monotone)
       .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
       .foregroundStyle(tint)
       .alignsMarkStylesWithPlotArea()
-      .accessibilityLabel(Text(verbatim: EpisodeText(season: point.position.season, number: point.position.episode)
-        .accessibilityLabel()))
-      .accessibilityValue(Text(verbatim: EpisodeScoreLabel.text(point.score)))
   }
 
   private func dotMark(_ point: Point, size: CGFloat) -> some ChartContent {
@@ -122,7 +156,6 @@ struct EpisodeScoresChart: View {
   // MARK: Axes
 
   private struct Axes: ViewModifier {
-    let isPlain: Bool
     let edges: [Double]
     let numbers: [AxisNumber]
     let floor: Double
@@ -131,44 +164,40 @@ struct EpisodeScoresChart: View {
     @ScaledMetric(relativeTo: .caption) private var digit: CGFloat = 8
 
     func body(content: Content) -> some View {
-      if isPlain {
-        content.chartXAxis(.hidden).chartYAxis(.hidden)
-      } else {
-        content
-          .chartXAxis {
-            if edges.count <= 41 {
-              AxisMarks(values: edges) { _ in
-                AxisGridLine().foregroundStyle(Color.primary.opacity(0.08))
-              }
+      content
+        .chartXAxis {
+          if edges.count <= 41 {
+            AxisMarks(values: edges) { _ in
+              AxisGridLine().foregroundStyle(Color.primary.opacity(0.08))
             }
           }
-          .chartOverlay { proxy in
-            GeometryReader { geometry in
-              if let plot = proxy.plotFrame.map({ geometry[$0] }) {
-                ForEach(shown(proxy)) { place in
-                  Text(verbatim: place.label)
-                    .font(.caption)
-                    .foregroundStyle(Color.secondary)
-                    .fixedSize()
-                    .position(x: plot.minX + place.x, y: plot.maxY + line / 2 + 2)
-                }
-              }
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-          }
-          .padding(.bottom, line + 2)
-          .chartYAxis {
-            AxisMarks(position: .leading, values: Array(stride(from: floor, through: 10, by: floor < 4 ? 2 : 1))) { value in
-              AxisGridLine().foregroundStyle(Color.primary.opacity(0.12))
-              AxisValueLabel {
-                Text(verbatim: "\(Int(value.as(Double.self) ?? 0))")
+        }
+        .chartOverlay { proxy in
+          GeometryReader { geometry in
+            if let plot = proxy.plotFrame.map({ geometry[$0] }) {
+              ForEach(shown(proxy)) { place in
+                Text(verbatim: place.label)
                   .font(.caption)
                   .foregroundStyle(Color.secondary)
+                  .fixedSize()
+                  .position(x: plot.minX + place.x, y: plot.maxY + line / 2 + 2)
               }
             }
           }
-      }
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+        }
+        .padding(.bottom, line + 2)
+        .chartYAxis {
+          AxisMarks(position: .leading, values: Array(stride(from: floor, through: 10, by: floor < 4 ? 2 : 1))) { value in
+            AxisGridLine().foregroundStyle(Color.primary.opacity(0.12))
+            AxisValueLabel {
+              Text(verbatim: "\(Int(value.as(Double.self) ?? 0))")
+                .font(.caption)
+                .foregroundStyle(Color.secondary)
+            }
+          }
+        }
     }
 
     private struct Place: Identifiable {
@@ -189,24 +218,6 @@ struct EpisodeScoresChart: View {
         kept.append(place)
       }
       return kept + [last]
-    }
-  }
-
-  // MARK: Selection
-
-  private struct Selection: ViewModifier {
-    let isOn: Bool
-    let count: Int
-    @Binding var selected: Int?
-
-    func body(content: Content) -> some View {
-      if isOn {
-        content.chartXSelection(value: Binding<Double?>(
-          get: { selected.map(Double.init) },
-          set: { selected = $0.map { min(max(Int($0.rounded()), 0), count - 1) } }))
-      } else {
-        content
-      }
     }
   }
 }
