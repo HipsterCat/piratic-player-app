@@ -8329,8 +8329,8 @@ extension WatchOffer {
 
   /// The viewer's own Plex or Jellyfin server: nothing to pay or subscribe to, so its line
   /// says whose it is.
-  static func server(_ kind: TVSource.Kind) -> WatchOffer {
-    WatchOffer(provider: WatchProvider(id: kind.rawValue, name: kind.title), kinds: [], countries: [],
+  static func server(_ row: ServerRow) -> WatchOffer {
+    WatchOffer(provider: WatchProvider(id: row.id, name: row.title.source.label), kinds: [], countries: [],
                price: "WatchOffer_OwnServer".localized)
   }
 }
@@ -8617,7 +8617,8 @@ struct MediaItemWhereToWatchSection: View {
     case .kinoPubCatalog:
       KinoPubConnectCard(copy: kinoPubCopy, facts: facts)
     case .server(let offer):
-      WatchOfferCard(offer: offer, country: country, facts: facts) { await playInApp(offer) }
+      WatchOfferCard(offer: offer, country: country, facts: facts,
+                     note: VersionSource.note(of: card.id, in: sources)) { await playInApp(offer) }
     case .offer(let offer):
       WatchOfferCard(offer: offer, country: country, online: online[offer.provider.id], facts: facts,
                      lacksEpisode: lacksEpisode(offer),
@@ -8861,7 +8862,7 @@ struct WhereToWatchSheet: View {
             ? source.files.map { .sourceFile(source.id, $0.id) } : [.source(source.id)]
         }
         // The viewer's own servers are not Lampac's search.
-        if found.isEmpty, sources.contains(where: { $0.status == .checking && !MediaServers.sourceIDs.contains($0.id) }) {
+        if found.isEmpty, sources.contains(where: { $0.status == .checking && ServerSourceID($0.id) == nil }) {
           rows.append(.lampacStatus)
         }
       }
@@ -9225,7 +9226,7 @@ struct WhereToWatchSheet: View {
     let resolve = id == WatchOffer.filmix.provider.id
       ? sources.first { $0.id == id && $0.status == .ready }?.resolve : nil
     return playerRow(.offer(offer.id), key: key, provider: offer.provider,
-                     line: action == .play ? WatchOfferText.line(offer) : "WatchOffer_SignInNeeded".localized,
+                     line: action == .play ? VersionSource.note(of: id, in: sources) ?? WatchOfferText.line(offer) : "WatchOffer_SignInNeeded".localized,
                      facts: action == .play ? facts(of: .offer(offer.id)) : nil, plays: action == .play) {
       if action == .play {
         load(key) { [resolveInApp] in
@@ -9765,6 +9766,8 @@ private struct WatchOfferLabel<Logo: View>: View {
   /// What it plays, in place of `caption` once known. The caption keeps its room, so a shorter
   /// line leaves the card's width, and the cards after it, where they were.
   var facts: TitlePlaybackFacts? = nil
+  /// The same for what it says till then («Проверяю…»).
+  var note: String? = nil
   @ViewBuilder var logo: (CGFloat) -> Logo
   @Environment(\.dynamicTypeSize) private var typeSize
   @ScaledMetric(relativeTo: .body) private var iconSize = WatchOfferCard.logoSize
@@ -9784,16 +9787,20 @@ private struct WatchOfferLabel<Logo: View>: View {
           .padding(.trailing, markRoom)
         ZStack(alignment: .leading) {
           caption
-            .opacity(facts == nil ? 1 : 0)
-            .accessibilityHidden(facts != nil)
+            .opacity(facts == nil && note == nil ? 1 : 0)
+            .accessibilityHidden(facts != nil || note != nil)
           if let facts {
             SourceFactsLine(facts: facts)
+              .transition(.opacity)
+          } else if let note {
+            Text(verbatim: note)
               .transition(.opacity)
           }
         }
         .font(TypeScale.cardMeta)
         .foregroundStyle(.secondary)
         .animation(.easeInOut(duration: 0.25), value: facts)
+        .animation(.easeInOut(duration: 0.25), value: note)
       }
       .lineLimit(typeSize > .large ? nil : 1)
     }
@@ -9831,6 +9838,8 @@ private struct WatchOfferCard: View {
   var online: OnlineSearchState? = nil
   /// What it plays, in place of the offer's line.
   var facts: TitlePlaybackFacts? = nil
+  /// A server's word until `facts` are known.
+  var note: String? = nil
   /// The service has the series but not the episode Play opens.
   var lacksEpisode = false
   /// Plays the title in our player (soap4.me, Filmix, Lampac); nil: the card leads to
@@ -9956,7 +9965,7 @@ private struct WatchOfferCard: View {
 
   private var cardBody: some View {
     BlockCard(kind, width: Self.width(typeSize), fillsHeight: true) {
-      WatchOfferLabel(title: Text(verbatim: offer.provider.name), caption: caption, facts: facts) { size in
+      WatchOfferLabel(title: Text(verbatim: offer.provider.name), caption: caption, facts: facts, note: note) { size in
         WatchProviderLogo(provider: offer.provider, size: size)
       }
       .opacity(online == .missing ? 0.5 : 1)

@@ -239,7 +239,7 @@ final class MediaServers {
   /// Whether a server of this service answers at all, told within seconds: a press must not
   /// wait out a whole request to one that is off. Plex is looked for at its other addresses.
   func answers(_ sourceID: String) async -> Bool {
-    let sources = TVSourceStore.shared.servers.filter { $0.kind.rawValue == sourceID }
+    let sources = TVSourceStore.shared.servers.filter { ServerSourceID.covers(sourceID, $0) }
     return await withTaskGroup(of: Bool.self) { group in
       for source in sources { group.addTask { await self.answers(source) } }
       for await answer in group where answer {
@@ -301,7 +301,7 @@ final class MediaServers {
     do {
       let copies = try await copies(of: title, season: season, episode: episode)
       guard let (copy, quality) = Self.opening(of: copies, titleID: item.id) else {
-        return .failed(ServerPlayFailure(source: title.source.kind.title, reason: .noFile))
+        return .failed(ServerPlayFailure(source: title.source.label, reason: .noFile))
       }
       file = original(copy, on: title.source)
       let video = try await video(copy, among: copies, quality: quality, of: title, item: item, season: season,
@@ -312,7 +312,7 @@ final class MediaServers {
       if !Self.isCancelled(error) {
         Logger.app.info("media server \(title.source.kind.rawValue, privacy: .public): no stream (\(Self.reason(error), privacy: .public))")
       }
-      return .failed(ServerPlayFailure(source: title.source.kind.title, reason: Self.failure(error), file: file))
+      return .failed(ServerPlayFailure(source: title.source.label, reason: Self.failure(error), file: file))
     }
   }
 
@@ -322,7 +322,7 @@ final class MediaServers {
                 withSubtitles: Bool) async -> Result<SourceDownloads.Stream, SourceDownloads.Failure> {
     let source = title.source
     func failed(_ reason: ServerPlayFailure.Reason) -> Result<SourceDownloads.Stream, SourceDownloads.Failure> {
-      .failure(.init(text: ServerPlayFailure(source: source.kind.title, reason: reason).text))
+      .failure(.init(text: ServerPlayFailure(source: source.label, reason: reason).text))
     }
     // A whole film does not fit through Plex's relay.
     if (TVSourceStore.shared.source(id: source.id) ?? source).place == .relay {
@@ -358,7 +358,7 @@ final class MediaServers {
       try await $0.open(copy, voice: voice, quality: quality, subtitles: subtitles)
     }
     Logger.app.info("media server \(source.kind.rawValue, privacy: .public): \(stream.isHLS ? "HLS" : "file", privacy: .public) of \(copy.container ?? "?", privacy: .public) \(copy.videoCodec ?? "?", privacy: .public)/\(voice?.codec ?? "?", privacy: .public) \(copy.qualityMark ?? "?", privacy: .public) quality=\(quality?.id ?? MediaServerQuality.originalID, privacy: .public) files=\(copies.count) voices=\(copy.voices.count) subtitles=\(copy.subtitles.count)+\(copy.embeddedSubtitles.count)")
-    let name = source.kind.title
+    let name = source.label
     // Asked for the server's address when it is used: it may have moved since.
     let session = ExternalVideo.Session { state, position, duration in
       guard let current = await TVSourceStore.shared.source(id: source.id) else { return }

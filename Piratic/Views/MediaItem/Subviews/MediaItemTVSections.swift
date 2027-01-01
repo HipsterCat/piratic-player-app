@@ -76,6 +76,8 @@ enum MediaItemTVSections {
     var loadingCard: String?
     /// The viewer's Plex and Jellyfin servers that have the title, ahead of the services.
     var servers: [WatchOffer] = []
+    /// What they have of the title, by offer id: «4K · HDR10 · Рус LostFilm · CC».
+    var serverLines: [String: String] = [:]
     var watchCountry: String = WhereToWatchPreferences.country
     /// kino.pub's card of a page opened without kino.pub, when kino.pub has the title
     /// (`MediaItemModel.kinoPubCatalogID`): first on «Где смотреть» (Sasha, 2026-12-05).
@@ -217,6 +219,7 @@ enum MediaItemTVSections {
       var detail: String?
       if case .found(let said, _)? = input.online[offer.provider.id] { detail = said }
       let needsSignIn = input.signInNeeded.contains(offer.provider.id)
+      if let line = input.serverLines[offer.provider.id] { detail = line }
       if needsSignIn { detail = "WatchOffer_SignInNeeded".localized }
       let quality = needsSignIn ? nil : offer.quality.map { $0 >= 2160 ? "4K" : "\($0)p" }
       let lines = [detail ?? WatchOfferText.line(offer, country: input.watchCountry), quality]

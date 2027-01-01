@@ -209,6 +209,15 @@ struct TitlePlaybackFacts: Equatable {
       && ratings.isEmpty && note == nil
   }
 
+  /// The marks in words, for a card that draws none (Apple TV's «Где смотреть»).
+  @MainActor var words: String? {
+    let line = namingVoice()
+    let voice = (line.languages + [line.studio].compactMap { $0 }).joined(separator: " ")
+    let parts = line.quality + [line.range, voice, line.voicing, line.captions ? "CC" : nil].compactMap { $0 }
+    let said = parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    return said.isEmpty ? nil : said
+  }
+
   /// The same line with pieces given up, for a row that has to fit one line.
   func trimmed(voicing dropsVoicing: Bool = false, studio dropsStudio: Bool = false,
                runtime dropsRuntime: Bool = false) -> TitlePlaybackFacts {

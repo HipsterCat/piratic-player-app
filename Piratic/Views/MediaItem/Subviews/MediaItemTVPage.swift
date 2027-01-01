@@ -99,7 +99,8 @@ struct MediaItemTVPage: View {
             .filter { model.resolver.watchSignIn(for: $0) != nil }.map(\.provider.id)),
           playsHere: Set((model.tvWatchOffers ?? []).filter(playsHere).map(\.provider.id)),
           loadingCard: kinoPubLaunching ? MediaItemTVSections.ID.kinoPubWatch : launch?.card,
-          servers: model.resolver.serverTitles.map { .server($0.source.kind) },
+          servers: model.resolver.serverRows.map { .server($0) },
+          serverLines: serverLines,
           watchCountry: model.playback.watchCountry,
           kinoPubCatalogID: model.playback.kinoPubCatalogID,
           kinoPubConnected: authState.userState == .authorized,
@@ -108,6 +109,31 @@ struct MediaItemTVPage: View {
           concertMusic: model.extras.concertMusic,
           creditsCount: castAndCrew.cast.count + castAndCrew.crew.count,
           listCount: model.extras.titleLists.count)
+  }
+
+  /// What each server has of what its card opens, in words; nothing until it has answered.
+  private var serverLines: [String: String] {
+    let resolver = model.resolver
+    return Dictionary(uniqueKeysWithValues: resolver.serverRows.compactMap { row in
+      let next = resolver.isSeriesTitle ? resolver.serverEpisodeToPlay(row.id) : nil
+      guard !resolver.isSeriesTitle || next != nil,
+            let source = PlaybackSources.of(row.id).row(SourceQuery(season: next?.season, episode: next?.episode), in: resolver),
+            let line = source.status == .ready ? (source.opening ?? source.facts)?.words : source.detail else { return nil }
+      return (row.id, line)
+    })
+  }
+
+  /// Whom to ask for them, and about what.
+  private struct ServerProbe: Hashable {
+    let row: ServerRow
+    let episode: EpisodeNumbers?
+  }
+
+  private var serverProbes: [ServerProbe] {
+    model.resolver.serverRows.map { row in
+      let next = model.resolver.isSeriesTitle ? model.resolver.serverEpisodeToPlay(row.id) : nil
+      return ServerProbe(row: row, episode: next.map { EpisodeNumbers(season: $0.season, episode: $0.episode) })
+    }
   }
 
   /// Without a crew list of its own the page has whoever the row says made the title.
@@ -154,6 +180,14 @@ struct MediaItemTVPage: View {
       if kinoPubLaunching != launching { kinoPubLaunching = launching }
     }
     .onDisappear { cancelLaunch() }
+    .task(id: serverProbes) {
+      for probe in serverProbes {
+        model.resolver.probeServers(season: probe.episode?.season, episode: probe.episode?.episode, only: probe.row.id)
+      }
+    }
+    .onChange(of: serverLines, initial: true) { _, lines in
+      if model.whereToWatchFeed.serverLines != lines { model.whereToWatchFeed.serverLines = lines }
+    }
     .task(id: RatingsAndReviews.criticsIMDb(of: model.hero.mediaItem, metadata: model.hero.externalMetadata)) {
       guard FeatureFlags.ratingsSummaryCards else { return }
       await model.loadCriticReviews(from: appContext.reviewPager)
@@ -387,7 +421,7 @@ struct MediaItemTVPage: View {
       }
       guard track.id.hasPrefix(MediaItemTVSections.ID.watchPrefix) else { break }
       let id = String(track.id.dropFirst(MediaItemTVSections.ID.watchPrefix.count))
-      if MediaServers.sourceIDs.contains(id) {
+      if ServerSourceID(id) != nil {
         start(track.id) {
           let numbers = model.hero.mediaItem.isSeriesTitle ? model.resolver.serverEpisodeToPlay(id) : nil
           let outcome = await model.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode)

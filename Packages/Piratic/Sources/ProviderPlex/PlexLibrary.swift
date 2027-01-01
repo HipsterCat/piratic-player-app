@@ -80,7 +80,11 @@ extension PlexServerClient: MediaServerLibrary {
   }
 
   public func copies(of itemID: String) async throws -> [MediaServerCopy] {
-    let answer = try await json("library/metadata/\(itemID)")
+    // The file alone: with the cast and the pictures the answer is several times as long.
+    let answer = try await json("library/metadata/\(itemID)", query: [
+      URLQueryItem(name: "excludeElements", value: "Image,Genre,Country,Director,Writer,Producer,Role,Collection,Similar,Guid,Rating,Field,UltraBlurColors"),
+      URLQueryItem(name: "excludeFields", value: "summary,tagline"),
+    ])
     guard let item = Self.dictionaries(answer["Metadata"]).first else { return [] }
     return copies(in: item, itemID: itemID)
   }
