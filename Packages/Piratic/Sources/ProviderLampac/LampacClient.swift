@@ -140,6 +140,33 @@ public struct LampacBalancer: Sendable, Equatable, Hashable {
   public var quality: String? = nil
   /// `rch`: the source answers only through Lampa's own client on the viewer's device.
   public var needsDevice = false
+  /// Asked for the title's own page there, which a person saved in Title IDs.
+  public var hasOwnPage = false
+
+  /// Lampac's English players (its `Modules/OnlineENG`) build a link from any TMDB id: their
+  /// check answers «found» without a look (`BaseENGController`: `if (checksearch) return
+  /// "data-json="`), so being listed says nothing of the film (The Surgeon, 2027-01-01).
+  public var answersAnyID: Bool { Self.englishPlayers.contains(id) }
+  private static let englishPlayers: Set<String> = [
+    "autoembed", "hydraflix", "movpi", "playembed", "rgshows", "smashystream", "twoembed", "videasy", "vidlink", "vidsrc",
+  ]
+
+  /// VeoVeo opens the last of its entries with the title's name, whatever the year: The Surgeon
+  /// of 2022 for the one of 2027. Its ids are asked first, then its list with years.
+  var opensAnyNamesake: Bool { id == "veoveo" }
+
+  /// Its page asked by the title's ids alone: what opens then is this very title. Nil without ids.
+  var urlByIDs: URL? {
+    guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+    let items = (parts.queryItems ?? []).filter { !["title", "original_title", "similar"].contains($0.name) }
+    guard items.contains(where: { ["imdb_id", "kinopoisk_id"].contains($0.name) && $0.value?.isEmpty == false })
+    else { return nil }
+    parts.queryItems = items
+    return parts.url
+  }
+
+  /// Its page as a list of what it has by that name, with years.
+  var urlOfNamesakes: URL { LampacClient.withItems(url, [URLQueryItem(name: "similar", value: "true")]) }
 }
 
 /// A choice Lampac lists that opens another page: a voice, a season, or a possible match.
@@ -356,7 +383,8 @@ public enum LampacClient {
   /// HDRezka's modules open a title by themselves when its long name merely contains ours
   /// («Команды» gave an anime «…из команды героя…», 2026-12-23). `similar` makes them list what
   /// they found instead, and `LampacTitleMatch.pick` decides.
-  private static let loose: Set<String> = ["rezka", "pizdatoehd"]
+  /// LeProduction takes a name that merely contains ours too.
+  private static let loose: Set<String> = ["rezka", "pizdatoehd", "leproduction"]
 
   /// `pages`: a source whose page of the title is known is asked for that page, and stays
   /// listed when Lampac's own check, which goes by the name, found nothing.
@@ -375,7 +403,7 @@ public enum LampacClient {
       let (bare, quality) = splitQuality(name)
       let own = page ?? (loose.contains(id) ? URLQueryItem(name: "similar", value: "true") : nil)
       return LampacBalancer(name: bare, id: id, url: withItems(url, query + (own.map { [$0] } ?? [])),
-                            quality: quality, needsDevice: (row["rch"] as? Bool) == true)
+                            quality: quality, needsDevice: (row["rch"] as? Bool) == true, hasOwnPage: page != nil)
     }
   }
 

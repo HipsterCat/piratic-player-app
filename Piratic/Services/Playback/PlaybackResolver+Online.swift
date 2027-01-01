@@ -28,7 +28,7 @@ extension PlaybackResolver {
   /// Asks the worker which episodes VK Видео and Rutube have, found in the series' playlists.
   func loadOnlineEpisodes() {
     onlineEpisodes = nil
-    guard let identity, identity.isSeries else { return }
+    guard let identity, identity.isSeries, isReleased else { return }
     let key = identity.filmixKey
     track { [weak self] in
       let found = await Self.findOnlineEpisodes(identity)

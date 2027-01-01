@@ -1458,7 +1458,11 @@ final class MediaItemModel: PlaybackTitle {
   /// its Play opens TMDB instead (Sasha, 2026-11-30).
   private(set) var isUnreleased: Bool {
     get { hero.isUnreleased }
-    set { hero.isUnreleased = newValue }
+    set {
+      guard hero.isUnreleased != newValue else { return }
+      hero.isUnreleased = newValue
+      resolver.releaseChanged()
+    }
   }
 
   /// Its release day, as the opener or TMDB named it: the hero's date for one not out yet.
