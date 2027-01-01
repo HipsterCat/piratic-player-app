@@ -277,7 +277,7 @@ struct MainView: View {
       .environment(\.railVideo, rowTrailer)
       .environment(\.railVideoIsActive, isFront)
 #if os(tvOS)
-      .environment(\.posterOpening, tvPosterTrailersEnabled ? Self.widePictures(of:) : nil)
+      .environment(\.posterOpening, posterOpening)
 #endif
 #if !os(tvOS)
       .modifier(HomeHeroTrailerToolbar(source: homeTrailer, phase: heroPhase, showsSound: !isPhoneWidth))
@@ -1051,6 +1051,11 @@ struct MainView: View {
   }
 
 #if os(tvOS)
+  private var posterOpening: ((MediaCard) -> [URL])? {
+    guard tvPosterTrailersEnabled else { return nil }
+    return { Self.widePictures(of: $0) }
+  }
+
   /// What a poster opens out to (`FeatureFlag.tvPosterTrailers`): the title's wide cover, as a
   /// wide row draws it. Never the poster itself, which a wide card falls back on.
   private static func widePictures(of card: MediaCard) -> [URL] {

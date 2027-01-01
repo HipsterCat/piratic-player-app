@@ -47,6 +47,8 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   private var lockupTop: NSLayoutConstraint!
   /// The poster stands opened out to its wide picture (`open`).
   private var opening: Opening?
+  /// The one folding back: what it drew stays over the poster until the motion ends.
+  private var closing: Opening?
   var isOpened: Bool { opening != nil }
   private let watchedGlyph = UIImageView()
   /// The title's scores, top-trailing, when the viewer turned the badge on (`TVPosterLook.badge`).
@@ -161,7 +163,8 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     if let opening, cardID == card.id, opening.resting == recipe {
       self.recipe = recipe
     } else {
-      dropOpening()
+      // The same title folding back goes on folding.
+      if opening != nil || cardID != card.id { dropOpening() }
       place(recipe: recipe)
     }
     applyCaption(for: card, caption: caption, look: look, omittingGenreIDs: omittingGenreIDs)
@@ -767,10 +770,22 @@ extension TVPageLockupPosterCell {
   }
 
   private func removeVideo() {
-    guard let video = opening?.video else { return }
-    opening?.video = nil
-    video.removeFromSuperview()
-    video.video.playerLayer.player = nil
+    guard let opening else { return }
+    self.opening?.video = nil
+    removeVideo(of: opening)
+  }
+
+  private func removeVideo(of opening: Opening) {
+    opening.video?.removeFromSuperview()
+    opening.video?.video.playerLayer.player = nil
+  }
+
+  private func dropClosing() {
+    guard let closing else { return }
+    self.closing = nil
+    removeVideo(of: closing)
+    closing.cover.layer.removeAllAnimations()
+    closing.cover.removeFromSuperview()
   }
 
   /// Back to the poster, as the focus leaves.
@@ -781,21 +796,24 @@ extension TVPageLockupPosterCell {
       if let url = currentURL { loadImage(url) }
       return
     }
+    dropClosing()
     let cover = opening.cover
-    let video = opening.video
     self.opening = nil
+    closing = opening
     TVPagePosterOpening.animate {
       self.placeLockup()
       self.contentView.layoutIfNeeded()
       cover.alpha = 1
     } completion: { [weak self] in
-      video?.removeFromSuperview()
-      video?.video.playerLayer.player = nil
-      guard let self else { return cover.removeFromSuperview() }
+      // Dropped meanwhile: the cell stands for another title.
+      guard let self, self.closing?.cover === cover else { return }
+      self.removeVideo(of: opening)
       // Opened again before it had closed: that opening has a cover of its own.
       if self.opening == nil { self.showCoverAgain() }
       // The lockup takes its picture on the next turn (`TVUIKitDeferredPosterView`).
-      DispatchQueue.main.async { DispatchQueue.main.async { cover.removeFromSuperview() } }
+      DispatchQueue.main.async { DispatchQueue.main.async {
+        if self.closing?.cover === cover { self.dropClosing() }
+      } }
     }
   }
 
@@ -807,6 +825,7 @@ extension TVPageLockupPosterCell {
 
   /// At once and without motion: the cell is for another title, or another size.
   private func dropOpening() {
+    dropClosing()
     guard let opening else { return }
     removeVideo()
     self.opening = nil
