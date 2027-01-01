@@ -112,6 +112,21 @@ final class ProviderJellyfinTests: XCTestCase {
     XCTAssertEqual(favorites.map(\.keys), [["tmdb:550"], ["tmdb:550"]])
   }
 
+  func testLibraryItemSaysWhetherItIsAFavourite() async throws {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [LibraryItemStub.self]
+    var client = jellyfin
+    client.session = URLSession(configuration: configuration)
+
+    let item = try await client.libraryItem(tmdbID: 550, isSeries: false)
+    XCTAssertEqual(item?.id, "movie")
+    XCTAssertEqual(item?.isFavorite, true)
+    let other = try await client.libraryItem(tmdbID: 551, isSeries: false)
+    XCTAssertEqual(other?.isFavorite, false, "no user data")
+    let missing = try await client.libraryItem(tmdbID: 1, isSeries: false)
+    XCTAssertNil(missing)
+  }
+
   func testJellyfinPlaces() throws {
     let resumable = try items(#"""
     {"Items":[{"Id":"f","Type":"Movie","Name":"Fight Club","ProductionYear":1999,"RunTimeTicks":12000000000,
@@ -185,6 +200,22 @@ private final class FavoritesStub: URLProtocol {
       return
     }
     guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else { return }
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: Data(body.utf8))
+    client?.urlProtocolDidFinishLoading(self)
+  }
+
+  override func stopLoading() {}
+}
+
+private final class LibraryItemStub: URLProtocol {
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+  override func startLoading() {
+    guard let url = request.url,
+          let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else { return }
+    let body = #"{"TotalRecordCount":2,"Items":[{"Id":"other","ProviderIds":{"Tmdb":"551"}},{"Id":"movie","ProviderIds":{"Tmdb":"550"},"UserData":{"IsFavorite":true}}]}"#
     client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
     client?.urlProtocol(self, didLoad: Data(body.utf8))
     client?.urlProtocolDidFinishLoading(self)

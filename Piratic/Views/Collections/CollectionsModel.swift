@@ -62,6 +62,12 @@ class CollectionsModel: ObservableObject {
     self.authState = authState
     self.errorHandler = errorHandler
     CollectionPreviewStore.shared.warmUp()
+    NotificationCenter.default.publisher(for: AnimeVisibility.didChange)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in
+        guard let self, isLoaded else { return }
+        Task { await self.refresh() }
+      }.store(in: &bag)
   }
 
   func fetch() async {
@@ -156,10 +162,11 @@ class CollectionsModel: ObservableObject {
       // A newer sort or refresh started meanwhile: its answer wins, not this one.
       guard requested == generation else { return }
       pagination = data.pagination
-      let fresh = Set(data.collections.map(\.id))
-      awaitingRefresh = keepingRest ? collections.filter { !fresh.contains($0.id) } : []
+      let found = Self.shown(data.collections)
+      let fresh = Set(found.map(\.id))
+      awaitingRefresh = keepingRest ? Self.shown(collections).filter { !fresh.contains($0.id) } : []
       dropRestIfComplete()
-      collections = data.collections + awaitingRefresh
+      collections = found + awaitingRefresh
       loadFailed = false
       loadError = nil
       paginationError = false
@@ -272,6 +279,12 @@ class CollectionsModel: ObservableObject {
     return sections
   }
 
+  /// Without the collections of anime while it is hidden.
+  private static func shown(_ collections: [Collection]) -> [Collection] {
+    guard AnimeVisibility.isHidden else { return collections }
+    return collections.filter { !AnimeVisibility.namesAnime($0.title) && !AnimeVisibility.namesAnime($0.displayTitle) }
+  }
+
   private func fetchNextPage() async {
     guard let pagination, !isFetchingMore else { return }
     isFetchingMore = true
@@ -290,11 +303,12 @@ class CollectionsModel: ObservableObject {
         return
       }
       self.pagination = data.pagination
+      let found = Self.shown(data.collections)
       if awaitingRefresh.isEmpty {
-        collections.append(contentsOf: data.collections)
+        collections.append(contentsOf: found)
       } else {
-        let loaded = Array(collections.dropLast(awaitingRefresh.count)) + data.collections
-        let fresh = Set(data.collections.map(\.id))
+        let loaded = Array(collections.dropLast(awaitingRefresh.count)) + found
+        let fresh = Set(found.map(\.id))
         awaitingRefresh.removeAll { fresh.contains($0.id) }
         dropRestIfComplete()
         collections = loaded + awaitingRefresh

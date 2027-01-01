@@ -1125,7 +1125,7 @@ struct MainView: View {
       return MediaCardContextMenus.WatchedSubmenu(
         season: season,
         episode: episode,
-        seasonCount: card.seasonCount,
+        seasonCount: cardMenu.seasonCount(of: card),
         onMarkEpisode: {
           if isContinueWatching {
             catalog.toggleWatched(card)
@@ -1135,9 +1135,6 @@ struct MainView: View {
         },
         onMarkSeason: {
           cardMenu.markSeasonWatched(card, removeFromContinueWatching: isContinueWatching)
-        },
-        onMarkUnwatchedInSeason: {
-          cardMenu.markUnwatchedInSeason(card)
         },
         onMarkAllEpisodes: {
           cardMenu.markAllEpisodesWatched(card, removeFromContinueWatching: isContinueWatching)
