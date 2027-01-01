@@ -79,6 +79,7 @@ extension Integration {
   @MainActor private static let accounts: [Integration: any AccountSigningIn] = [
     .trakt: TraktAccount.shared, .plex: PlexAccount.shared, .simkl: SimklAccount.shared,
     .shikimori: ShikimoriAccount.shared, .wetrakr: WetrakrAccount.shared, .anilist: AniListAccount.shared,
+    .cub: CubAccount.shared,
   ]
   @MainActor private static let tokenAccounts: [Integration: any TokenSigningIn] = [.myShows: MyShowsAccount.shared]
 

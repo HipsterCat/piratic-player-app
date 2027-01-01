@@ -376,7 +376,7 @@ public struct InfoPopupView<Content: View>: View {
       // The body's height with the bars around it, for a sheet that sizes itself to it
       // (a review on iPad: `FittedPageSizing`). `.form.fitted` read the stack's ideal
       // height as the bar alone and cut every review off at ~140 pt (2026-11-30).
-      .onScrollGeometryChange(for: CGFloat.self) {
+      .onScrollReading(for: CGFloat.self) {
         $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
       } action: { _, height in
         iosContentHeight = height
@@ -463,12 +463,12 @@ public struct InfoPopupView<Content: View>: View {
         panelBody
       }
       .scrollBounceBehavior(.basedOnSize)
-      .onScrollGeometryChange(for: CGFloat.self) { [measuresBody = header == nil && !grouped] geometry in
+      .onScrollReading(for: CGFloat.self) { [measuresBody = header == nil && !grouped] geometry in
         measuresBody ? geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom : 0
       } action: { _, height in
         macContentHeight = height
       }
-      .onScrollGeometryChange(for: EdgeFades.self) { geometry in
+      .onScrollReading(for: EdgeFades.self) { geometry in
         let fromTop = geometry.contentOffset.y + geometry.contentInsets.top
         // `containerSize` is the viewport less the bars' insets: the offset runs from
         // −top to contentSize − container − top (logged on Sasha's Mac, 2026-12-11).
@@ -754,7 +754,7 @@ public struct InfoPopupView<Content: View>: View {
       ScrollView(.vertical) { text }
 #if os(tvOS)
         .scrollPosition($scrollPosition)
-        .onScrollGeometryChange(for: ScrollPage.Geometry.self) {
+        .onScrollReading(for: ScrollPage.Geometry.self) {
           ScrollPage.Geometry(offset: $0.contentOffset.y,
                               viewport: $0.containerSize.height,
                               content: $0.contentSize.height)

@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "platforms": ["iphone"],
+  "ru": ["Шеврон в кнопке «Главная» снова стоит по центру"],
+  "en": ["The chevron in the Home button is centered again"]
+}
