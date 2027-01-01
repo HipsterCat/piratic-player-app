@@ -196,6 +196,47 @@ final class TVSidebarPagesUITests: XCTestCase {
     XCTAssertFalse(app.cells[list + "ids"].exists, "Menu on the list left the editor open")
   }
 
+  /// «Select» over the editor's pictures: presses mark them, and the language is for all of them.
+  func testTitleEditorMarksSeveralPictures() throws {
+    launch(["-PIRATICImagePickerFixture", "YES", "-PIRATICImagePickerSection", "poster"], style: "sidebar")
+    let page = app.collectionViews["piratic.page.title-editor"]
+    XCTAssertTrue(page.waitForExistence(timeout: 30), "no editor")
+    pause(3)
+    press(.right, 1.5)
+    press(.up, 1.5)
+    let select = "piratic.chip.title-editor.select"
+    for _ in 0..<4 where focusedID(in: page) != select { press(.left, 1) }
+    XCTAssertEqual(focusedID(in: page), select, focused)
+    shoot("title-editor-4-filters")
+    press(.select, 1.5)
+    XCTAssertEqual(focusedID(in: page), select, "after Select: \(focused)")
+    // Past the title's own places, into what the sources have.
+    press(.down, 1.5)
+    press(.down, 1.5)
+    press(.select, 1)
+    press(.right, 1)
+    press(.select, 1)
+    shoot("title-editor-4-marked")
+    XCTAssertTrue(page.buttons[select].label.contains("(2)"), page.buttons[select].label)
+    XCTAssertFalse(app.alerts.firstMatch.exists, "a marked picture asked to be the main one")
+    XCUIRemote.shared.press(.select, forDuration: 1.5)
+    pause(2)
+    shoot("title-editor-4-menu")
+    press(.menu, 1.5)
+    press(.up, 1.2)
+    press(.up, 1.5)
+    let language = "piratic.chip.title-editor.apply"
+    for _ in 0..<4 where focusedID(in: page) != select { press(.left, 1) }
+    press(.right, 1)
+    XCTAssertEqual(focusedID(in: page), language, focused)
+    press(.select, 1.5)
+    shoot("title-editor-4-languages")
+    press(.select, 4)
+    shoot("title-editor-4-saved")
+    XCTAssertFalse(page.buttons[language].exists, "the selection stayed after the save")
+    XCTAssertTrue(focusedID(in: app) != nil, "focus was lost: \(focused)")
+  }
+
   /// Home, Series and Movies stand as far from the screen's sides under the sidebar as under
   /// the top bar: once 80 pt, not twice (Sasha, 2026-12-27). A guest on real data.
   func testHomeSeriesAndMoviesKeepOneSideMargin() throws {
