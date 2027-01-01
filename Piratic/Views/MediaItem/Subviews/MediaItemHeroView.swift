@@ -2150,7 +2150,7 @@ struct MediaItemHeroView: View {
               .padding(.bottom, -Self.phoneBadgeGapCut - 4)
           }
         }
-        .heroTextCrossfade(value: titleStatus?.text)
+        .heroTextCrossfade(value: titleStatus?.text(mediaItem.episodeNoun))
         titleBlock
         factsLine
       }
@@ -3423,7 +3423,7 @@ struct MediaItemHeroView: View {
         }
       }
     }
-    .heroTextCrossfade(value: heroStatus?.text,
+    .heroTextCrossfade(value: heroStatus?.text(mediaItem.episodeNoun),
                        alignment: centersColumn ? .center : .leading)
   }
 
@@ -3637,7 +3637,7 @@ struct MediaItemHeroView: View {
   private var titleAccessibilityLabel: String {
     [mediaItem.displayTitle,
      captionCarriesCountry ? phoneCountry : nil,
-     statusClosesCaption ? heroStatus?.text : nil]
+     statusClosesCaption ? heroStatus?.text(mediaItem.episodeNoun) : nil]
       .compactMap { $0 }
       .joined(separator: ", ")
   }

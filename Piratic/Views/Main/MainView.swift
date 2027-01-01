@@ -2,6 +2,7 @@ import FeatureLiveTVCore
 import SwiftUI
 import PiraticUI
 import KinoPubBackend
+import PiraticMedia
 import PiraticMetadata
 
 /// A Home-style section's stack: Home, Movies, Series and the kind pages — `MainView` as

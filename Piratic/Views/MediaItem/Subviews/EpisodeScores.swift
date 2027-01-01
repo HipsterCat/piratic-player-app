@@ -27,7 +27,7 @@ struct EpisodeScores: Hashable {
   /// Nothing from here on has aired, whatever score it already has.
   let next: EpisodeRef?
 
-  var noun: EpisodeNoun { .of(item.id) == .issue ? .issue : .of(kinopub) }
+  var noun: EpisodeNoun { EpisodeNoun.of(item.id) == .issue ? .issue : .of(kinopub) }
 
   /// By the series: a season loaded since the push is not another destination.
   static func == (lhs: Self, rhs: Self) -> Bool { lhs.item.id == rhs.item.id }
