@@ -295,6 +295,7 @@ final class LaunchUITests: XCTestCase {
     func open(_ section: String) -> XCUIApplication {
       let app = XCUIApplication()
       app.launchArguments = ["-PIRATICImagePickerFixture", "YES", "-PIRATICImagePickerSection", section,
+                             "-PIRATICNoWhatsNew", "YES",
                              "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
       app.launch()
       return app
