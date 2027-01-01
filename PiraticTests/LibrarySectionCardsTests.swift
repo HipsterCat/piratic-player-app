@@ -485,10 +485,15 @@ final class LibrarySectionCardsTests: XCTestCase {
   /// and offers to go on.
   @MainActor
   func testHistoryLooksThroughOlderPagesForAPickedType() async throws {
-    @MainActor final class Log { var pages: [Int] = [] }
+    final class Log: @unchecked Sendable {
+      private let lock = NSLock()
+      private var asked: [Int] = []
+      var pages: [Int] { lock.withLock { asked } }
+      func note(_ page: Int) { lock.withLock { asked.append(page) } }
+    }
     let log = Log()
     let service = VideoContentServiceMock(history: { page in
-      MainActor.assumeIsolated { log.pages.append(page) }
+      log.note(page)
       return HistoryData.mock(data: [HistoryEntry(item: .init(id: page, type: page == 4 ? "concert" : "movie", title: "A"),
                                                   media: .init(id: 100 + page, number: 1), time: 60,
                                                   lastSeen: 1_700_000_000 - page)],

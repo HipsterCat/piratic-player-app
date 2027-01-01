@@ -822,7 +822,7 @@ final class KinopubRequestBudgetTests: XCTestCase {
 
   private func item(id: Int, runtimes: [Int]) -> MediaItem {
     var item = item(id: id)
-    item.seasons = [Season(title: "", number: 1, watching: .init(status: 0), episodes: runtimes.enumerated().map {
+    item.seasons = [Season(id: 1, title: "", number: 1, watching: SeasonWatching(status: 0), episodes: runtimes.enumerated().map {
       Episode(id: $0 + 1, title: "", thumbnail: "", duration: $1, tracks: 0, number: $0 + 1, ac3: 0, audios: [],
               watched: 0, watching: EpisodeWatching(status: 0, time: 0), subtitles: [], files: [])
     })]
