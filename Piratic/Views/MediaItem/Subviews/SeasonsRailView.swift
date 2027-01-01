@@ -5465,7 +5465,7 @@ struct EpisodeFramesRow: View {
           Button {
             galleryIndex = index
             galleryOpen = true
-          } label: { frame(stills[index]) }
+          } label: { frame(stills[index], at: index) }
             .buttonStyle(.card)
             .focused($focusedFrame, equals: index)
             .containerRelativeFrame(.horizontal, count: Self.visibleFrames, span: Self.frameSpan,
@@ -5497,7 +5497,7 @@ struct EpisodeFramesRow: View {
             Button {
               galleryIndex = index
               galleryOpen = true
-            } label: { frame(stills[index]) }
+            } label: { frame(stills[index], at: index) }
               .buttonStyle(.plain)
               .imageGallerySource(index: index, in: galleryNamespace,
                                   cornerRadius: InfoPopupMetrics.frameCornerRadius)
@@ -5530,6 +5530,13 @@ struct EpisodeFramesRow: View {
 #endif
   }
 
+  /// Frames asked for past the last one seen.
+  private static let loadsAhead = 2
+  /// The last frame whose picture is asked for: those the sheet opens on and the next ones.
+  /// The whole row used to go out at once, 17 pictures over one connection with the first
+  /// frames behind the ones off screen: those timed out and stood grey until the sheet was
+  /// closed (Sasha's Mac, 2027-01-01).
+  @State private var loadedThrough = 4
   @State private var galleryOpen = false
   @State private var galleryIndex = 0
 #if os(tvOS)
@@ -5548,11 +5555,14 @@ struct EpisodeFramesRow: View {
       of: #"/t/p/w\d+/"#, with: "/t/p/original/", options: .regularExpression)) ?? url
   }
 
-  private func frame(_ url: URL) -> some View {
+  private func frame(_ url: URL, at index: Int) -> some View {
     ArtworkPlate()
       .aspectRatio(aspect.ratio, contentMode: .fit)
       .overlay {
-        CachedRemoteImage(url: url, contentMode: .fill)
+        CachedRemoteImage(url: index <= loadedThrough ? url : nil, contentMode: .fill)
+      }
+      .onScrollVisibilityChange(threshold: 0.01) { isVisible in
+        if isVisible { loadedThrough = max(loadedThrough, index + Self.loadsAhead) }
       }
       .clipShape(RoundedRectangle(cornerRadius: InfoPopupMetrics.frameCornerRadius, style: .continuous))
   }
