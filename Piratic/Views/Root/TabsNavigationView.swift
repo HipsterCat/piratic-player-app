@@ -713,10 +713,10 @@ struct TabsNavigationView: View {
       .toolbar {
         if FeatureFlags.downloadsEnabled {
           ToolbarItem(placement: .automatic) {
-            MacSidebarDownloadsItem(center: appContext.downloadsCenter) {
+            MacSidebarDownloadsItem(center: appContext.downloadsCenter, openPage: {
               navigationState.selectedTab = .downloads
               navigationState.leaveSearch()
-            }
+            }, openTitle: { navigationState.openFromSearchField(.detailsById($0)) })
           }
         }
       }
