@@ -157,4 +157,23 @@ final class BackgroundCopyTests: XCTestCase {
     XCTAssertEqual(try Data(contentsOf: file), before)
     XCTAssertEqual(TrackerOutbox(fileURL: file, isHeld: false).jobs.count, 1)
   }
+
+  func testATestCopyWritesAndRemovesNoAccountName() throws {
+    let name = "test.keep.\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    defaults.set("viewer", forKey: "simklUsername")
+    NamedAccounts.keep("copy", for: "simklUsername", in: defaults, isHeld: true)
+    NamedAccounts.keep(nil, for: "simklUsername", in: defaults, isHeld: true)
+    NamedAccounts.keep(true, for: "myShowsConnected", in: defaults, isHeld: true)
+    XCTAssertEqual(defaults.string(forKey: "simklUsername"), "viewer")
+    XCTAssertNil(defaults.object(forKey: "myShowsConnected"))
+
+    NamedAccounts.keep("new", for: "simklUsername", in: defaults, isHeld: false)
+    XCTAssertEqual(defaults.string(forKey: "simklUsername"), "new")
+    NamedAccounts.keep(nil, for: "simklUsername", in: defaults, isHeld: false)
+    XCTAssertNil(defaults.string(forKey: "simklUsername"))
+    NamedAccounts.keep(true, for: "myShowsConnected", in: defaults, isHeld: false)
+    XCTAssertTrue(defaults.bool(forKey: "myShowsConnected"))
+  }
 }
