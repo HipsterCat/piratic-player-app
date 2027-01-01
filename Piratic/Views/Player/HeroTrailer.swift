@@ -422,7 +422,10 @@ struct HomeHeroTrailerToolbar: ViewModifier {
     let showsSound = showsSound || verticalSizeClass == .compact
 #endif
     return content.toolbar {
-      if let source, source.isShowing || source.isReloading {
+      // Gone with the banner, as on the title page: iOS keeps the paused trailer's layer, and
+      // `isShowing` with it, until the lazy stack lets the banner go, well after the scroll
+      // has passed it (Sasha, 2027-01-01).
+      if let source, phase.isUnderBar, source.isShowing || source.isReloading {
 #if os(macOS)
         HeroTrailerButtons(trailer: source.model, showsSound: showsSound, placement: Self.placement,
                            isOverDarkGlass: phase.isToolbarGlassDark)
