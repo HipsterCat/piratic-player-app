@@ -4043,10 +4043,15 @@ private struct PhoneSectionMenuButton: View {
         }
       }
     } label: {
-      let title = Text(section.place?.title ?? "Home".localized)
-      let chevron = Text(Image(systemName: "chevron.down")).font(.caption.bold())
-      Text("\(title)\u{00A0}\(chevron)")
-      .font(.title2.weight(.semibold))
+      // Two views, not a glyph inside the text as in `SectionHeader`: the name never wraps
+      // here, and inline the small chevron stood on the baseline, low in the capsule
+      // (Sasha, 2027-01-01).
+      HStack(spacing: 6) {
+        Text(section.place?.title ?? "Home".localized)
+          .font(.title2.weight(.semibold))
+        Image(systemName: "chevron.down")
+          .font(.caption.bold())
+      }
       // The capsule's own leading inset, doubled: the name sat tight on the glass's
       // edge (Sasha, 2026-12-01).
       .padding(.leading, 6)

@@ -148,7 +148,7 @@ struct MediaItemRatingsAndReviewsPage: View {
             !Task.isCancelled else { return }
       episodeBoard = board
     }
-    .onScrollGeometryChange(for: ReviewFeed.Reach.self) { geometry in
+    .onScrollReading(for: ReviewFeed.Reach.self) { geometry in
       ReviewFeed.Reach(geometry)
     } action: { _, reach in
       feed.reach = reach
