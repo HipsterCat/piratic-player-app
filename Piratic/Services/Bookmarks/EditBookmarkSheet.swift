@@ -4,9 +4,9 @@
 //
 //  «Изменить закладку» — Safari's Edit Bookmark sheet, opened from the chevron of the
 //  «Добавлено в Закладки ⌄» banner (Sasha, 2026-12-07, with Safari iOS screenshots):
-//  the trash leading, the ✓ trailing, the title's card, «Папки» with the folder it is in
-//  checked and «Показать все места…», which opens «Новая папка» and every folder. With no
-//  other folder to show, «Новая папка» stands there instead.
+//  the trash leading, the ✓ trailing, the title's card, «Новая папка» and «Папки» with the one
+//  the title is in checked. Every folder at once, not behind Safari's «Показать все места…»
+//  (Sasha, 2027-01-01).
 //  One location, as in Safari: ✓ leaves the title in the checked folder alone.
 //
 
@@ -23,7 +23,9 @@ struct EditBookmarkSheet: View {
   @Environment(\.dismiss) private var dismiss
   @ObservedObject private var folders = BookmarkFoldersStore.shared
   @State private var selected: Int
-  @State private var showsAll = false
+#if !os(macOS)
+  @State private var detent: PresentationDetent
+#endif
   @State private var newFolderPrompt = false
   @State private var newFolderName = ""
   @State private var isCreating = false
@@ -35,6 +37,10 @@ struct EditBookmarkSheet: View {
     self.onBanner = onBanner
     self.onError = onError
     _selected = State(initialValue: banner.folderID)
+#if !os(macOS)
+    let count = banner.isLocal ? 1 : BookmarkFoldersStore.shared.folders.count
+    _detent = State(initialValue: count > Self.foldersInHalfSheet ? .large : .medium)
+#endif
   }
 
   var body: some View {
@@ -44,7 +50,7 @@ struct EditBookmarkSheet: View {
       .scrollEdgeEffectStyle(.soft, for: .top)
       .safeAreaBar(edge: .top) { macHeader }
       .frame(width: 420)
-      .frame(minHeight: 340, idealHeight: showsAll ? 560 : 340)
+      .frame(minHeight: 340, idealHeight: idealHeight)
       .onExitCommand { dismiss() }
       .folderPrompt(isPresented: $newFolderPrompt, name: $newFolderName, create: createFolder)
 #else
@@ -64,7 +70,7 @@ struct EditBookmarkSheet: View {
           }
         }
     }
-    .presentationDetents(showsAll ? [.large] : [.medium, .large])
+    .presentationDetents([.medium, .large], selection: $detent)
     .folderPrompt(isPresented: $newFolderPrompt, name: $newFolderName, create: createFolder)
 #endif
   }
@@ -76,66 +82,30 @@ struct EditBookmarkSheet: View {
       if let subject {
         Section { card(subject) }
       }
-      if showsAll {
-        newFolderSection
-        Section {
-          ForEach(orderedFolders, id: \.id) { folderRow($0) }
-        } header: {
-          Text("All Folders")
-        } footer: {
+#if !os(macOS)
+      // Above the folders: under a long list it would be off the screen.
+      if canPick {
+        Section { newFolderButton }
+      }
+#endif
+      Section {
+        ForEach(shownFolders) { folderRow($0) }
+      } header: {
+        Text("Folders")
+      } footer: {
 #if os(macOS)
+        // On the Mac a button stands under its group, trailing, never in its box.
+        if canPick {
           HStack {
             Spacer()
             newFolderButton
           }
-#endif
-        }
-      } else {
-        Section {
-          ForEach(checkedFolders) { folderRow($0) }
-#if !os(macOS)
-          if canPick, hasOtherFolders {
-            showAllButton
-              .frame(maxWidth: .infinity)
-          }
-#endif
-        } header: {
-          Text("Folders")
-        } footer: {
-#if os(macOS)
-          // On the Mac a button stands under its group, trailing, never in its box.
-          if canPick {
-            HStack {
-              Spacer()
-              if hasOtherFolders { showAllButton } else { newFolderButton }
-            }
-          }
-#endif
-        }
-#if !os(macOS)
-        if canPick, !hasOtherFolders {
-          newFolderSection
         }
 #endif
       }
     }
     .formStyle(.grouped)
-    .animation(.default, value: showsAll)
-  }
-
-  @ViewBuilder
-  private var newFolderSection: some View {
-#if os(macOS)
-    EmptyView()
-#else
-    Section {
-      newFolderButton
-    }
-#endif
-  }
-
-  private var showAllButton: some View {
-    Button("Show All Locations…") { showsAll = true }
+    .animation(.default, value: shownFolders.map(\.id))
   }
 
   private var newFolderButton: some View {
@@ -179,12 +149,13 @@ struct EditBookmarkSheet: View {
     .accessibilityElement(children: .combine)
   }
 
+  /// Every folder wears the sidebar's bookmark, whatever it is called (Sasha, 2027-01-01).
   private func folderRow(_ folder: Folder) -> some View {
     Button {
       selected = folder.id
     } label: {
       HStack(spacing: 12) {
-        Image(systemName: folder.symbol)
+        Image(systemName: "bookmark")
           .font(.body.weight(.medium))
           .foregroundStyle(.tint)
           .frame(width: 28, height: 28)
@@ -252,11 +223,7 @@ struct EditBookmarkSheet: View {
   struct Folder: Identifiable {
     let id: Int
     let title: String
-    let symbol: String
   }
-
-  /// «Закладки» wears the sidebar's and the banner's glyph, not Safari's book.
-  private static let bookmarksGlyph = "bookmark"
 
   private static let posterSize = CGSize(width: 44, height: 66)
 
@@ -267,28 +234,32 @@ struct EditBookmarkSheet: View {
   /// A TMDB title lives only in the device's list: nothing to move it to.
   private var canPick: Bool { !banner.isLocal }
 
-  /// Something for «Показать все места…» to show beside the checked folder.
-  private var hasOtherFolders: Bool { orderedFolders.contains { $0.id != selected } }
-
   /// «Закладки» first, as Safari keeps its Bookmarks on top; the rest newest first.
   private var orderedFolders: [Folder] {
     if banner.isLocal {
-      return [Folder(id: LocalBookmarkStore.folderID, title: LocalBookmarkHome.title, symbol: Self.bookmarksGlyph)]
+      return [Folder(id: LocalBookmarkStore.folderID, title: LocalBookmarkHome.title)]
     }
     let all = folders.folders.recentlyUpdatedFirst()
     let main = BookmarkQuickAdd.defaultFolder(in: all)
     let rest = all.filter { $0.id != main?.id }
-    return (main.map { [$0] } ?? []).map { Folder(id: $0.id, title: $0.title, symbol: Self.bookmarksGlyph) }
-      + rest.map { Folder(id: $0.id, title: $0.title, symbol: "folder") }
+    return ((main.map { [$0] } ?? []) + rest).map { Folder(id: $0.id, title: $0.title) }
   }
 
-  /// The collapsed list: just the checked folder.
-  private var checkedFolders: [Folder] {
-    let rows = orderedFolders.filter { $0.id == selected }
-    return rows.isEmpty
-      ? [Folder(id: banner.folderID, title: banner.folderTitle, symbol: Self.bookmarksGlyph)]
-      : rows
+  /// The folder the banner names ahead of a list that does not have it yet.
+  private var shownFolders: [Folder] {
+    let rows = orderedFolders
+    return rows.contains { $0.id == banner.folderID }
+      ? rows
+      : [Folder(id: banner.folderID, title: banner.folderTitle)] + rows
   }
+
+#if os(macOS)
+  /// Grows with the folders, then scrolls.
+  private var idealHeight: CGFloat { min(560, 340 + CGFloat(shownFolders.count - 1) * 45) }
+#else
+  /// With more the sheet opens at its full height.
+  private static let foldersInHalfSheet = 2
+#endif
 
   // MARK: - Actions
 
@@ -325,7 +296,6 @@ struct EditBookmarkSheet: View {
         let id = try await services.actions.createBookmarkFolder(title: title)
         _ = await BookmarkFoldersStore.shared.reload(using: services.content)
         selected = id
-        showsAll = true
       } catch {
         onError(error)
       }
