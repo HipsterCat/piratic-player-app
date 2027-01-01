@@ -276,6 +276,13 @@ final class LocalWatchProgressStore: Sendable {
     }
   }
 
+  /// Where the player opens one video, in seconds. Unlike `entry`, it needs no payload: a
+  /// place that came from another device has none until the title's page is opened here, and
+  /// the player started that episode from zero (Sasha, 2027-01-01).
+  func resumePosition(forId id: Int, season: Int?, episode: Int?) -> TimeInterval? {
+    savedWatch(forId: id, season: season, episode: episode).flatMap { $0.isResumable ? $0.position : nil }
+  }
+
   /// The newest resume point per title, most-recently-watched first. Includes finished
   /// tombstones — Home's overlay needs them to hide a film / advance a series before the
   /// server row refreshes.

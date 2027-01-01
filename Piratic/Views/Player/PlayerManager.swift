@@ -807,14 +807,10 @@ class PlayerManager: ObservableObject {
     // The resume point we already have, before any network: the local store is written
     // every ten seconds of playback and answered synchronously. The server's mark is
     // still fetched on ready and can move the position forward (see `fetchWatchMark`).
-    if marksTitle, canReportWatching,
-       let entry = AppContext.shared.localProgressStore
-        .entry(forId: playItem.metadata.id,
-               season: playItem.metadata.season,
-               episode: playItem.metadata.video) {
-      // A watched one starts over: what is left past 85 % is credits, and opening there
-      // sent the next episode straight to its own end (Sasha, 2026-11-10).
-      pendingResumeTime = entry.finished ? nil : entry.position
+    // A watched one starts over: what is left past 85 % is credits, and opening there
+    // sent the next episode straight to its own end (Sasha, 2026-11-10).
+    if marksTitle, canReportWatching, let place = knownResumePosition {
+      pendingResumeTime = place
     }
     // The provider's own resume point (soap4.me's `start_from`), for a video it keeps —
     // unless kino.pub's place for the same film or episode is further on.
@@ -3105,6 +3101,15 @@ class PlayerManager: ObservableObject {
     return true
   }
 
+  /// The place known without asking the server. A download opens where its row shows it.
+  private var knownResumePosition: TimeInterval? {
+    if let download = playItem as? DownloadMeta { return DownloadWatched.resumePosition(of: download) }
+    return AppContext.shared.localProgressStore
+      .resumePosition(forId: playItem.metadata.id,
+                      season: playItem.metadata.season,
+                      episode: playItem.metadata.video)
+  }
+
   /// The server's resume point, asked for **once playback has actually started**. It used
   /// to be requested from `onAppear`, which asked the server about a title the viewer had
   /// not begun watching and often before the player had an item at all. The local half of
@@ -3143,10 +3148,9 @@ class PlayerManager: ObservableObject {
     guard seekGeneration == viewerSeekGeneration else { return }
 
     let localContinueTime = AppContext.shared.localProgressStore
-      .entry(forId: playItem.metadata.id,
-             season: playItem.metadata.season,
-             episode: playItem.metadata.video)?
-      .position ?? 0
+      .resumePosition(forId: playItem.metadata.id,
+                      season: playItem.metadata.season,
+                      episode: playItem.metadata.video) ?? 0
 
     let best = max(remoteContinueTime, localContinueTime)
     // Watched (kino.pub's 85 %, the same rule its site marks with a tick): start over,
