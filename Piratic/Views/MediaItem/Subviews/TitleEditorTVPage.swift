@@ -246,8 +246,8 @@ struct TitleEditorTVPage: View {
   /// «Select», the language, then the sources. While pictures are marked the first one says how
   /// many and ends it, and the next sets their language, as a long press on any picture does.
   private func filterRow(_ kind: WorkerImageAdminKind) -> [TVPageChip] {
-    let sources = sourceRow(kind)
-    guard !sources.isEmpty else { return [] }
+    let row = sourceRow(kind)
+    guard !row.isEmpty else { return [] }
     let pictures = model.pictures
     let select = TVPageChip(id: Chip.select,
                             title: pictures.isSelecting
@@ -263,6 +263,8 @@ struct TitleEditorTVPage: View {
                                 menu: .init(options: options, selectedID: nil), isEnabled: !pictures.selected.isEmpty))
     }
     let languages = pictures.languageChoices(for: kind)
+    // The marking's own buttons take the room of who gave how many: the filter itself stays.
+    let sources = pictures.isSelecting ? Array(row.prefix(1)) : row
     guard languages.count > 1 else { return leading + sources }
     let picked = pictures.languageFilter(for: kind)
     let every = "TitleEditor_AllLanguages".localized
