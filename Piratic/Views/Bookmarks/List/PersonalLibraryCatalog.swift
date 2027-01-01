@@ -45,6 +45,10 @@ class PersonalLibraryCatalog: ObservableObject {
     self.authState = authState
     self.errorHandler = errorHandler
     self.store = store
+    // The last run's folders, so that «Коллекции» is there before the account answers.
+    if authState.userState == .authorized {
+      folders = Self.shown(BookmarkFoldersStore.shared.folders)
+    }
     NotificationCenter.default.publisher(for: .unfinishedCardRemoved)
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in if self?.isLoaded == true { self?.assembleRows() } }
@@ -213,14 +217,15 @@ class PersonalLibraryCatalog: ObservableObject {
   }
 
   private func fetchFolders() async -> [Bookmark] {
+    // A failure inside keeps the store's previous list — still something to paint.
     let all = await BookmarkFoldersStore.shared.refreshIfStale(using: contentService)
-    let fetched = all
-      .filter { LocalBookmarkHome.isFilled($0) }
-      .recentlyUpdatedFirst()
-    // Failure inside reload keeps the previous store list — still something to paint.
     foldersFetchFailed = false
     foldersError = nil
-    return fetched.isEmpty ? folders : fetched
+    return Self.shown(all)
+  }
+
+  private static func shown(_ folders: [Bookmark]) -> [Bookmark] {
+    folders.filter { LocalBookmarkHome.isFilled($0) }.recentlyUpdatedFirst()
   }
 
   private func fetchFolderItems(_ folder: Bookmark) async throws -> [RowItem] {
