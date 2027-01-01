@@ -1119,6 +1119,7 @@ struct NetworkSettingsPane: View {
         checkButton
       }
 #endif
+      PersonalMirrorSection(personal: hosts.personal)
     }
     .formStyle(.grouped)
     .task(id: authState.phase == .signedIn) {
