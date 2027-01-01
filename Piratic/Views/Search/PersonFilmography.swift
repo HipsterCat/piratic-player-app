@@ -423,8 +423,7 @@ enum PersonFilmography {
     }
     if credit.mediaType == "tv" {
       if let episodes = credit.episodeCount, episodes > 0 {
-        card.creditDetail = String(localized: "Person.EpisodeCount \(episodes)",
-                                   locale: AppLanguage.lookupLocale)
+        card.creditDetail = episodeCount(episodes, card.episodeNoun)
       } else {
         card.creditDetail = "Person_Series".localized
       }
@@ -435,12 +434,18 @@ enum PersonFilmography {
     } else if let job = credit.job {
       card.creditRole = partTitle(job: job, department: credit.department)
     }
-    card.creditLines = creditLines(credit)
+    card.creditLines = creditLines(credit, card.episodeNoun)
     return card
   }
 
+  private static func episodeCount(_ count: Int, _ noun: EpisodeNoun) -> String {
+    noun == .issue
+      ? String(localized: "Person.EpisodeCount.issue \(count)", locale: AppLanguage.lookupLocale)
+      : String(localized: "Person.EpisodeCount \(count)", locale: AppLanguage.lookupLocale)
+  }
+
   /// One line per part, cast first, the same wording twice only once.
-  static func creditLines(_ credit: PersonCredit) -> [String] {
+  static func creditLines(_ credit: PersonCredit, _ noun: EpisodeNoun = .episode) -> [String] {
     var lines: [String] = []
     for part in credit.parts {
       let title: String
@@ -453,7 +458,7 @@ enum PersonFilmography {
       }
       // «как Jack Reacher (2 серии)», declined like the card's own count.
       let line = part.episodeCount.map {
-        "\(title) (\(String(localized: "Person.EpisodeCount \($0)", locale: AppLanguage.lookupLocale)))"
+        "\(title) (\(episodeCount($0, noun)))"
       } ?? title
       if !lines.contains(line) { lines.append(line) }
     }

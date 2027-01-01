@@ -109,7 +109,7 @@ final class RecentPlaybacks: ObservableObject {
       let title = [episode.seriesTitle, snapshotTitle].compactMap { $0 }.first { !$0.isEmpty }
       guard let title else { return nil }
       let detail = EpisodeText(season: episode.seasonNumber, number: episode.number,
-                               name: episode.displayName)
+                               name: episode.displayName, noun: .of(titleID))
         .formatted(.medium)
       return Entry(titleID: titleID, title: title, detail: detail,
                    season: episode.seasonNumber, video: episode.number)

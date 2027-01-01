@@ -189,7 +189,7 @@ struct DownloadsView: View {
     if group.isSeries {
       // Plain words, as the film's year line: the cover already wears the download glyph
       // (Sasha, 2026-12-13: «иконка какая-то у кол-ва серий»).
-      stats.append(MediaCardCaptionStat(systemImage: "", value: episodeCount(group.entries.count)))
+      stats.append(MediaCardCaptionStat(systemImage: "", value: episodeCount(group.entries.count, .of(group.id))))
     } else if let first {
       let parts = [first.year.map(String.init), first.durationSeconds.flatMap { RuntimeText(seconds: $0).formatted(.medium) }]
         .compactMap { $0 }
@@ -336,7 +336,7 @@ struct DownloadsView: View {
   /// «2 сезона · 9 серий», the seasons only when there are several.
   private static func seriesSubtitle(_ entries: [DownloadEntry]) -> String {
     let seasons = Set(entries.compactMap(\.season)).count
-    return [seasons > 1 ? SeasonCountText(seasons)?.formatted() : nil, episodeCount(entries.count)]
+    return [seasons > 1 ? SeasonCountText(seasons)?.formatted() : nil, episodeCount(entries.count, .of(entries.first?.meta.id))]
       .compactMap { $0 }.joined(separator: " · ")
   }
 #endif
@@ -557,7 +557,7 @@ struct DownloadedSeriesPage: View {
       blocks: sections.map { section in
         EpisodeListBlock(id: "season-\(section.season)",
                          title: SeasonsRailView.seasonName(nil, number: section.season),
-                         subtitle: episodeCount(section.entries.count),
+                         subtitle: episodeCount(section.entries.count, .of(seriesID)),
                          posters: [posterURL(season: section.season)].compactMap { $0 },
                          rows: section.entries, showsHeader: section.season > 0)
       },
@@ -826,7 +826,7 @@ private struct DownloadEntryRow: View {
     if entry.isEpisode {
       let marker = meta.metadata.video.map {
         // Under a season header the season is said already.
-        EpisodeText(season: showsSeriesTitle || showsSeason ? meta.metadata.season : nil, number: $0).formatted(.long)
+        EpisodeText(season: showsSeriesTitle || showsSeason ? meta.metadata.season : nil, number: $0, noun: .of(meta.id)).formatted(.long)
       } ?? meta.episodeLabel
       let line = [showsSeriesTitle ? meta.recordedTitle : nil, marker].compactMap { $0 }.joined(separator: " · ")
       // An episode with no name is called by its number: once, not over itself (Sasha,

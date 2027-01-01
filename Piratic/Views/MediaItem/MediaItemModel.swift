@@ -3425,9 +3425,10 @@ final class MediaItemModel: PlaybackTitle {
     let original = identity.originalTitle.isEmpty ? nil : identity.originalTitle
     let year = identity.year > 0 ? identity.year : nil
     let runtime = identity.runtimeMinutes ?? externalMetadata.runtime
+    let noun = mediaItem.episodeNoun
     trackPageTask { [weak self] in
       let states = await OnlineSearch.states(series: identity.isSeries, title: title, original: original,
-                                             year: year, runtime: runtime)
+                                             year: year, runtime: runtime, noun: noun)
       guard let self, self.onlineSearchKey == key else { return }
       self.whereToWatchFeed.online = states
     }
@@ -3769,6 +3770,10 @@ final class MediaItemModel: PlaybackTitle {
   /// when nobody wrote one in Russian, the runtime and the countries; the metadata goes out
   /// once per step. Nothing is written when nothing changed, so the page draws once a step.
   private func showExternalTitle(_ meta: TitleMetadata, external: ExternalTitle, imdb: String?) {
+    // TMDB's own kind, where the genres (`MediaItem.noteShow`) do not say it.
+    if external.isSeries, let type = meta.seriesType?.lowercased(), ["reality", "talk show", "news"].contains(type) {
+      ShowTitles.shared.insert(mediaItem.id)
+    }
     let plot = meta.overview ?? meta.overviewEnglish ?? mediaItem.plot
     // The opener's names stand; TMDB's fill what it did not know — a page opened by a bare
     // name lost the original under the logo (Sasha, 2026-12-04: «Whalefall · США» → «США»).

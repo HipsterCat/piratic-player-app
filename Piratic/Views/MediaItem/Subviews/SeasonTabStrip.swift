@@ -111,8 +111,8 @@ struct SeasonTab: Identifiable, Equatable {
   }
 
   /// What VoiceOver says for the pill: the glyph alone means nothing spoken.
-  var spokenLabel: String {
-    if status == .best { return "EpisodeList_Best".localized }
+  func spokenLabel(_ noun: EpisodeNoun) -> String {
+    if status == .best { return "EpisodeList_Best".localized(noun) }
     let seasons = first == last
       ? String(format: "MediaItem_SeasonSingle".localized, first)
       : String(format: "MediaItem_SeasonsRange".localized, first, last)
@@ -225,9 +225,10 @@ struct SeasonTabStrip<TabMenu: View>: View {
   /// keyboard: the line reads as engaged for it too, not only for its own pills (Sasha,
   /// 2026-12-07). An object, so only the line redraws when it changes.
   var block: SeasonBlockEngagement? = nil
+  private let noun: EpisodeNoun
 
   init(tabs: [SeasonTab], selectedID: Int?, inset: CGFloat,
-       title: String? = nil, count: String? = nil,
+       title: String? = nil, count: String? = nil, noun: EpisodeNoun = .episode,
        onSelect: @escaping (SeasonTab) -> Void,
        @ViewBuilder tabMenu: @escaping (SeasonTab) -> TabMenu,
        block: SeasonBlockEngagement? = nil) {
@@ -237,6 +238,7 @@ struct SeasonTabStrip<TabMenu: View>: View {
     self.inset = inset
     self.title = title
     self.count = count
+    self.noun = noun
     self.onSelect = onSelect
     self.tabMenu = tabMenu
   }
@@ -325,7 +327,7 @@ struct SeasonTabStrip<TabMenu: View>: View {
     }
     .buttonStyle(.plain)
     .contextMenu { DeferredMenuContent { tabMenu(tab) }}
-    .accessibilityLabel(tab.spokenLabel)
+    .accessibilityLabel(tab.spokenLabel(noun))
     .accessibilityAddTraits(isSelected ? .isSelected : [])
   }
 
@@ -340,7 +342,7 @@ struct SeasonTabStrip<TabMenu: View>: View {
     .menuStyle(.button)
     .buttonStyle(.plain)
     .menuIndicator(.hidden)
-    .accessibilityLabel(tab.spokenLabel)
+    .accessibilityLabel(tab.spokenLabel(noun))
     .accessibilityAddTraits(.isSelected)
     .accessibilityIdentifier("piratic.title.bestOrder")
   }

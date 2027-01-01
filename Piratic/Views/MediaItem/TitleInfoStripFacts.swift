@@ -162,7 +162,7 @@ enum TitleInfoStripFacts {
       let counted = Volume(mediaItem) ?? known
       if let seasons = counted?.seasons, seasons > 1, let text = SeasonCountText(seasons)?.formatted() {
         blocks.append(text)
-      } else if let text = EpisodesLeftText(counted?.episodes)?.formatted() {
+      } else if let text = EpisodesLeftText(counted?.episodes, noun: mediaItem.episodeNoun)?.formatted() {
         blocks.append(text)
       }
     }

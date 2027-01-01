@@ -196,7 +196,7 @@ extension DownloadMeta {
   /// пишу»). Nil for a film.
   var episodeLabel: String? {
     if let video = metadata.video, let season = metadata.season {
-      return EpisodeText(season: season, number: video, name: episodeTitle).formatted(.medium)
+      return EpisodeText(season: season, number: video, name: episodeTitle, noun: .of(id)).formatted(.medium)
     }
     guard let episode, !episode.isEmpty else { return nil }
     return episode

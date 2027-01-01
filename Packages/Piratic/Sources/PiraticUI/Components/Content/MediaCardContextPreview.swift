@@ -191,7 +191,7 @@ public extension MediaCard {
 
   private func episodePeekReference(language: MediaLanguage) -> String? {
     guard isSeries, let video else { return nil }
-    return EpisodeText(season: season, number: video, seasonCount: seasonCount)
+    return EpisodeText(season: season, number: video, seasonCount: seasonCount, noun: episodeNoun)
       .text(for: .continueWatchingCard, language: language)
   }
 

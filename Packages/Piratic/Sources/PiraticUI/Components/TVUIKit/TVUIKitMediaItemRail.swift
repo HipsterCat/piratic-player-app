@@ -358,7 +358,7 @@ public extension TVUIKitMediaItem {
     // what series, the heading says when (Sasha, 2026-12-26). VoiceOver gets both.
     let playedEpisode: String? = {
       guard card.watchedAt != nil, let season = card.season, let episode = card.video else { return nil }
-      return EpisodeText(season: season, number: episode).text(for: .historyRow)
+      return EpisodeText(season: season, number: episode, noun: card.episodeNoun).text(for: .historyRow)
     }()
     let caption: String? = {
       // How many episodes are folded in it; the series' name is on the cover.

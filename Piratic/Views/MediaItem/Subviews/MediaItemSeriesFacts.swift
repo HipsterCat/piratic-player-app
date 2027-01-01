@@ -127,20 +127,20 @@ enum SeriesFacts {
     if let seasons = metadata.numberOfSeasons, seasons > 0 {
       var text = "\(seasons) \(unit(seasons, .season))"
       if let episodes = metadata.numberOfEpisodes, episodes > 0 {
-        text += ", \(episodes) \(unit(episodes, .episode))"
+        text += ", \(episodes) \(unit(episodes, .episode, item.episodeNoun))"
       }
       return text
     }
     guard let counts = item.volumeCounts, counts.seasons > 0 else { return nil }
     var text = "\(counts.seasons) \(unit(counts.seasons, .season))"
-    if counts.episodes > 0 { text += ", \(counts.episodes) \(unit(counts.episodes, .episode))" }
+    if counts.episodes > 0 { text += ", \(counts.episodes) \(unit(counts.episodes, .episode, item.episodeNoun))" }
     return text
   }
 
   enum Unit { case season, episode, special }
 
   /// Grammatically correct unit for the running locale.
-  static func unit(_ count: Int, _ kind: Unit) -> String {
+  static func unit(_ count: Int, _ kind: Unit, _ noun: EpisodeNoun = .episode) -> String {
     let form = localizedPluralForm(count)
     let key: String
     switch (kind, form) {
@@ -155,7 +155,7 @@ enum SeriesFacts {
     case (.special, 2): key = "MediaItem_UnitSpecialMany"
     default: key = "MediaItem_UnitSeasonMany"
     }
-    return key.localized
+    return kind == .episode ? key.localized(noun) : key.localized
   }
 }
 
@@ -231,7 +231,7 @@ enum TitleStatus: Equatable {
     return latest.episodes.contains { $0.watched > 0 || $0.watching.time > 0 }
   }
 
-  var text: String {
+  func text(_ noun: EpisodeNoun) -> String {
     switch self {
     case .newEpisode(let days):
       let formatter = RelativeDateTimeFormatter()
@@ -239,10 +239,10 @@ enum TitleStatus: Equatable {
       formatter.unitsStyle = .full
       formatter.locale = Locale(identifier: MediaLanguage.current.rawValue)
       let when = formatter.localizedString(from: DateComponents(day: days))
-      return String(format: "TitleStatus_NewEpisodeWhen".localized, when)
+      return String(format: "TitleStatus_NewEpisodeWhen".localized(noun), when)
     case .premiere: return "TitleStatus_Premiere".localized
     case .finalSeason: return "TitleStatus_FinalSeason".localized
-    case .allEpisodes: return "TitleStatus_AllEpisodes".localized
+    case .allEpisodes: return "TitleStatus_AllEpisodes".localized(noun)
     case .newSeason: return "TitleStatus_NewSeason".localized
     }
   }

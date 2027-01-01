@@ -39,7 +39,7 @@ public struct Episode: Codable, Hashable, Identifiable, Sendable {
   }
 
   public var fixedTitle: String {
-    displayName ?? EpisodeText(season: nil, number: number).listItem()
+    displayName ?? EpisodeText(season: nil, number: number, noun: .of(mediaId)).listItem()
   }
   
   public init(id: Int, title: String, thumbnail: String, duration: Int, tracks: Int, number: Int, ac3: Int, audios: [EpisodeAudio], watched: Int, watching: EpisodeWatching, subtitles: [Subtitle], files: [FileInfo]) {

@@ -621,7 +621,8 @@ struct HistoryView: View {
                          itemID: play.itemID, isSeries: true, isInHistory: true,
                          viewerState: play.viewerState, primaryAction: .openDetail,
                          kinopoiskID: play.kinopoiskID, originalTitle: play.originalTitle.map(name))
-    card.playGroup = MediaCardPlayGroup(seasons: Set(episodes.compactMap(\.season)).count, episodes: episodes.count)
+    card.playGroup = MediaCardPlayGroup(seasons: Set(episodes.compactMap(\.season)).count, episodes: episodes.count,
+                                         noun: play.episodeNoun)
     return card
   }
 
@@ -647,7 +648,7 @@ struct HistoryView: View {
       let isSeries = item.isEpisodicType || entry.season != nil
       var title = item.displayTitle
       if isSeries, let season = entry.season, let episode = entry.episode {
-        title += " · " + EpisodeText(season: season, number: episode).text(for: .historyRow)
+        title += " · " + EpisodeText(season: season, number: episode, noun: .of(item.id)).text(for: .historyRow)
       }
       var card = MediaCard(
         id: item.id,
@@ -683,7 +684,7 @@ struct HistoryView: View {
     let title: String
     let original: String?
     if entry.isEpisode, let season = entry.media?.snumber, let episode = entry.media?.number {
-      let reference = EpisodeText(season: season, number: episode).text(for: .historyRow)
+      let reference = EpisodeText(season: season, number: episode, noun: .of(entry.item.id)).text(for: .historyRow)
       title = "\(names.localized) · \(reference)"
       original = "\(names.original) · \(reference)"
     } else {

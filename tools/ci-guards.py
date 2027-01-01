@@ -242,6 +242,25 @@ def check_title_case() -> None:
                              "NOT_TITLES in tools/ci-guards.py)")
 
 
+# `"Episodes".localized(noun)`, `noun.key("Episodes")`: a TV show's words are their own key.
+SHOW_WORDS = re.compile(r'"((?:[^"\\\n]|\\.)+)"\.localized\((?!\))|\bepisodeNoun\.key\("([^"\n]+)"\)|\bnoun\.key\("([^"\n]+)"\)')
+
+
+def check_show_words() -> None:
+    """Every string a screen words by `EpisodeNoun` has its «выпуск» twin, `<key>.issue`."""
+    catalog = ROOT / "Piratic" / "Resources" / "Localizable.xcstrings"
+    try:
+        strings = json.loads(catalog.read_text(encoding="utf-8")).get("strings", {})
+    except ValueError:
+        return  # check_string_catalogs says it
+    for folder in ("Piratic", "Packages/Piratic/Sources"):
+        for file in (ROOT / folder).rglob("*.swift"):
+            for match in SHOW_WORDS.finditer(file.read_text(encoding="utf-8")):
+                key = next(group for group in match.groups() if group)
+                if key + ".issue" not in strings:
+                    problem(file, f"{key!r} is worded by EpisodeNoun, and the catalog has no {key + '.issue'!r}")
+
+
 def max_note_length() -> int:
     match = re.search(r"maxNoteLength\s*=\s*(\d+)", CHANGELOG_SWIFT.read_text(encoding="utf-8"))
     return int(match.group(1)) if match else 100
@@ -303,6 +322,7 @@ def main() -> int:
     check_whats_new()
     check_page_sizes()
     check_title_case()
+    check_show_words()
     for line in problems:
         print(f"::error::{line}" if "GITHUB_ACTIONS" in __import__("os").environ else line)
     print(f"ci-guards: {len(problems)} problem(s)")

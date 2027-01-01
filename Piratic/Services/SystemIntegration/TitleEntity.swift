@@ -167,12 +167,12 @@ extension TitleEntity {
     let state = card.viewerState
     if let resuming, card.isSeries, let episode = resuming.video {
       parts.append(EpisodeText(season: resuming.season, number: episode,
-                               seasonCount: card.seasonCount ?? resuming.seasonCount).formatted(.short))
+                               seasonCount: card.seasonCount ?? resuming.seasonCount, noun: card.episodeNoun).formatted(.short))
     } else if !card.isSeries, !state.isWatched,
               let progress = resuming?.progress ?? state.resumeFraction, progress > 0,
               let duration = card.durationSeconds ?? resuming?.durationSeconds, duration > 0 {
       parts.append(RemainingText(progress: progress, durationSeconds: duration).formatted(.short))
-    } else if following, let count = NewEpisodesCountText(unwatched) {
+    } else if following, let count = NewEpisodesCountText(unwatched, noun: card.episodeNoun) {
       parts.append(count.formatted().capitalizedFirst)
     } else if state.isWatched || state.watchedEpisodes?.isComplete == true {
       parts.append(String(localized: "Watched"))

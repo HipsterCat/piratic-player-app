@@ -1341,9 +1341,10 @@ final class GuestWhereToWatch: ObservableObject {
     let original = item.originalTitle.isEmpty ? nil : item.originalTitle
     let year = item.year > 0 ? item.year : nil
     let series = external.isSeries
+    let noun = EpisodeNoun.of(item.id)
     onlineTask = Task { [weak self] in
       let states = await OnlineSearch.states(series: series, title: title, original: original,
-                                             year: year, runtime: nil)
+                                             year: year, runtime: nil, noun: noun)
       guard let self, !Task.isCancelled, self.shown?.itemID == item.id else { return }
       self.feed.online = states
     }
