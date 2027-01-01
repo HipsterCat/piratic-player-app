@@ -480,10 +480,41 @@ final class PersonFilmographyTests: XCTestCase {
                                department: "Writing", releaseDate: date(2027))
     creator.parts = [PersonCreditPart(job: "Creator", department: "Writing"),
                      PersonCreditPart(character: "Jack Reacher", episodeCount: 2)]
-    let lines = PersonFilmography.creditLines(creator)
-    XCTAssertEqual(lines.first, "MediaItem_CreatorRole".localized)
-    XCTAssertEqual(lines.last, "\(asJack) (\(String(localized: "Person.EpisodeCount \(2)", locale: AppLanguage.lookupLocale)))")
+    let count = String(localized: "Person.EpisodeCount \(2)", locale: AppLanguage.lookupLocale)
+    XCTAssertEqual(PersonFilmography.creditLine(creator),
+                   sentence("\(asJack) (\(count)), \("MediaItem_CreatorRole".localized.lowercased())"))
   }
+
+  /// One line for every part, cast first: «В роли Rocky Balboa, хореограф, сценарист».
+  func testCreditLineJoinsEveryPart() {
+    var rocky = PersonCredit(tmdbId: 1366, mediaType: "movie", title: "Rocky", character: "Rocky Balboa")
+    rocky.parts = [PersonCreditPart(job: "Choreographer", department: "Crew"),
+                   PersonCreditPart(character: "Rocky Balboa"),
+                   PersonCreditPart(character: "Robert"),
+                   PersonCreditPart(job: "Screenplay", department: "Writing"),
+                   PersonCreditPart(job: "Writer", department: "Writing")]
+    XCTAssertEqual(PersonFilmography.creditLine(rocky), sentence([
+      String(format: "Person_AsCharacter".localized, "Rocky Balboa, Robert"),
+      "Person_Job_Choreographer".localized.lowercased(),
+      "Person_Role_Writer".localized.lowercased()
+    ].joined(separator: ", ")))
+
+    var crew = PersonCredit(tmdbId: 2, mediaType: "movie", title: "Creed")
+    crew.parts = [PersonCreditPart(job: "Producer", department: "Production")]
+    XCTAssertEqual(PersonFilmography.creditLine(crew), "Person_Role_Producer".localized)
+    crew.parts = []
+    XCTAssertNil(PersonFilmography.creditLine(crew))
+  }
+
+  /// Every trade a TMDB job falls into has a word of the app's.
+  func testEveryCrewTradeIsWorded() {
+    let header: Set<CrewTrade> = [.director, .producer, .editor, .composer, .cameraOperator]
+    for trade in CrewTrade.allCases where !header.contains(trade) {
+      XCTAssertNotEqual(trade.titleKey.localized, trade.titleKey)
+    }
+  }
+
+  private func sentence(_ line: String) -> String { line.prefix(1).uppercased() + line.dropFirst() }
 
   /// kino.pub ids, the filmography's old synthetic ids and zero are never external titles.
   func testExternalTitleIDsStayApart() {
