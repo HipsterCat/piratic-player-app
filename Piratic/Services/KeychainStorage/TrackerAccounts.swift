@@ -29,6 +29,7 @@ import CoreModels
 import Foundation
 import Observation
 import OSLog
+import PiraticKit
 import PiraticLogging
 import PiraticMetadata
 import Trackers
@@ -52,6 +53,13 @@ protocol NamedAccount: AnyObject {
 /// Settings restored from a backup or moved to a new device can bring an account's name
 /// without its key: Settings would show a sign-in that doesn't work.
 enum NamedAccounts {
+  /// The name kept beside an account's key. None in a test copy: the name is in the viewer's
+  /// preferences, the key is not there for it, and a name without its key gets removed.
+  static func storedName(_ key: String, in defaults: UserDefaults = .standard,
+                         isHeld: Bool = BackgroundCopy.isOn) -> String? {
+    isHeld ? nil : defaults.string(forKey: key)
+  }
+
   @MainActor
   static func forgetNamesWithoutKeys() async {
     let accounts: [any NamedAccount] = [
@@ -74,7 +82,7 @@ final class SimklAccount: AccountSigningIn, NamedAccount {
   var isSignedIn: Bool { username != nil }
 
   nonisolated static let usernameDefaultsKey = "simklUsername"
-  nonisolated static var storedUsername: String? { UserDefaults.standard.string(forKey: usernameDefaultsKey) }
+  nonisolated static var storedUsername: String? { NamedAccounts.storedName(usernameDefaultsKey) }
 
   /// `SimklClientID` in Info.plist: Simkl's public app id, also its `simkl-api-key`.
   nonisolated static var clientID: String? {
@@ -266,7 +274,7 @@ final class ShikimoriAccount: AccountSigningIn, NamedAccount {
   var isSignedIn: Bool { username != nil }
 
   nonisolated static let usernameDefaultsKey = "shikimoriUsername"
-  nonisolated static var storedUsername: String? { UserDefaults.standard.string(forKey: usernameDefaultsKey) }
+  nonisolated static var storedUsername: String? { NamedAccounts.storedName(usernameDefaultsKey) }
 
   /// Our worker, which holds Shikimori's app secret.
   nonisolated static var workerURL: URL? {
@@ -453,7 +461,7 @@ final class WetrakrAccount: AccountSigningIn, NamedAccount {
   var isSignedIn: Bool { username != nil }
 
   nonisolated static let usernameDefaultsKey = "wetrakrUsername"
-  nonisolated static var storedUsername: String? { UserDefaults.standard.string(forKey: usernameDefaultsKey) }
+  nonisolated static var storedUsername: String? { NamedAccounts.storedName(usernameDefaultsKey) }
 
   nonisolated static var clientID: String? {
     guard let raw = Bundle.main.object(forInfoDictionaryKey: "WetrakrClientID") as? String else { return nil }
@@ -630,7 +638,7 @@ final class AniListAccount: AccountSigningIn, NamedAccount {
   var isSignedIn: Bool { username != nil }
 
   nonisolated static let usernameDefaultsKey = "anilistUsername"
-  nonisolated static var storedUsername: String? { UserDefaults.standard.string(forKey: usernameDefaultsKey) }
+  nonisolated static var storedUsername: String? { NamedAccounts.storedName(usernameDefaultsKey) }
 
   nonisolated private static let storage = KeychainStorageImpl(service: "com.soda.kinopub.anilist")
   private var signInTask: Task<Void, Never>?

@@ -9,6 +9,7 @@
 
 import Foundation
 import ImageIO
+import PiraticKit
 import UniformTypeIdentifiers
 import KinoPubBackend
 import OSLog
@@ -106,6 +107,8 @@ final class TitleSpotlightIndex {
   /// a change during it runs one more pass after it.
   func scheduleRefresh() {
 #if canImport(CoreSpotlight) && !os(tvOS)
+    // A test copy is signed out: the index is of the viewer's own lists.
+    if BackgroundCopy.isOn { return }
     pending?.cancel()
     pending = Task { [weak self] in
       try? await Task.sleep(for: .seconds(3))

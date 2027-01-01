@@ -1430,6 +1430,9 @@ struct MediaItemView: View {
         guard let probe = externalAddonProbe else { return }
         itemModel.resolver.probeAddons(season: probe.episode?.season, episode: probe.episode?.episode)
       }
+      .task(id: opensSoap4meFilm) {
+        if opensSoap4meFilm { itemModel.resolver.probeSoap4meFilm() }
+      }
 #else
       .task(id: whereToWatchRowProbe) {
         guard let probe = whereToWatchRowProbe else { return }
@@ -2873,6 +2876,15 @@ struct MediaItemView: View {
   }
 
 #if os(tvOS)
+  /// Play opens soap4.me's film, or may: the line above the button names its file. On the other
+  /// platforms «Где смотреть»'s row asks for every film.
+  private var opensSoap4meFilm: Bool {
+    let item = itemModel.hero.mediaItem
+    guard !item.isSeriesTitle, itemModel.isExternal || VersionSourceMemory.last(for: item.id) == "soap4me"
+    else { return false }
+    return (itemModel.playback.watchOffers ?? []).contains { itemModel.resolver.playsSoap4meInApp($0) }
+  }
+
   private struct ExternalAddonProbe: Hashable {
     let episode: EpisodeNumbers?
     let addons: [String]

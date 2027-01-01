@@ -2044,7 +2044,7 @@ final class PlaybackWindowState: ObservableObject {
     opener(id: Self.windowID)
   }
 
-  /// The window closed, or a film took it: the trailer goes back to its hero, muted.
+  /// The window closed, or a film took it: the trailer goes back to its hero.
   func closeTrailer(_ trailer: TrailerPreviewModel) {
     guard self.trailer === trailer else { return }
     self.trailer = nil

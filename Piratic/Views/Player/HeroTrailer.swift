@@ -439,13 +439,15 @@ struct HomeHeroTrailerToolbar: ViewModifier {
 /// The Mac's expand: the hero's trailer carries on in the player window, on the same
 /// `AVPlayer` and from the same frame, under `AVPlayerView`'s own controls — what the
 /// player window has by default — with its sound. The window's green button takes it to
-/// real full screen. Closing the window hands it back to the hero, muted, where it was.
+/// real full screen. Closing the window hands it back to the hero where it was,
+/// heard or muted as it was there.
 @MainActor
 enum TrailerFullScreenPresenter {
   /// AVKit's own full screen from the hero's `AVPlayerView` (`HeroVideoFullScreen`):
   /// the hero keeps the system's «playing in full screen» placeholder, as the Apple TV
-  /// app's banner does (Sasha, 2026-12-02). With sound there, muted again back in the
-  /// hero. The player window is only the fallback when no hero view shows the player.
+  /// app's banner does (Sasha, 2026-12-02). With sound there; back in the hero, heard
+  /// or muted as it was before. The player window is only the fallback when no hero view
+  /// shows the player.
   static func present(_ trailer: TrailerPreviewModel) {
     guard let player = trailer.player else { return }
     let entered = HeroVideoFullScreen.enter(player: player) { [weak trailer] fullScreen in

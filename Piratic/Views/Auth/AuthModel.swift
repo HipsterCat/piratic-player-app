@@ -213,7 +213,9 @@ class AuthModel: ObservableObject {
   /// Backoff interval set when the server responds with OAuth `slow_down`.
   private(set) var slowDownInterval: TimeInterval?
 
-  private var isRunLoopActive = false
+  /// `run()` is under way: the activation screen is open. The shared model outlives its
+  /// screens, and with none open it asks Кинопаб for nothing.
+  private(set) var isRunLoopActive = false
   private var isPollLoopRunning = false
   private var isBackgroundTaskExpired = false
   private var rescheduleSleepOnly = false
@@ -293,12 +295,17 @@ class AuthModel: ObservableObject {
       isRunLoopActive = false
       pollSleepTask?.cancel()
       pollSleepTask = nil
+      expiryTask?.cancel()
+      expiryTask = nil
+      backgroundTaskManager.endBackgroundTask()
       resumeStateWakeup()
     }
 
     if adoptExistingSession() {
       return
     }
+
+    dropRunOutCode()
 
     let keychainWatch = watchKeychainForSyncedToken()
     defer { keychainWatch.cancel() }
@@ -312,6 +319,19 @@ class AuthModel: ObservableObject {
         await waitForStateWakeup()
       }
     }
+  }
+
+  /// The screen opened again after its last code ran out: it starts with a new one, not
+  /// with a dead code from an earlier visit. On an open screen a code is never swapped.
+  private func dropRunOutCode() {
+    guard let expiresAt = codeValidRange?.upperBound,
+          isExpired || now().isOnOrAfter(expiresAt) else { return }
+    forgetStoredCode()
+    activeVerification = nil
+    deviceCode = ""
+    codeValidRange = nil
+    isExpired = false
+    isRefreshing = true
   }
 
   /// Requests a device code only if there isn't already a valid, unexpired code.
@@ -415,6 +435,30 @@ class AuthModel: ObservableObject {
       reschedulePollSleep()
       resumeStateWakeup()
     }
+  }
+
+  /// The app left the front (system notification). With no activation screen open there is
+  /// no code to keep polling, so no background time is asked for.
+  func appDidEnterBackground() {
+    guard isRunLoopActive else {
+      isInBackground = true
+      return
+    }
+    handleDidEnterBackground()
+  }
+
+  /// The app came back to the front (system notification). With no activation screen open
+  /// it only takes a token another device left in the Keychain. It used to poll the closed
+  /// screen's code, or ask for a new one, on every return to the app (Sasha, 2027-01-01).
+  func appDidBecomeActive() async {
+    guard isRunLoopActive else {
+      isInBackground = false
+      isBackgroundTaskExpired = false
+      backgroundTaskManager.endBackgroundTask()
+      authState.adoptKeychainTokenIfPresent()
+      return
+    }
+    await handleDidBecomeActive()
   }
 
   /// Called when the app transitions to background. Keeps the current device code intact
@@ -794,6 +838,7 @@ class AuthModel: ObservableObject {
   }
 
   private func markExpired() {
+    guard !isExpired else { return }
     forgetStoredCode()
     cancelPollingAndTimers()
     isRefreshing = false
@@ -862,7 +907,7 @@ class AuthModel: ObservableObject {
       queue: .main
     ) { [weak self] _ in
       Task { @MainActor in
-        self?.handleDidEnterBackground()
+        self?.appDidEnterBackground()
       }
     }
     let fg = NotificationCenter.default.addObserver(
@@ -872,7 +917,7 @@ class AuthModel: ObservableObject {
     ) { [weak self] _ in
       Task { @MainActor in
         guard let self, self.isInBackground else { return }
-        await self.handleDidBecomeActive()
+        await self.appDidBecomeActive()
       }
     }
     lifecycleObservers = [bg, fg]
@@ -883,7 +928,7 @@ class AuthModel: ObservableObject {
       queue: .main
     ) { [weak self] _ in
       Task { @MainActor in
-        self?.handleDidEnterBackground()
+        self?.appDidEnterBackground()
       }
     }
     let fg = NotificationCenter.default.addObserver(
@@ -893,7 +938,7 @@ class AuthModel: ObservableObject {
     ) { [weak self] _ in
       Task { @MainActor in
         guard let self, self.isInBackground else { return }
-        await self.handleDidBecomeActive()
+        await self.appDidBecomeActive()
       }
     }
     lifecycleObservers = [bg, fg]

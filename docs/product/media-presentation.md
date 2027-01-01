@@ -103,6 +103,9 @@ episode is out from its known minute. One dated by day alone (a streaming drop) 
 noon UTC of that day, never from the viewer's midnight: until then it is only on the calendar.
 All covers stand in one order, Кинопаб's and the device's together: the series whose newest
 episode came out last is first; an episode still to come never moves a series up.
+An episode played to the end leaves the count when the player closes, whichever source it came
+from (Sasha, 2027-01-01): Кинопаб's list is asked again once it was told, an episode Кинопаб does
+not carry gets the device's own watched mark (`EpisodeMarkStore`).
 
 That is the default. **Settings › Appearance › Posters** (Sasha, 2026-12-26, after the Mac's card
 settings) puts something else in the same line: the services' scores with their marks, one overall

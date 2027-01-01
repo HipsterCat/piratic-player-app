@@ -154,7 +154,7 @@ final class TraktAccount: AccountSigningIn, NamedAccount {
   // UserDefaults, not secrets: read by `Integration.status` and observed by Settings.
   nonisolated static let usernameDefaultsKey = "traktUsername"
   nonisolated static var storedUsername: String? {
-    UserDefaults.standard.string(forKey: usernameDefaultsKey)
+    NamedAccounts.storedName(usernameDefaultsKey)
   }
 
   nonisolated static var clientID: String? {

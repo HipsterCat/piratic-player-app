@@ -153,6 +153,7 @@ let package = Package(
       name: "PiraticUI",
       dependencies: [
         "PiraticLogging",
+        "PiraticKit",
         "PiraticMedia",
         "PiraticMetadata",
         .product(name: "Nuke", package: "Nuke"),

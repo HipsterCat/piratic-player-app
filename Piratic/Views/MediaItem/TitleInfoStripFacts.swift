@@ -407,12 +407,22 @@ struct OpeningVoice: Equatable {
     }
     studio = track.authorTitle.flatMap(Self.studio(in:))
     let kind = track.typeId.flatMap(VoiceType.init(rawValue:))
-    voicing = kind == .original || kind == .undetermined ? nil : kind?.shortTitle
+    if kind == nil, let title = track.typeTitle {
+      // A file's own track has its kind in words only (`AudioRenditions.menu`).
+      voicing = AudioTracks.kindTag(rank: AudioTracks.kindRank(fromLabel: title))
+    } else {
+      voicing = kind == .original || kind == .undetermined ? nil : kind?.shortTitle
+    }
     if language == nil, studio == nil, voicing == nil { return nil }
   }
 
-  private struct Pick {
+  /// The menu is part of it: a page asks of Кинопаб's tracks and of another source's in turn.
+  private struct PickKey: Hashable {
+    let id: Int
     let menu: [AudioTrackInfo]
+  }
+
+  private struct Pick {
     let profile: TitleTrackProfile
     let settings: PlaybackLanguagePreferences
     let revision: Int
@@ -423,15 +433,16 @@ struct OpeningVoice: Equatable {
   /// The last answers by item: the hero asks on every body, and the history of every device
   /// is merged to answer. Not `PlaybackPreflight`'s plans: those outlive a change of
   /// language in Settings.
-  @MainActor private static var picks: [Int: Pick] = [:]
+  @MainActor private static var picks: [PickKey: Pick] = [:]
 
   @MainActor
   private static func pick(for item: any PlayableItem, menu: [AudioTrackInfo], profile: TitleTrackProfile,
                            preferences: TrackPreferenceStore) -> Int? {
     let settings = PlaybackLanguagePreferences.currentAudio
     let revision = preferences.revision
-    if let kept = picks[item.id], kept.store == ObjectIdentifier(preferences), kept.revision == revision,
-       kept.settings == settings, kept.profile == profile, kept.menu == menu {
+    let key = PickKey(id: item.id, menu: menu)
+    if let kept = picks[key], kept.store == ObjectIdentifier(preferences), kept.revision == revision,
+       kept.settings == settings, kept.profile == profile {
       return kept.index
     }
     let scopes = PlaybackPreflight.shared.scopes(for: item, profile: profile)
@@ -440,7 +451,7 @@ struct OpeningVoice: Equatable {
                                       systemLanguages: PlaybackLanguageList.defaultLanguages, profile: profile).audio
     let index = track.flatMap(menu.firstIndex(of:))
     if picks.count >= 100 { picks.removeAll() }
-    picks[item.id] = Pick(menu: menu, profile: profile, settings: settings, revision: revision,
+    picks[key] = Pick(profile: profile, settings: settings, revision: revision,
                           store: ObjectIdentifier(preferences), index: index)
     return index
   }
