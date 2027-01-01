@@ -268,7 +268,8 @@ final class MacCommandPalette {
   }
 
   func pointerMoved(over row: Row) {
-    guard NSEvent.mouseLocation != pointerAtRest, picked != row.id else { return }
+    // A pointer crossing on its way to another app's window chooses nothing either.
+    guard window?.isKeyWindow == true, NSEvent.mouseLocation != pointerAtRest, picked != row.id else { return }
     picked = row.id
   }
 

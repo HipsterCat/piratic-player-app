@@ -109,7 +109,7 @@ private struct MacCommandPalettePanel: View {
 
   @State private var listHeight: CGFloat = 0
   private static let radius: CGFloat = 30
-  private static let fade: CGFloat = 18
+  private static let fade: CGFloat = 26
   private static let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
 
   var body: some View {
@@ -169,7 +169,7 @@ private struct MacCommandPalettePanel: View {
         let isOn = scope == palette.scope
         Button { palette.show(scope) } label: {
           Text(verbatim: scope.title)
-            .foregroundStyle(isOn ? .primary : .secondary)
+            .foregroundStyle(.primary.opacity(isOn ? 1 : 0.7))
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
             .background(.white.opacity(isOn ? 0.16 : 0), in: .capsule)
@@ -277,7 +277,7 @@ private struct PaletteRow: View {
         icon.frame(width: 28, height: 28)
         // One line, as Spotlight's: the name, then what it is.
         // One text, so a long name ends in one «…».
-        Text("\(Text(verbatim: row.title))  \(Text(verbatim: row.caption ?? "").foregroundStyle(.secondary))")
+        Text("\(Text(verbatim: row.title))  \(Text(verbatim: row.caption ?? "").foregroundStyle(.white.opacity(0.65)))")
           .lineLimit(1)
           .font(.title3)
         Spacer(minLength: 0)
@@ -333,7 +333,7 @@ private struct PaletteQueryLine: View {
         if let ending {
           Text(verbatim: ending)
             .font(.title)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.primary.opacity(0.6))
             .lineLimit(1)
             .padding(.leading, textWidth + 10)
             .allowsHitTesting(false)
