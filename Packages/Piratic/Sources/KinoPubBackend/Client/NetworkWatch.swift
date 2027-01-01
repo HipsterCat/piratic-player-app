@@ -19,18 +19,20 @@ public final class NetworkWatch: Sendable {
 
   private let monitor = NWPathMonitor()
   private let queue = DispatchQueue(label: "piratic.network-watch")
-  private let pending = Mutex<DispatchWorkItem?>(nil)
+  /// Counts the changes: one that another has followed is dropped.
+  private let changes = Mutex(0)
 
   public init(onChange: @escaping @Sendable (String) -> Void) {
-    monitor.pathUpdateHandler = { [pending, queue] path in
-      let mark = Self.mark(of: path)
-      pending.withLock { waiting in
-        waiting?.cancel()
-        waiting = nil
-        guard let mark else { return }
-        let item = DispatchWorkItem { onChange(mark) }
-        waiting = item
-        queue.asyncAfter(deadline: .now() + Self.settling, execute: item)
+    monitor.pathUpdateHandler = { [weak self] path in
+      guard let self else { return }
+      let change = changes.withLock { count in
+        count += 1
+        return count
+      }
+      guard let mark = Self.mark(of: path) else { return }
+      queue.asyncAfter(deadline: .now() + Self.settling) { [weak self] in
+        guard let self, changes.withLock({ $0 }) == change else { return }
+        onChange(mark)
       }
     }
     monitor.start(queue: queue)
