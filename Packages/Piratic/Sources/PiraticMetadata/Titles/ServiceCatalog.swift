@@ -315,6 +315,22 @@ public final class ServiceCatalog: @unchecked Sendable {
     return items.first { ($0.name == "q" || $0.name == "url") && $0.value.flatMap(address) != nil }?.value ?? text
   }
 
+  /// A search field's text that names one title and is no name to look for: a page's address, on
+  /// its own or with the words apps share around it («Матрица https://…»), or IMDb's `tt0133093`.
+  /// The worker reads which title it is (`/v1/search`, piratic-watch src/reference.js).
+  public static func namesOneTitle(_ text: String) -> Bool {
+    let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    return typed.range(of: #"https?://\S|^tt\d{5,10}$|^[a-z0-9.-]+\.[a-z]{2,}/\S*$"#,
+                       options: [.regularExpression, .caseInsensitive]) != nil
+  }
+
+  /// Кинопаб's id in its page's address, on any of its mirrors: `/item/view/56`.
+  public static func kinopubID(inLink text: String) -> Int? {
+    guard let range = text.range(of: #"https?://[^/\s]+/item/view/\d{1,9}"#, options: [.regularExpression, .caseInsensitive]),
+          let id = text[range].split(separator: "/").last.flatMap({ Int($0) }), id > 0 else { return nil }
+    return id
+  }
+
   /// The service «Где смотреть» lists under this name («Иви», «PREMIER», «Кинопоиск»).
   public func service(watchName: String) -> ServiceInfo? {
     let wanted = Self.nameKey(watchName)
