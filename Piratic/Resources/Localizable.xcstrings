@@ -32008,12 +32008,12 @@
         }
       }
     },
-    "Requests go to the checked server. When it cannot be reached or answers 502–504, the request moves to the next one, and the server that answers stays in use, after a relaunch too." : {
+    "Requests go to the checked server. It is chosen once for each network and changes only when it cannot be reached there. A server you pick stays." : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Запросы идут на отмеченный сервер. Если он недоступен или отвечает 502–504, запрос уходит на следующий, и ответивший сервер остаётся основным, в том числе после перезапуска."
+            "value" : "Запросы идут на отмеченный сервер. Он выбирается один раз для каждой сети и меняется, только если в ней не открывается. Выбранный вручную остаётся."
           }
         }
       }
