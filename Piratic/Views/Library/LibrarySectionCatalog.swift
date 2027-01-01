@@ -135,6 +135,10 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
         self?.noteWatchProgressChanged()
       }
       .store(in: &bag)
+    NotificationCenter.default.publisher(for: .unfinishedCardRemoved)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in self?.repaintPlaces() }
+      .store(in: &bag)
     NotificationCenter.default.publisher(for: .titlesNamedLate)
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in if self?.isLoaded == true { self?.publishCards() } }

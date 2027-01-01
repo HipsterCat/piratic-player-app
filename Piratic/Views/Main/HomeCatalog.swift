@@ -2365,7 +2365,7 @@ class HomeCatalog {
     assembleRows()
     spawn {
       do {
-        try await self.actionsService.toggleWatching(id: card.itemID, video: video, season: card.season)
+        try await self.actionsService.setWatched(!card.isWatched, id: card.itemID, video: video, season: card.season)
         guard !Task.isCancelled else { return }
         Self.forgetTitleDetails(card.itemID)
         self.store.invalidate(family: .watch)
