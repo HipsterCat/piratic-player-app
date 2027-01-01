@@ -174,7 +174,8 @@ public struct LampacProvider: PlaybackProvider {
         else { return .missing(seasons: numbers) }
         url = next.url
       case .movie(let voices, let files), .episodes(let voices, let files):
-        guard await isTheFilm(files, target, proof) else { return .missing(seasons: []) }
+        guard let isIt = await isTheFilm(files, target, proof) else { return .noAnswer }
+        guard isIt else { return .missing(seasons: []) }
         return .found(page: url, voices: voices, files: files, seasons: numbers)
       }
     }
@@ -184,8 +185,8 @@ public struct LampacProvider: PlaybackProvider {
   // MARK: Whether it is this film
 
   /// Without opening a released film's `call` files: that costs the server a browser each, and
-  /// `open` measures what it got.
-  private func isTheFilm(_ files: [LampacFile], _ target: LampacTarget, _ proof: Proof) async -> Bool {
+  /// `open` measures what it got. Nil when it needs the length and that could not be read.
+  private func isTheFilm(_ files: [LampacFile], _ target: LampacTarget, _ proof: Proof) async -> Bool? {
     guard Self.needsLength(target, proof) else { return true }
     guard let file = files.first(where: { $0.method == .play }) ?? (target.isReleased ? nil : files.first)
     else { return target.isReleased }
@@ -203,10 +204,10 @@ public struct LampacProvider: PlaybackProvider {
     }
   }
 
-  private func hasItsLength(_ request: PlaybackRequest, _ target: LampacTarget, _ proof: Proof) async -> Bool {
+  private func hasItsLength(_ request: PlaybackRequest, _ target: LampacTarget, _ proof: Proof) async -> Bool? {
     guard let seconds = await service.length(request) else {
-      if case .nameAlone = proof { return false }
-      return target.isReleased
+      if case .nameAlone = proof { return nil }
+      return target.isReleased ? true : nil
     }
     return Self.isLength(seconds / 60, of: target, proof)
   }
@@ -233,12 +234,18 @@ public struct LampacProvider: PlaybackProvider {
       let duration = try? await AVURLAsset(url: request.url, options: options).load(.duration)
       answer.yield(duration.flatMap { $0.isNumeric && $0.seconds > 0 ? $0.seconds : nil })
     }
+    // A connection that hangs is not worth the whole wait: one of eight did (2027-01-02).
+    let again = Task {
+      try await Task.sleep(for: .seconds(4))
+      if let seconds = await headLength(of: request) { answer.yield(seconds) }
+    }
     let timer = Task {
       try? await Task.sleep(for: .seconds(12))
       answer.yield(nil)
     }
     defer {
       asking.cancel()
+      again.cancel()
       timer.cancel()
     }
     for await seconds in answers { return seconds }
@@ -435,7 +442,7 @@ public struct LampacProvider: PlaybackProvider {
           let stream = stream(Pick(page: url, season: target.season, episode: target.episode, voice: voice),
                               quality: Self.qualityLabel(file))
           guard let request = await playback(of: file, as: stream, lines: lines) else { continue }
-          if Self.needsLength(target, proof), !(await hasItsLength(request, target, proof)) { continue }
+          if Self.needsLength(target, proof), await hasItsLength(request, target, proof) != true { continue }
           if request.url.pathExtension.lowercased() != "mpd" { return request }
           dash = dash ?? request
         }
