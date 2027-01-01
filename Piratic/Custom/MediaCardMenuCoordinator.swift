@@ -693,6 +693,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
   private func watchMarkLanded(on itemID: Int) {
     HomeCatalog.forgetTitleDetails(itemID)
     contentStore.invalidate(family: .watch)
+    Task { await LocalFollowCopies.shared.marksChanged(on: itemID, using: contentService) }
   }
 
   private func presentWatchedHud(nowWatched: Bool) {

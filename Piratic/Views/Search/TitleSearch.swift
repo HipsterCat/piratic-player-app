@@ -62,6 +62,11 @@ final class TitleSearch {
   /// How many titles the whole answer holds, by its source's estimate; nil when it does not say.
   private(set) var foundTitles: Int?
 
+  /// The one title a pasted link named: the page opens it by itself (`OpensLinkedTitle`).
+  private(set) var linkedCard: MediaCard?
+  /// The link whose title was opened. Back or Forward to its results only shows them.
+  @ObservationIgnored private var openedLink: String?
+
   private(set) var trendingPeople: [Person] = []
   private(set) var trendingCards: [MediaCard] = []
   private(set) var trendingFailed = false
@@ -103,6 +108,13 @@ final class TitleSearch {
     nextPage = 1
     reachedEnd = false
     loadFailed = false
+    linkedCard = nil
+#if os(macOS)
+    // The Mac's field empties by itself when another place is opened.
+    if !trimmed.isEmpty, trimmed != openedLink { openedLink = nil }
+#else
+    openedLink = nil
+#endif
     guard !trimmed.isEmpty else {
       people = []
       cards = []
@@ -184,6 +196,17 @@ final class TitleSearch {
     }
     var seen = Set(cards.map(\.id))
     let shown = cards.count
+    for title in result.catalog {
+      guard let id = title.kinopubIDs.first, seen.insert(id).inserted else { continue }
+      let card = UnifiedSearch.linkedCard(MediaCard(id: id, posterURL: "", title: ""), title: title,
+                                          kinopubID: id, images: metadata.images)
+      cards.append(card)
+      keys[id] = title.query
+      links[title.query] = title
+      pages[id] = page
+      genres[id] = Set(title.genres)
+      names[id] = [card.title, card.originalTitle].compactMap { $0 }
+    }
     for title in result.titles {
       let entry = HomeCatalog.guestEntry(title, images: metadata.images)
       guard seen.insert(entry.card.id).inserted else { continue }
@@ -195,6 +218,10 @@ final class TitleSearch {
       names[entry.card.id] = [title.title, title.originalTitle].compactMap { $0 }
     }
     linkKinopub(result.titles.map(\.key))
+    if ServiceCatalog.namesOneTitle(asked), openedLink != asked {
+      // A title added to Кинопаб today is not in the worker's catalogue yet: its page knows it.
+      linkedCard = cards.first ?? ServiceCatalog.kinopubID(inLink: asked).map { MediaCard(id: $0, posterURL: "", title: "") }
+    }
     nextPage = page + 1
     let lastPage = min(result.totalPages, maxPages)
     isCut = result.totalPages > maxPages
@@ -267,6 +294,19 @@ final class TitleSearch {
     }
   }
 
+  /// The page of the title the pasted link named, once for a link.
+  func takeLinkedRoute(signedIn: Bool) async -> Route? {
+    guard let card = linkedCard else { return nil }
+    let asked = query
+    linkedCard = nil
+    // Known by its Кинопаб id alone: without Кинопаб there is nothing to open.
+    guard signedIn || cards.contains(where: { $0.id == card.id }) else { return nil }
+    let route = await route(for: card, signedIn: signedIn)
+    guard asked == query else { return nil }
+    openedLink = asked
+    return route
+  }
+
   /// Where a card leads: with kino.pub connected, its kino.pub page when kino.pub has the
   /// title; otherwise the TMDB title page the guest rows open.
   func route(for card: MediaCard, signedIn: Bool) async -> Route {
@@ -292,6 +332,25 @@ final class TitleSearch {
     return Person(id: person.id, name: person.name, caption: person.knownFor.first ?? trade,
                   photoURL: TMDBImageURL.url(path: person.profilePath, size: .profileW185, proxyBase: images.baseURL),
                   department: person.department)
+  }
+}
+
+/// A pasted link names one title, so its page opens without a tap (Sasha 2027-01-01). Back leads
+/// to the results with the title's card. Goes on the search page, `search` being the open tab's.
+struct OpensLinkedTitle: ViewModifier {
+  let search: TitleSearch
+  let signedIn: Bool
+  @Environment(NavigationState.self) private var navigationState
+
+  func body(content: Content) -> some View {
+    content.onChange(of: search.linkedCard?.id) { _, id in
+      guard id != nil else { return }
+      Task {
+        guard let route = await search.takeLinkedRoute(signedIn: signedIn),
+              navigationState.selectedTab == .search, navigationState.searchRoutes.isEmpty else { return }
+        navigationState.push(route)
+      }
+    }
   }
 }
 
@@ -548,6 +607,20 @@ struct SearchTabReselectFocus: ViewModifier {
 }
 #endif
 
+/// A link is not read back to the person: it is long and says nothing.
+struct SearchFoundNothing: View {
+  let text: String
+
+  var body: some View {
+    if ServiceCatalog.namesOneTitle(text) {
+      // `.search`, with an empty text too, takes the query from the field around it and prints the link.
+      ContentUnavailableView("No Results", systemImage: "magnifyingglass")
+    } else {
+      ContentUnavailableView.search(text: text)
+    }
+  }
+}
+
 /// Search without a source: what is current while the field is empty, then TMDB's films,
 /// series and people for what is typed — the people as the cast rail's portraits, the titles
 /// as every guest grid's cards.
@@ -623,6 +696,7 @@ struct GuestSearchView: View {
 #endif
         .onChange(of: tab) { updateSearch(tabOpened: true) }
         .mediaCardNewFolderAlert(cardMenu)
+        .modifier(OpensLinkedTitle(search: sourceSearch ?? search, signedIn: false))
     }
   }
 
@@ -648,7 +722,7 @@ struct GuestSearchView: View {
     } else if search.answeredQuery != search.query && search.cards.isEmpty && search.people.isEmpty {
       if search.loadFailed { failed } else { LoadingIndicatorView() }
     } else if search.cards.isEmpty && search.people.isEmpty {
-      ContentUnavailableView.search(text: search.query)
+      SearchFoundNothing(text: search.query)
     } else if filters.isActive {
       // Filtered or sorted, TMDB's answer is a source's like any other.
       SourceSearchResults(search: search, signedIn: false, filters: filters)

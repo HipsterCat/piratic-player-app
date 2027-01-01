@@ -370,6 +370,44 @@ final class PlaybackResolverTests: XCTestCase {
     XCTAssertNil(copy)
   }
 
+#if !os(tvOS)
+  private func page(_ external: ExternalTitle) -> MediaItemModel {
+    let item = external.item(title: "Восход корпорации Vought", originalTitle: "Vought Rising", year: 2027, posterURL: nil)
+    return MediaItemModel(mediaItemId: external.itemID, knownItem: item, itemsService: VideoContentServiceMock(),
+                          downloadManager: AppContext.shared.downloadManager,
+                          linkProvider: AppRoutesLinkProvider(), errorHandler: ErrorHandler())
+  }
+
+  /// Download stood on the page of a series not out yet: a source had named it, with no
+  /// episode to take (Sasha, 2027-01-01, «Сериал еще не вышел зато кнопка скачать уже есть»).
+  func testDownloadNeedsAnEpisodeOfASeriesKinopubLacks() throws {
+    try XCTSkipUnless(FeatureFlags.downloadsEnabled)
+    let page = page(ExternalTitle(tmdbID: 259_878, isSeries: true))
+    XCTAssertTrue(page.isExternal)
+    XCTAssertNil(page.downloadPhase)
+    page.resolver.onlineEpisodes = OnlineEpisodes(rutube: [.init(season: 1, episode: 1, id: "a", duration: nil)])
+    page.resolver.lampacBalancers = [LampacBalancer(name: "x", id: "x", url: try XCTUnwrap(URL(string: "http://l.example/x")))]
+    XCTAssertNil(page.downloadPhase, "only named by a search")
+    page.hero.isUnreleased = true
+    XCTAssertNil(page.downloadPhase)
+    page.resolver.setServerTitles([server("a", episode: 1)])
+    XCTAssertEqual(page.downloadPhase, .idle, "the viewer's own server has the file")
+  }
+
+  func testDownloadOfAFilmNotOutYet() throws {
+    try XCTSkipUnless(FeatureFlags.downloadsEnabled)
+    let page = page(ExternalTitle(tmdbID: 259_879, isSeries: false))
+    page.resolver.lampacBalancers = [LampacBalancer(name: "x", id: "x", url: try XCTUnwrap(URL(string: "http://l.example/x")))]
+    XCTAssertEqual(page.downloadPhase, .idle, "out: as before")
+    page.hero.isUnreleased = true
+    XCTAssertNil(page.downloadPhase)
+    page.resolver.setServerTitles([MediaServerTitle(
+      source: TVSource(kind: .jellyfin, name: "a", url: try XCTUnwrap(URL(string: "http://10.0.0.2:8096"))),
+      itemIDs: ["a"], episodes: [])])
+    XCTAssertEqual(page.downloadPhase, .idle)
+  }
+#endif
+
   /// «Где смотреть» has its own observable; the sources' answers reach it through the page.
   func testAPagesPopupFollowsItsSources() {
     let page = MediaItemModel(mediaItemId: 7, knownItem: nil, itemsService: VideoContentServiceMock(),

@@ -372,6 +372,14 @@ struct MainView: View {
         }
       }
       .settingsSheet(isPresented: $showsSettings) { settings }
+#if DEBUG
+      // `-PIRATICSettingsCategory <pane>`: Settings opens on that pane, as on the Mac.
+      .task {
+        guard settings != nil, !isPushed,
+              UserDefaults.standard.string(forKey: "PIRATICSettingsCategory") != nil else { return }
+        showsSettings = true
+      }
+#endif
 #endif
   }
 

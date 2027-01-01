@@ -17,15 +17,16 @@ public struct SectionHeader: View {
   private let mark: ServiceMark?
 
   @Environment(\.cardFocused) private var focused
-  /// Half the cap-height difference between `rowHeader` and `rowChevron`
-  /// (iOS title3 20 pt vs subheadline 15 pt; Mac title2 22 vs title3 20; tvOS both
-  /// headline-sized).
+  /// Mac: half the cap-height difference between `rowHeader` and `rowChevron`, so the
+  /// chevron sits on the capitals' middle; tvOS: both headline-sized. iPhone and iPad:
+  /// just above the middle of the lowercase letters, which most of a title is. On the
+  /// capitals' middle (1.8) the chevron read as too high (Sasha, 2027-01-01).
 #if os(macOS)
   @ScaledMetric(relativeTo: .title2) private var chevronLift: CGFloat = 0.7
 #elseif os(tvOS)
   @ScaledMetric(relativeTo: .headline) private var chevronLift: CGFloat = 0
 #else
-  @ScaledMetric(relativeTo: .title3) private var chevronLift: CGFloat = 1.8
+  @ScaledMetric(relativeTo: .title3) private var chevronLift: CGFloat = 0.6
 #endif
 
   public init(
@@ -141,8 +142,8 @@ public struct SectionHeader: View {
   }
 
   /// The smaller, bolder chevron face, lifted so its middle sits where it sat when it
-  /// was a separate view centred on the title's line — on the title's cap middle, not
-  /// on its own smaller one. The lift scales with Dynamic Type.
+  /// was a separate view, not on its own smaller cap middle (`chevronLift` says where
+  /// on each platform). The lift scales with Dynamic Type.
   private var chevronText: Text {
     Text(Image(systemName: chevronSymbol))
       .font(TypeScale.rowChevron)
