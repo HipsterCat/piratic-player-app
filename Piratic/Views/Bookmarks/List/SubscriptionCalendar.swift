@@ -20,7 +20,12 @@ final class SubscriptionCalendar {
   static let shared = SubscriptionCalendar()
 
   private var known: CatalogTitlesClient.CalendarKnown = [:] {
-    didSet { countLocalEpisodes() }
+    didSet {
+      countLocalEpisodes()
+#if os(iOS) || os(macOS)
+      WidgetPublisher.setNeedsUpdate()
+#endif
+    }
   }
   /// The series followed on the device (`LocalFollowStore`) with episodes out and not watched,
   /// and how many. Кинопаб's own list counts its own.
@@ -140,6 +145,39 @@ final class SubscriptionCalendar {
     return Self.newestFirst(all.map { card, ref in (card, ref.flatMap { known[$0]?.newestOut(now: now) }) })
   }
 
+#if os(iOS) || os(macOS)
+  /// The same series for the new-episodes widget, which is drawn without the app. One the
+  /// calendar counts brings its coming days along, caught up or not; one Кинопаб counts only
+  /// what it has now.
+  func widgetSeries(_ cards: [MediaCard], images: TitleImageRoute, now: Date = Date()) -> [WidgetFeed.Series] {
+    func series(_ id: Int, _ title: String, _ poster: String?, left: Int, ref: String?, isLocal: Bool) -> WidgetFeed.Series {
+      let answer = ref.flatMap { known[$0] }
+      return WidgetFeed.Series(itemID: id, title: title, poster: poster.flatMap(URL.init(string:)), left: left,
+                               newest: answer?.newestOut(now: now),
+                               coming: isLocal ? answer?.comingOut(after: now) ?? [] : [],
+                               link: TopShelfLink.title(id).url)
+    }
+    let follows = LocalFollowStore.shared.follows
+    let refs = Dictionary(follows.map { ($0.itemID, Self.ref($0)) }, uniquingKeysWith: { a, _ in a })
+    let waiting = followedCards(cards, images: images, now: now).compactMap { card -> WidgetFeed.Series? in
+      guard let left = card.unwatchedEpisodes, left > 0 else { return nil }
+      let isLocal = localUnwatched[card.itemID] != nil
+      return series(card.itemID, card.title, card.coverURL, left: left,
+                    ref: isLocal ? refs[card.itemID] ?? nil : Self.ref(card), isLocal: isLocal)
+    }
+    let listed = Set(cards.map(\.itemID))
+    let caughtUp = follows.compactMap { follow -> WidgetFeed.Series? in
+      if localUnwatched[follow.itemID] != nil { return nil }
+      // Followed on Кинопаб too: its own cover counts it.
+      if let copy = LocalFollowCopies.shared.copies[follow.itemID], listed.contains(copy.kinopubID) { return nil }
+      let poster = CoverArtwork.editedURL(follow.posterRoute(images: images).flatMap(URL.init(string:)), titleID: follow.itemID)
+      let entry = series(follow.itemID, follow.title, poster?.absoluteString, left: 0, ref: Self.ref(follow), isLocal: true)
+      return entry.coming.isEmpty ? nil : entry
+    }
+    return waiting + caughtUp.sorted { ($0.coming.first ?? .distantFuture) < ($1.coming.first ?? .distantFuture) }
+  }
+#endif
+
   nonisolated static func newestFirst<Card>(_ dated: [(Card, Date?)]) -> [Card] {
     dated.enumerated().sorted { first, second in
       switch (first.element.1, second.element.1) {
@@ -176,7 +214,16 @@ final class SubscriptionCalendar {
         if copy.askedAt == nil, followed.contains(copy.kinopubID) { continue }
       }
       guard let answer = Self.ref(follow).flatMap({ known[$0] }) else { continue }
-      if let released = answer.released() { LocalFollowCopies.shared.settle(follow.itemID, released: released) }
+      if let handed = LocalFollowCopies.shared.unsettled(follow.itemID) {
+        // An answer from long before would name the wrong episodes, for good: the number alone
+        // is right until a fresh one comes.
+        guard answer.askedAt > handed.at.addingTimeInterval(-24 * 60 * 60),
+              let released = answer.released(now: handed.at) else {
+          if handed.left > 0 { next[follow.itemID] = handed.left }
+          continue
+        }
+        LocalFollowCopies.shared.settle(follow.itemID, released: released)
+      }
       let progress = AppContext.shared.localProgressStore
       // Marked in the episode list or played to the end, on its page or on Кинопаб's.
       let watched = LocalFollowCopies.shared.watched(itemID: follow.itemID, progress: progress)
@@ -191,6 +238,9 @@ final class SubscriptionCalendar {
     guard next != localUnwatched else { return }
     localUnwatched = next
     AppIconBadgeController.refresh()
+#if os(iOS) || os(macOS)
+    WidgetPublisher.setNeedsUpdate()
+#endif
   }
 
   private func followMarks() {

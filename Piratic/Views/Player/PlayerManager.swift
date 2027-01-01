@@ -286,6 +286,12 @@ class PlayerManager: ObservableObject {
   /// When this item's prepare began, for the `play timing` log lines: how long the start
   /// took, link by link, written at notice level so a device's log keeps it.
   private var prepareStartedAt: Date?
+  /// When the viewer began to wait: `prepareStartedAt` of the first link tried, kept through
+  /// reloads, so the log names the whole wait and not the last link's share of it.
+  private var waitStartedAt: Date?
+  private var waitElapsed: String {
+    waitStartedAt.map { String(format: "%.2f", Date().timeIntervalSince($0)) } ?? "-"
+  }
   private var firstPlayObservation: NSKeyValueObservation?
   /// The resume point handed to the item before it loaded, so the ready-time seek can see
   /// it is already there.
@@ -348,6 +354,8 @@ class PlayerManager: ObservableObject {
   /// What this playback asked the system player for, and the viewer's picks since — the
   /// line a pick of their own is told apart by (`noteViewerPicks`, `PickWatch`).
   private var audioPicks = PickWatch<AudioTrackSignature>()
+  /// The dubs a playing download holds (`playableOptions`); nil for a stream.
+  private var downloadedAudio: [AVMediaSelectionOption]?
   private var subtitlePicks = PickWatch<SubtitleChoiceSignature>()
   /// `AVPlayerItemMediaSelectionDidChange` for the item playing: a pick in the system
   /// Audio / Subtitles menu is written down the moment it is made, not on the next tick —
@@ -595,6 +603,7 @@ class PlayerManager: ObservableObject {
       guard let self else { return }
       self.saveWatchMark(time: time)
       self.recordWatchStats()
+      self.warmNextEpisodeIfNear(time)
       // AVFoundation also fires this observer on every time jump — the resume seek right
       // after the player opens, a scrub — and reading `currentMediaSelection` then waits
       // (dispatch_sync) on the item's queue while it is still busy: a 0.5 s main-thread
@@ -627,7 +636,9 @@ class PlayerManager: ObservableObject {
   func preparePlayback() async {
     guard !didPreparePlayback else { return }
     didPreparePlayback = true
-    prepareStartedAt = Date()
+    let started = Date()
+    prepareStartedAt = started
+    if waitStartedAt == nil { waitStartedAt = started }
     recovery.beginStart()
 
     // Armed before the links are asked for: a hung `media-links` call is a spinner too.
@@ -1105,7 +1116,8 @@ class PlayerManager: ObservableObject {
           self.recordPlayedSource()
           self.donatePlayIfNew()
           self.startSessionReports()
-          Logger.app.notice("play timing: item \(self.playItem.id) playing after \(self.prepareElapsed, privacy: .public)s at \(Int(self.player.currentTime().seconds))s")
+          Logger.app.notice("play timing: item \(self.playItem.id) playing after \(self.prepareElapsed, privacy: .public)s at \(Int(self.player.currentTime().seconds))s total=\(self.waitElapsed, privacy: .public)s")
+          self.waitStartedAt = nil
         case .waitingToPlayAtSpecifiedRate:
           self.watchYouTubeStall(of: item)
         default:
@@ -1926,6 +1938,8 @@ class PlayerManager: ObservableObject {
     sourceChain = nil
     sourceIndex = 0
     recovery = StreamRecoveryBudget()
+    waitStartedAt = nil
+    didWarmNextEpisode = false
     recoveryResumeTime = nil
     sawFirstFrame = false
     hasPlayed = false
@@ -2344,6 +2358,8 @@ class PlayerManager: ObservableObject {
   /// resume point included; playback starts itself when the stream is ready.
   @MainActor
   private func reload() {
+    // What just failed is asked again, not replayed from memory.
+    if let sourceChain { sourceChain.forEach(MediaLinksResolver.masters.drop) }
     tearDownForReplacement(keepsLiveSession: true)
     didPreparePlayback = false
     didFetchWatchMark = false
@@ -2401,6 +2417,22 @@ class PlayerManager: ObservableObject {
     if !reportedFinished { watchMeter.addFinished() }
     markFinished()
     onPlaybackEnded?(endAction())
+  }
+
+  private var didWarmNextEpisode = false
+  /// Near enough to the end that the links are still fresh when the next episode opens.
+  private static let nextEpisodeWarmth: TimeInterval = 5 * 60
+
+  /// The next episode's links and master, asked while this one still plays: the same two
+  /// requests its start would make, only before it. Nothing when it won't follow by itself.
+  @MainActor
+  private func warmNextEpisodeIfNear(_ time: TimeInterval) {
+    guard !didWarmNextEpisode, watchMode == .media, playsEpisode,
+          let duration = player.currentItem?.duration, duration.isNumeric,
+          duration.seconds > 0, duration.seconds - time < Self.nextEpisodeWarmth else { return }
+    didWarmNextEpisode = true
+    guard !DownloadNetwork.isOffline, case .playNext(let next) = endAction() else { return }
+    Task { [preflight] in await preflight.warm(next) }
   }
 
   /// What the end of this stream leads to (`PlaybackEnd`). A download plays as its
@@ -2542,15 +2574,20 @@ class PlayerManager: ObservableObject {
   private func audioMenu(from group: AVMediaSelectionGroup?) -> [AudioTrackInfo] {
     let api = apiAudioTracks
     if playItem is DownloadMeta, !api.isEmpty, let group {
-      // A download holds only the dubs in the viewer's languages (`DownloadTrackFilter`):
-      // the rows its renditions carry, so nothing absent is picked.
-      let present = AudioRenditions.pairing(group.options, apiTracks: api, naming: renditionNaming)
-        .compactMap { $0 }
+      // A download holds one dub, or those in the viewer's languages, while its master lists
+      // them all: only the rows on disk, so nothing absent is picked. Paired over the whole
+      // master, which the pairing counts by.
+      let playable = player.currentItem.map { playableOptions(in: group, of: $0) } ?? group.options
+      let present = zip(group.options, AudioRenditions.pairing(group.options, apiTracks: api, naming: renditionNaming))
+        .compactMap { option, row in playable.contains { $0 == option } ? row : nil }
       if !present.isEmpty { return present }
     }
     if !api.isEmpty, !(playItem is DownloadMeta) { return api }
     guard let group else { return [] }
-    return AudioRenditions.menu(from: group.options)
+    let menu = AudioRenditions.menu(from: group.options)
+    guard playItem is DownloadMeta, let item = player.currentItem else { return menu }
+    let playable = playableOptions(in: group, of: item)
+    return menu.filter { row in playable.contains { $0 == group.options[row.index] } }
   }
 
   /// kino.pub's audio rows for what is playing. A download made before it kept its own
@@ -3583,6 +3620,7 @@ extension PlayerManager {
             self.selectionGeneration == generation,
             self.audibleGroup == nil else { return }
       self.audibleGroup = group
+      self.downloadedAudio = self.playItem is DownloadMeta ? self.playableOptions(in: group, of: item) : nil
 
       if !self.didChooseDefaultAudio {
         self.didChooseDefaultAudio = true
@@ -3865,12 +3903,26 @@ extension PlayerManager {
     // While the item loads, AVFoundation selects and drops renditions by itself, with
     // automatic criteria off or not; none of that is the viewer.
     guard playsTitle, player.currentItem?.status == .readyToPlay else { return }
+    if returnToDownloadedAudio() { return }
     if let pick = audioPicks.observe(currentAudioSignature, settling: settling) {
       viewerPicked(audio: pick)
     }
     if let pick = subtitlePicks.observe(currentSubtitleSignature, settling: settling) {
       viewerPicked(subtitle: pick)
     }
+  }
+
+  /// The system's menu may list every dub of the stream a download was made from. One that
+  /// is not on disk stops the picture without an error, so the choice goes back to one that is.
+  private func returnToDownloadedAudio() -> Bool {
+    guard let downloadedAudio, let item = player.currentItem, let group = audibleGroup,
+          let selected = item.currentMediaSelection.selectedMediaOption(in: group),
+          !downloadedAudio.contains(where: { $0 == selected }) else { return false }
+    let decided = plan.decision.audio.flatMap { option(for: $0, in: group) }
+    guard let kept = downloadedAudio.first(where: { $0 == decided }) ?? downloadedAudio.first else { return false }
+    Logger.app.info("tracks · the picked audio is not in the download, back to the one that is")
+    item.select(kept, in: group)
+    return true
   }
 
   /// Written to every scope at once, and it also stands for this playback's one play, so

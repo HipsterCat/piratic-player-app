@@ -186,12 +186,6 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
       }
       .store(in: &bag)
     if isGuest {
-      // What the last account left moves into the device's own follows.
-      LocalFollowStore.shared.$records
-        .dropFirst()
-        .receive(on: RunLoop.main)
-        .sink { [weak self] _ in if self?.section == .watchlist { self?.loadLocal() } }
-        .store(in: &bag)
       NotificationCenter.default.publisher(for: .localWatchProgressDidChange)
         .debounce(for: .seconds(1), scheduler: RunLoop.main)
         .sink { [weak self] _ in

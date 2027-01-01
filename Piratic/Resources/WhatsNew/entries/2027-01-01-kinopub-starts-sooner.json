@@ -1,0 +1,6 @@
+{
+  "date": "2027-01-01",
+  "kind": "improved",
+  "ru": ["Видео с Кинопаба запускается быстрее и не ждёт, если один из его адресов молчит"],
+  "en": ["Kinopub videos start sooner and no longer wait when one of its addresses is silent"]
+}

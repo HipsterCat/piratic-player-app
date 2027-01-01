@@ -85,7 +85,7 @@ final class LocalFollowCopiesTests: XCTestCase {
   func testHandedOverCountLeavesOnlyTheEpisodesLeft() {
     let marks = EpisodeMarkStore(defaults: defaults, cloud: nil)
     let copies = LocalFollowCopies(defaults: defaults)
-    copies.handOver(follow, kinopubID: kinopub, left: 2, now: now)
+    copies.handOver(follow, kinopubID: kinopub, left: 2, at: now)
     copies.settle(follow, released: [2: 3, 1: 2])
     let watched = copies.watched(itemID: follow, marks: marks, progress: progress())
     XCTAssertEqual(watched, [number(1), number(2), EpisodeNumber(season: 2, episode: 1)])
@@ -97,8 +97,18 @@ final class LocalFollowCopiesTests: XCTestCase {
 
   func testHandedOverWatchedToTheEndHasNothingNew() {
     let copies = LocalFollowCopies(defaults: defaults)
-    copies.handOver(follow, kinopubID: kinopub, left: 0, now: now)
+    copies.handOver(follow, kinopubID: kinopub, left: 0, at: now)
     copies.settle(follow, released: [1: 8])
     XCTAssertEqual(copies.copies[follow]?.watched.count, 8)
+  }
+
+  func testACountIsHeldUntilTheCalendarSettlesIt() {
+    let copies = LocalFollowCopies(defaults: defaults)
+    copies.handOver(follow, kinopubID: kinopub, left: 2, at: now)
+    XCTAssertEqual(copies.unsettled(follow)?.left, 2)
+    XCTAssertEqual(copies.unsettled(follow)?.at, now)
+    copies.settle(follow, released: [1: 12])
+    XCTAssertNil(copies.unsettled(follow))
+    XCTAssertEqual(copies.copies[follow]?.watched.count, 10)
   }
 }

@@ -142,6 +142,13 @@ private struct PiraticSiriGlassModifier<S: InsettableShape>: ViewModifier {
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.colorSchemeContrast) private var contrast
 
+  private var edge: Color {
+    let isIncreased = contrast == .increased
+    return colorScheme == .dark
+      ? .white.opacity(isIncreased ? 0.7 : 0.22)
+      : .black.opacity(isIncreased ? 0.6 : 0.08)
+  }
+
   /// White clears less than black: dark text has to stay readable over a dark banner.
   private var veil: [Gradient.Stop] {
     colorScheme == .dark
@@ -158,11 +165,9 @@ private struct PiraticSiriGlassModifier<S: InsettableShape>: ViewModifier {
       .background(LinearGradient(stops: veil, startPoint: .top, endPoint: .bottom), in: shape)
       .piraticGlass(in: shape)
       .overlay {
-        // White glass on a white page needs an edge of its own.
-        if colorScheme == .light {
-          shape.strokeBorder(.black.opacity(contrast == .increased ? 0.6 : 0.08), lineWidth: 1)
-            .allowsHitTesting(false)
-        }
+        // White glass on a white page and black on a dark banner need an edge of their own.
+        shape.strokeBorder(edge, lineWidth: 1)
+          .allowsHitTesting(false)
       }
   }
 }

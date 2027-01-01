@@ -184,8 +184,10 @@ final class KinoPubKeptLibrary {
   /// `noteLeaving` with what the app's own stores hold.
   func noteLeaving() {
     let store = AppContext.shared.contentStore
-    noteLeaving(followed: FollowedSeriesStore.shared.followed,
-                listed: store.fetchedAt(.watchlist) == nil ? nil : store.cards(.watchlist),
+    // The menu's own fetch is there even when «Подписки» was never opened.
+    let listed = WatchingListCache.shared.lastFollowed.map { $0.map(WatchlistView.card(for:)) }
+      ?? (store.fetchedAt(.watchlist) == nil ? nil : store.cards(.watchlist))
+    noteLeaving(followed: FollowedSeriesStore.shared.followed, listed: listed,
                 isUnfollowed: FollowedSeriesStore.shared.isUnfollowed)
   }
 
@@ -206,6 +208,7 @@ final class KinoPubKeptLibrary {
     for index in kept.indices {
       // Not in a list that did come: nothing of it is left to watch.
       kept[index].left = left[kept[index].kinopubID] ?? (listed == nil ? nil : 0)
+      kept[index].date = now
     }
     snapshot.follows = kept
     save()
@@ -431,7 +434,7 @@ final class KinoPubKeptLibrary {
       handed.append(LocalFollow(itemID: external.itemID, title: kept.title, year: kept.year,
                                 posterURL: kept.posterURL))
       // First, so that the follow is never counted with all of its episodes as new.
-      copies.handOver(external.itemID, kinopubID: kept.kinopubID, left: kept.left)
+      copies.handOver(external.itemID, kinopubID: kept.kinopubID, left: kept.left, at: kept.date)
     }
     store.add(handed)
     log.info("handed over \(handed.count, privacy: .public) follows, \(missed.count, privacy: .public) not placed")
@@ -479,6 +482,10 @@ final class KinoPubKeptLibrary {
                                         progress: entry.progress))
     }
     if KeepAfterSignOut.history.isOn(in: defaults) {
+      // Watched to the last episode here after Кинопаб's list was kept.
+      let finished = Dictionary(local.filter { entry in
+        entry.watch.isFinished && entry.item.seasons?.isEmpty == false && Self.nextEpisode(after: entry) == nil
+      }.map { ($0.id, Date(timeIntervalSince1970: $0.updatedAt)) }, uniquingKeysWith: max)
       var places: [Int: HistoryEntry] = [:]
       for entry in snapshot.history where places[entry.item.id] == nil { places[entry.item.id] = entry }
       for kept in snapshot.unfinished ?? [] where !isMarkedWatched(kept.kinopubID) {
@@ -486,6 +493,7 @@ final class KinoPubKeptLibrary {
         // Taken off, or a film watched to the end, since.
         if let cleared = clearedAt(id), cleared > kept.date { continue }
         if !kept.isSeries, lastPlayed(id)?.watch.isFinished == true { continue }
+        if let date = finished[id], date > kept.date { continue }
         guard seen.insert(id).inserted else { continue }
         let poster = kept.posterURL ?? ""
         titles.append(KeptUnfinishedTitle(
@@ -499,11 +507,18 @@ final class KinoPubKeptLibrary {
 
   /// In the middle of a video, or past an episode with another one known after it.
   static func isUnfinished(_ entry: LocalWatchEntry) -> Bool {
-    if entry.watch.isResumable { return true }
-    guard entry.watch.isFinished, let season = entry.season, let episode = entry.episode else { return false }
-    return (entry.item.seasons ?? []).contains { other in
-      other.episodes.contains { (other.number, $0.number) > (season, episode) && $0.isOnService }
+    entry.watch.isResumable || (entry.watch.isFinished && nextEpisode(after: entry) != nil)
+  }
+
+  /// The episode after the one played, in the next season too, as far as the title kept with
+  /// the play knows.
+  static func nextEpisode(after entry: LocalWatchEntry) -> EpisodeNumber? {
+    guard let season = entry.season, let episode = entry.episode else { return nil }
+    return (entry.item.seasons ?? []).flatMap { other in
+      other.episodes.filter(\.isOnService).map { EpisodeNumber(season: other.number, episode: $0.number) }
     }
+    .filter { ($0.season, $0.episode) > (season, episode) }
+    .min { ($0.season, $0.episode) < ($1.season, $1.episode) }
   }
 
   /// The guest «История»: the device's own plays (one card a title, `HistoryView.localCards`)
