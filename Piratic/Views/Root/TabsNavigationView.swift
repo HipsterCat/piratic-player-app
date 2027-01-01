@@ -4135,7 +4135,9 @@ private struct GuestLibraryView: View {
       NavigationLink(value: Route.watchlist) {
         Label("Library_Subscriptions".localized, systemImage: SidebarPlace.subscriptions.systemImage)
       }
+#if !os(tvOS)
       .badge(NewEpisodesCount.shared.known ?? 0)
+#endif
       NavigationLink(value: Route.unfinished) {
         Label("Library_Unfinished".localized, systemImage: SidebarPlace.unfinished.systemImage)
       }

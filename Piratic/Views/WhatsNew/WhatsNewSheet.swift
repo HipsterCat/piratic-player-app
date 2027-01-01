@@ -10,6 +10,7 @@
 //
 
 import SwiftUI
+import PiraticKit
 import PiraticUI
 
 /// Notes under New / Improved / Fixed headings, each a bulleted list at the popup's body size.
