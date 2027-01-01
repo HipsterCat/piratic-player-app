@@ -140,21 +140,23 @@ extension Integration {
     static func attribution(_ textKey: String) -> Note { Note(titleKey: "Attribution", textKey: textKey) }
   }
 
-  /// A switch in Settings: on until the viewer turns it off.
+  /// A switch in Settings: on until the viewer turns it off, unless it says otherwise.
   public struct Switch: Sendable, Hashable, Identifiable {
     /// UserDefaults. No dots: TVSettingKit reads one as a path.
     public let key: String
     public let titleKey: String
     public let footerKey: String
+    public let isOnByDefault: Bool
     public var id: String { key }
 
-    init(_ key: String, title: String, footer: String) {
+    init(_ key: String, title: String, footer: String, isOnByDefault: Bool = true) {
       self.key = key
       self.titleKey = title
       self.footerKey = footer
+      self.isOnByDefault = isOnByDefault
     }
 
-    public var isOn: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+    public var isOn: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? isOnByDefault }
   }
 }
 

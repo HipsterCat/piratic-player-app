@@ -109,4 +109,30 @@ final class ServiceCatalogTests: XCTestCase {
     XCTAssertEqual(link?.host, "yandex.ru")
     XCTAssertEqual(catalog.service(watchName: "Иви")?.key, "ivi")
   }
+
+  // MARK: - A link in the search field
+
+  func testALinkOrAnIMDbIDNamesOneTitle() {
+    for text in ["https://www.kinopoisk.ru/film/301/", "kinopoisk.ru/film/301", "Матрица https://www.kinopoisk.ru/film/301/",
+                 " tt0133093 ", "TT0133093", "https://kino.pub/item/view/56"] {
+      XCTAssertTrue(ServiceCatalog.namesOneTitle(text), text)
+    }
+    for text in ["Матрица", "12345", "1917", "S.W.A.T.", "Mr. Robot", "Face/Off", "tt", "9-1-1", ""] {
+      XCTAssertFalse(ServiceCatalog.namesOneTitle(text), text)
+    }
+  }
+
+  func testKinopubIDComesFromAnyMirror() {
+    XCTAssertEqual(ServiceCatalog.kinopubID(inLink: "https://some-mirror.site/item/view/56/s1e2"), 56)
+    XCTAssertEqual(ServiceCatalog.kinopubID(inLink: "Смотри https://kino.watch/item/view/129358"), 129358)
+    XCTAssertNil(ServiceCatalog.kinopubID(inLink: "https://www.kinopoisk.ru/film/301/"))
+  }
+
+  func testSearchAnswerCarriesTitlesTMDBLacks() {
+    let json = #"{"page":1,"total_pages":1,"total_results":1,"results":[],"catalog":[{"query":"kinopub:777","kind":"movie","title":{"ru":"Концерт","original":null},"year":2011,"watch":[{"provider":"kinopub","id":777}]}]}"#
+    let found = CatalogTitlesClient.searchCatalog(Data(json.utf8))
+    XCTAssertEqual(found.map(\.kinopubIDs), [[777]])
+    XCTAssertEqual(found.first?.title?.ru, "Концерт")
+    XCTAssertEqual(CatalogTitlesClient.searchCatalog(Data(#"{"results":[]}"#.utf8)), [])
+  }
 }

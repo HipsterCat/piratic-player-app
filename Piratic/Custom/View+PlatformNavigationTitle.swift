@@ -206,7 +206,7 @@ private struct MacLargeTitleTracking: ViewModifier {
 
   func body(content: Content) -> some View {
     if isOn {
-      content.onScrollGeometryChange(for: CGFloat.self) { geometry in
+      content.onScrollReading(for: CGFloat.self) { geometry in
         // Clamped to the header's height: past it nothing changes and nothing re-renders.
         min(max(geometry.contentOffset.y + geometry.contentInsets.top, 0), travel.height)
       } action: { _, travelled in

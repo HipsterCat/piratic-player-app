@@ -365,7 +365,7 @@ public struct HomeHeroCarousel: View {
     .scrollIndicators(.hidden)
     .scrollTargetBehavior(HeroOnePagePaging(isLimited: isHandDriven))
     .scrollPosition($scroll)
-    .onScrollGeometryChange(for: HeroPager.Reading.self) { geometry in
+    .onScrollReading(for: HeroPager.Reading.self) { geometry in
       HeroPager.Reading(geometry)
     } action: { old, new in
       pager.reading = new
@@ -381,7 +381,7 @@ public struct HomeHeroCarousel: View {
     }
     // Every frame the pager moves: only `pager.position` and, when it changes, the pair of
     // pages a hand is between. Nothing reads the position off a hand.
-    .onScrollGeometryChange(for: CGFloat.self) { geometry in
+    .onScrollReading(for: CGFloat.self) { geometry in
       HeroPager.position(geometry)
     } action: { _, position in
       pager.position = position
