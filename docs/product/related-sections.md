@@ -62,7 +62,7 @@ its header opening the collection's page. Capped at **3**: reading what is in on
 its own.
 
 **verified 2026-08-17 — this method is not on our host.** `/v1/items/collections/248` answers **404**
-on `api.service-kp.com`; the PWA reads it from `api.ios-kp.store/api2/v1.1/items/collections/{id}`,
+on `api.service-kp.com`; the PWA reads it from `api.srvkp.com/api2/v1.1/items/collections/{id}`,
 which is where the request goes now (`Endpoint.baseURLOverride`, the only endpoint using it).
 Whether the branch accepts our token is still unconfirmed — a failure is silence and a log line
 (`item collections id=… count=…`).

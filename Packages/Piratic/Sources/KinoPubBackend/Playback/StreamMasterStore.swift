@@ -12,7 +12,7 @@ import FoundationNetworking
 #endif
 import Synchronization
 
-/// Кинопаб serves the `hls4` / `hls2` master from its API host (docs/providers/kinopub/hls.md),
+/// Кинопаб serves the `hls4` / `hls2` master from its API host (piratic-watch docs/player-app/providers/kinopub/hls.md),
 /// the one the links were asked at, and every start waits for it before the CDN hears
 /// anything. On Sasha's Mac (2027-01-01) that host was a mirror which did not answer: 8 to
 /// 25 s of every start went there.

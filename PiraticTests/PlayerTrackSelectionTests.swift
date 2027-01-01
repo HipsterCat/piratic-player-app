@@ -569,7 +569,7 @@ final class HLSAudioLabelerTests: XCTestCase {
   /// What the system menu really shows, on whatever OS runs the tests (run on tvOS 26.5,
   /// macOS 27): the rewritten master served through a resource loader, and every option in
   /// the runner's own language named exactly as we wrote it — AVKit's rule
-  /// (docs/providers/kinopub/hls.md). `-testLanguage ru` checks the Russian rows.
+  /// (piratic-watch docs/player-app/providers/kinopub/hls.md). `-testLanguage ru` checks the Russian rows.
   func testTheSystemMenuShowsOurNamesInTheUILanguage() async throws {
     let names = try XCTUnwrap(HLSAudioLabeler.renamingAudio(master(), tracks: apiTracks))
     let rewritten = HLSAudioLabeler.absolutized(HLSAudioLabeler.renamingSubtitles(names) ?? names, baseURL: base)

@@ -114,7 +114,7 @@ How the title page is built and why. The short rules are in [AGENTS.md](../../AG
   they share a component. A trailer tile *is* an episode tile *is* a Continue Watching tile.
 - Versions of one film (`subtype: multi`) are `PlaybackVariant`, never episodes — one rail each,
   never mixed. Why, and what the payload actually looks like: `PlaybackVariant.swift` and
-  [docs/providers/kinopub/video.md](../providers/kinopub/video.md).
+  [piratic-watch `providers/kinopub/video.md`](https://github.com/HipsterCat/piratic-watch/blob/main/docs/player-app/providers/kinopub/video.md).
 - Sections are data (kind + payload), empty ones simply absent, order defined in one place.
 - "Related" renders through the same shelf component Home uses.
 - 🔴 **A rule that depends on a title's type or genre lives in `MediaPresentationProfile`, never as

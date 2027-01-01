@@ -147,7 +147,7 @@ enum HLSAudioLabeler {
   /// The light rewrite (`FeatureFlags.namesStreamAudioTracks`): every audio `NAME=` becomes
   /// the API row's menu label — «Русский ∙ Многоголосый, LostFilm ∙ 5.1» instead of «02.
   /// Многоголосый. LostFilm (RUS) AC3» — and `DEFAULT=YES` (and `AUTOSELECT=YES`) goes, because AVKit names a
-  /// default rendition by its language alone (docs/providers/kinopub/hls.md); which dub
+  /// default rendition by its language alone (piratic-watch docs/player-app/providers/kinopub/hls.md); which dub
   /// plays is `TrackResolver`'s pick at readyToPlay anyway. Nothing else changes: groups,
   /// URIs, order, subtitles stay the CDN's — AVFoundation merges the per-quality copies by
   /// itself as long as each copy keeps one name, and every copy of a row gets the same one.
@@ -179,7 +179,7 @@ enum HLSAudioLabeler {
     if AudioRenditions.numbersContradictLanguage(renditions, apiTracks: tracks) {
       let own = AudioRenditions.ownRows(of: renditions)
       // The CDN's names say nothing of channels. kino.pub's masters carry no `CHANNELS`
-      // today (docs/providers/kinopub/hls.md), so «5.1» is lost on this fallback unless one
+      // today (piratic-watch docs/player-app/providers/kinopub/hls.md), so «5.1» is lost on this fallback unless one
       // ever does; the rows read again with the links (`PlayerManager`) keep it.
       var channelsByName: [String: Int] = [:]
       for index in audio {

@@ -212,7 +212,7 @@ enum FeatureFlags {
   /// pick made in the system menu is remembered. Both read the master as delivered
   /// (`AudioRenditions.Naming.asDelivered`, `SubtitleRenditions`).
   ///
-  /// What the stock menus make of a kino.pub master is in docs/providers/kinopub/hls.md:
+  /// What the stock menus make of a kino.pub master is in piratic-watch docs/player-app/providers/kinopub/hls.md:
   /// AVFoundation merges the per-quality copies by itself (the collapse was not needed),
   /// and names an option after `NAME` only in the viewer's own language. The player logs
   /// both menus as AVFoundation hands them over (`tracks ·` lines). On brings the rewrite

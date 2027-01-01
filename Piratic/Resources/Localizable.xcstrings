@@ -10797,6 +10797,42 @@
         }
       }
     },
+    "History_NoneOfTypeYet" : {
+      "comment" : "History filtered by type: none among the newest plays, older ones not looked at",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing of this type among recent plays"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Среди последних просмотров такого нет"
+          }
+        }
+      }
+    },
+    "History_SearchOlder" : {
+      "comment" : "Button under History_NoneOfTypeYet: load older plays",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Look Further Back"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Искать дальше"
+          }
+        }
+      }
+    },
     "History_Section_Day" : {
       "comment" : "History list view options",
       "localizations" : {
