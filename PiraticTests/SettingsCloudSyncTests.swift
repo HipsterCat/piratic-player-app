@@ -17,6 +17,7 @@ final class SettingsCloudSyncTests: XCTestCase {
     XCTAssertTrue(SyncedSettings.includes(PlaybackLanguagePreferences.subtitleModeKey))
     XCTAssertTrue(SyncedSettings.includes(PlaybackLanguagePreferences.audioLanguagesKey))
     XCTAssertTrue(SyncedSettings.includes(PlaybackLanguagePreferences.subtitleLanguagesKey))
+    XCTAssertTrue(SyncedSettings.includes(AnimeVisibility.key))
     XCTAssertTrue(SyncedSettings.includes("card.showYear"), "a whole family travels by prefix")
   }
 

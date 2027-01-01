@@ -90,6 +90,7 @@ enum SyncedSettings {
     PlaybackPreferences.autoPlayNextSeasonKey,
     ContinueWatchingPreferences.weeksKey,
     ContinueWatchingPreferences.includesBookmarksKey,
+    AnimeVisibility.key,
     SkipChipPreferences.styleKey,
     SkipChipPreferences.delayKey,
     SkipChipPreferences.cancelKey,
@@ -399,6 +400,9 @@ final class SettingsCloudSync {
     // setter does (`CoverArtworkPreferences.set`): rails and the Top Shelf.
     if apply.keys.contains(CoverArtworkPreferences.languageKey) {
       NotificationCenter.default.post(name: CoverArtworkPreferences.didChange, object: nil)
+    }
+    if apply.keys.contains(AnimeVisibility.key) {
+      NotificationCenter.default.post(name: AnimeVisibility.didChange, object: nil)
     }
     // Every write landed: the store has room again.
     if !result.push.isEmpty, !outcome.droppedWrite, problem == .quotaExceeded { problem = nil }

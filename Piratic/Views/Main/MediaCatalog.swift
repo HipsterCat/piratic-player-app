@@ -98,7 +98,10 @@ class MediaCatalog: ObservableObject {
         let data = try await itemsService.search(query: query, page: page, perPage: perPage)
         handleData(data, isFirstPage: isFirstPage)
       } else {
-        let data = try await itemsService.fetch(shortcut: shortcut, contentType: contentType, page: page, perPage: perPage)
+        let (data, _) = try await AnimeVisibility.firstShown(from: page ?? 1, hides: AnimeVisibility.isHidden) { number in
+          try await itemsService.fetch(shortcut: shortcut, contentType: contentType,
+                                       page: number == 1 ? nil : number, perPage: perPage)
+        }
         handleData(data, isFirstPage: isFirstPage)
       }
       loadFailed = false
@@ -171,6 +174,13 @@ class MediaCatalog: ObservableObject {
   }
 
   private func subscribe() {
+    NotificationCenter.default.publisher(for: AnimeVisibility.didChange)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in
+        guard let self, hasLoaded, query.isEmpty else { return }
+        refresh()
+      }.store(in: &bag)
+
     $contentType
       .dropFirst()
       .removeDuplicates()

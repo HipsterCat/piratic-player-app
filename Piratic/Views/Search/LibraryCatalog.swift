@@ -294,6 +294,7 @@ class LibraryCatalog: ObservableObject {
       let page = silent ? 1 : (pagination.map { $0.current + 1 } ?? 1)
       let asked = searchQuery
       let data: PaginatedData<MediaItem>
+      var hidden = 0
       if isSearching, ServiceCatalog.namesOneTitle(asked) {
         // kino.pub looks for names; a pasted link is read by `TitleSearch`.
         creditSearchItems = []
@@ -347,10 +348,16 @@ class LibraryCatalog: ObservableObject {
           let size = filter.person == nil ? listingPageSize : Self.searchPageSize
           Logger.app.info("Catalog: page \(page, privacy: .public) of \(size, privacy: .public)")
           if let delay = DebugLaunch.slowListing { try await Task.sleep(for: .seconds(delay)) }
-          data = try await itemsService.fetchItems(filter: filter, page: page, perPage: size)
+          let filter = filter
+          let shown = try await AnimeVisibility.firstShown(from: page, hides: AnimeVisibility.hides(in: filter)) { number in
+            try await itemsService.fetchItems(filter: filter, page: number, perPage: size)
+          }
+          data = shown.data
+          hidden = shown.hidden
         }
       }
       guard generation == loadGeneration, !Task.isCancelled else { return }
+      if !silent { hiddenCount = isFirstPage ? hidden : hiddenCount + hidden }
       handle(data, isFirstPage: isFirstPage, silent: silent)
       itemsQuery = asked
       loadFailed = false
@@ -473,6 +480,8 @@ class LibraryCatalog: ObservableObject {
   /// Cards folded into another copy of their film so far — the server's total counts them,
   /// «Найдено 11» over ten cards does not.
   private var foldedCopies = 0
+  /// Left out by «Скрыть аниме» so far; the server's total counts them too.
+  private var hiddenCount = 0
 
   private func collapsingCopies(_ list: [MediaItem]) -> [MediaItem] {
     if filter.person != nil && !isSearching { return list.collapsingFilmVariants() }
@@ -581,7 +590,7 @@ class LibraryCatalog: ObservableObject {
       return items.isEmpty ? nil : items.count
     }
     let total = pagination.resultCount(loadedItemCount: items.count)
-    return pagination.totalItems == nil ? total : max(items.count, total - foldedCopies)
+    return pagination.totalItems == nil ? total : max(items.count, total - foldedCopies - hiddenCount)
   }
 
   // MARK: - The common list
@@ -626,6 +635,13 @@ class LibraryCatalog: ObservableObject {
   private var submittedQuery: String?
 
   private func subscribe() {
+    NotificationCenter.default.publisher(for: AnimeVisibility.didChange)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in
+        guard let self, pagination != nil, !isSearching, filter.person == nil,
+              !AnimeVisibility.asksForAnime(filter) else { return }
+        Task { await self.refresh() }
+      }.store(in: &bag)
     if let savedFilterKey {
       $filter
         .dropFirst()

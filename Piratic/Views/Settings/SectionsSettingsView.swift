@@ -40,6 +40,8 @@ struct SectionsSettingsSections: View {
   private var continueWatchingBookmarks = true
   @AppStorage(FeatureFlag.homeBanner.defaultsKey)
   private var homeBanner = true
+  @AppStorage(AnimeVisibility.key)
+  private var hidesAnime = false
 #if os(iOS) || os(visionOS)
   @AppStorage(PhoneSection.remembersKey)
   private var phoneSectionRemembers = false
@@ -62,6 +64,12 @@ struct SectionsSettingsSections: View {
       Section("Settings_Sections_HomeFilters") {
         Toggle("Settings_Sections_NoConcerts", isOn: $store.excludeConcertsOnHome)
         Toggle("Settings_Sections_HomeBanner", isOn: $homeBanner)
+      }
+
+      Section {
+        Toggle("Settings_Sections_HideAnime", isOn: Binding(get: { hidesAnime }, set: { AnimeVisibility.set($0) }))
+      } footer: {
+        Text("Settings_Sections_HideAnimeFooter")
       }
 
 #if os(iOS) || os(visionOS)
