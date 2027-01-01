@@ -397,6 +397,9 @@ struct AppContext: AppContextProtocol {
           // Every fetch of the list, not only the sidebar's sync: following a series or
           // a background check moves the app icon number too.
           AppIconBadgeController.refresh()
+#if os(iOS) || os(macOS)
+          WidgetPublisher.setNeedsUpdate()
+#endif
         }
         WatchingListCache.shared.onUnfinishedCounted = { KinoPubKeptLibrary.shared.noteUnfinished($0) }
         WatchingListCache.shared.onFollowedSerialsFetched = { [libraryState] ids, requestedAt in

@@ -237,6 +237,8 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
 #if os(tvOS)
     // The shelf showed this account's titles; signed out, it is the static image again.
     TopShelfPublisher.clear()
+#elseif os(iOS) || os(macOS)
+    WidgetPublisher.clear()
 #endif
   }
 
