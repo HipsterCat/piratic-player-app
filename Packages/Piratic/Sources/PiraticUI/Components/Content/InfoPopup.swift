@@ -519,7 +519,14 @@ public struct InfoPopupView<Content: View>: View {
       .frame(idealHeight: macPanelHeight, maxHeight: macPanelHeight)
     }
     .frame(maxWidth: InfoPopupMetrics.maxWidth)
+    // In a real sheet (a review, a comment, Licenses) the window's own ground takes the
+    // wallpaper's tint in Dark, and the header's solid ground stood on it as a darker band
+    // (Sasha, 2027-01-01). One colour for both; the page-hosted panel already has it.
+    .presentationBackground(Self.ground)
   }
+
+  /// The one colour of the panel, its header's and its button's ground.
+  private static var ground: Color { Color(nsColor: .windowBackgroundColor) }
 
   /// The panel's colour (`InfoPopupHostOverlay.hostedCard`, a Mac sheet's too): solid
   /// behind the bar itself, so the title and the button sit on a clean ground, then a
@@ -531,7 +538,7 @@ public struct InfoPopupView<Content: View>: View {
   /// `fadeOpacity` is the fade's own strength past the bar: it grows in as the text
   /// scrolls away from that end; the solid ground behind the bar stays.
   private func edgeFade(towards edge: VerticalEdge, fadeOpacity: CGFloat = 1) -> some View {
-    let background = Color(nsColor: .windowBackgroundColor)
+    let background = Self.ground
     let fade = LinearGradient(stops: [.init(color: background, location: 0),
                                       .init(color: background.opacity(0.6), location: 0.4),
                                       .init(color: background.opacity(0), location: 1)],

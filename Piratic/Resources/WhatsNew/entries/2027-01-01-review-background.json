@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["У окна отзыва ровный фон, без тёмной полосы под заголовком"],
+  "en": ["A review's window has one even background, with no dark strip behind its title"]
+}
