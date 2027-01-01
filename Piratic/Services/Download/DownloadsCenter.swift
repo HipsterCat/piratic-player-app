@@ -165,7 +165,7 @@ struct DownloadActivity: Identifiable, Equatable {
     case paused
     /// Waiting for its turn (Simultaneous Downloads off).
     case queued
-    /// kino.pub asked to slow down (429); the next attempt is scheduled.
+    /// The last attempt broke off; the next one is set (`retryAt`).
     case retrying
     /// The app was force quit and the system dropped the transfer: it can only start over.
     case interrupted
@@ -187,6 +187,7 @@ struct DownloadActivity: Identifiable, Equatable {
   var remaining: TimeInterval?
   var failure: DownloadFailureReason?
   var failureNote: String?
+  var retryAt: Date?
 
   /// Why it failed, in words.
   var failureText: String { failureNote ?? (failure ?? .other).message(source: meta.sourceName) }
@@ -196,6 +197,12 @@ struct DownloadActivity: Identifiable, Equatable {
   var needsRetry: Bool { phase == .interrupted || phase == .failed }
 
   var isActive: Bool { phase == .downloading || phase == .retrying }
+
+  /// Takes one of the places of what runs at once. A wait of minutes or hours does not: the
+  /// rest of the season goes on meanwhile.
+  var holdsPlace: Bool {
+    phase == .downloading || phase == .retrying && (retryAt?.timeIntervalSinceNow ?? 0) <= 120
+  }
 }
 
 /// A download on disk, ready to play offline.
@@ -359,7 +366,7 @@ final class DownloadsCenter: ObservableObject {
     updateHeldBack()
   }
 
-  private var activeCount: Int { activities.filter(\.isActive).count }
+  private var activeCount: Int { activities.filter(\.holdsPlace).count }
 
   /// Downloads waiting for a free slot (Simultaneous Downloads off, or the limit reached),
   /// in the order they wait.
@@ -424,6 +431,16 @@ final class DownloadsCenter: ObservableObject {
         }
         .store(in: &cancellables)
     }
+#if os(iOS) || os(visionOS)
+    // Launched by the system for a download's events, with nobody at the screen.
+    isAway = UIApplication.shared.applicationState == .background
+    NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)
+      .sink { [weak self] _ in MainActor.assumeIsolated { self?.leftForeground() } }
+      .store(in: &cancellables)
+    NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
+      .sink { [weak self] _ in MainActor.assumeIsolated { self?.returnedToForeground() } }
+      .store(in: &cancellables)
+#endif
     PlayingDevices.shared.onChange = { [weak self] in self?.playingElsewhereChanged() }
     rebuild()
     reloadDownloaded()
@@ -867,6 +884,8 @@ final class DownloadsCenter: ObservableObject {
 
   private func enqueue(_ id: String) {
     if !queued.contains(id) { queued.append(id) }
+    // Nobody is here to start it when its turn comes.
+    if isAway { handQueueToSystem() }
     changes.send()
   }
 
@@ -899,7 +918,7 @@ final class DownloadsCenter: ObservableObject {
       changes.send()
       return
     }
-    if activities.filter({ $0.isActive && $0.id != activity.id }).count >= runLimit {
+    if activities.filter({ $0.holdsPlace && $0.id != activity.id }).count >= runLimit {
       queued.removeAll { $0 == activity.id }
       queued.insert(activity.id, at: 0)
       changes.send()
@@ -1090,12 +1109,13 @@ final class DownloadsCenter: ObservableObject {
     var rows: [DownloadActivity] = []
     for hls in hlsManager.activeDownloads {
       let phase: DownloadActivity.Phase =
-        hls.isWaitingToRetry ? .retrying
-        : hls.isPaused ? (queued.contains(hls.id) ? .queued : .paused)
+        hls.isPaused ? (queued.contains(hls.id) ? .queued : .paused)
+        : hls.isWaitingToRetry ? .retrying
         : .downloading
       rows.append(DownloadActivity(id: hls.id, engine: .stream(key: hls.id), meta: hls.meta,
                                    progress: Double(hls.progress), phase: phase,
-                                   speed: hls.speed, remaining: hls.remaining))
+                                   speed: hls.speed, remaining: hls.remaining,
+                                   retryAt: hls.isWaitingToRetry ? hls.retryAt : nil))
     }
     for lost in hlsManager.interrupted {
       rows.append(DownloadActivity(id: lost.id, engine: .stream(key: lost.id), meta: lost.meta,
@@ -1136,7 +1156,7 @@ final class DownloadsCenter: ObservableObject {
       return l < r
     }
     // Each download newly waiting out a 429 narrows how many run at once.
-    let retrying = Set(rows.filter { $0.phase == .retrying }.map(\.id))
+    let retrying = Set(hlsManager.activeDownloads.filter(\.isRateLimited).map(\.id))
     for id in retrying.subtracting(retryingIDs) {
       gate.penalize()
       Logger.app.info("[DOWNLOADS] 429 for \(id): \(self.gate.limit) at once now")
@@ -1145,8 +1165,10 @@ final class DownloadsCenter: ObservableObject {
     let finishedSomething = rows.count < activities.count
     if rows != activities { activities = rows }
     // Forget waiting ids whose download is gone (finished, cancelled elsewhere).
+    // Not before the last run's downloads are listed: the whole queue used to be forgotten at
+    // every launch, and what had waited its turn stood paused until pressed.
     let live = Set(rows.map(\.id))
-    if queued.contains(where: { !live.contains($0) }) { queued.removeAll { !live.contains($0) } }
+    if hlsManager.isRestored, queued.contains(where: { !live.contains($0) }) { queued.removeAll { !live.contains($0) } }
     // Gone (finished, cancelled): no longer kept from the watched sweep. Not while one is
     // still being handed over, which is in no list yet.
     if starting.isEmpty {
@@ -1190,10 +1212,13 @@ final class DownloadsCenter: ObservableObject {
       changes.send()
       return
     }
-    let running = activities.filter(\.isActive)
+    let running = activities.filter(\.holdsPlace)
     if running.count > limit {
+      // The system has the queue; the surplus waits for its start date there.
+      guard !isAway else { return }
       let retrying = running.filter { $0.phase == .retrying }
-      let extras = running.filter { $0.phase == .downloading }.dropFirst(max(0, limit - retrying.count))
+      // What has got furthest stays.
+      let extras = running.filter { $0.phase == .downloading }.sorted { $0.progress > $1.progress }.dropFirst(max(0, limit - retrying.count))
       guard !extras.isEmpty else { return }
       for extra in extras.reversed() { pauseForItsTurn(extra) }
       changes.send()
@@ -1204,6 +1229,49 @@ final class DownloadsCenter: ObservableObject {
         resumeNow(activity)
       }
     }
+  }
+
+  // MARK: - While the app is away
+
+  /// The app is off the screen (iPhone, iPad): the system runs the queue, this does not.
+  private var isAway = false
+
+  /// Everything that waits for its turn is handed to the system, which begins it without the
+  /// app. What the viewer paused, or what waits for another device, stays.
+  func leftForeground() {
+    guard !DownloadsReadOnly.isOn, !isAway else { return }
+    rebuild()
+    isAway = true
+    handQueueToSystem()
+    changes.send()
+  }
+
+  private func handQueueToSystem() {
+    // Asked of the engine: `activities` does not have one started a moment ago.
+    let waiting = queued.filter { id in
+      hlsManager.activeDownloads.contains {
+        $0.id == id && $0.isPaused && $0.meta.source == nil
+          && (PlayingDevices.shared.elsewhere == nil || releasedWhileWatching.contains(id))
+      }
+    }
+    let running = hlsManager.activeDownloads.filter { !$0.isPaused }.count
+    hlsManager.release(waiting.enumerated().map { (key: $1, turn: (running + $0) / max(1, runLimit)) })
+    let released = Set(hlsManager.activeDownloads.filter { !$0.isPaused }.map(\.id))
+    queued.removeAll { released.contains($0) }
+  }
+
+  func returnedToForeground() {
+    guard isAway else { return }
+    isAway = false
+    changes.send()
+  }
+
+  /// A download between two attempts: the next one now.
+  func retryNow(_ activity: DownloadActivity) {
+    guard case .stream(let key) = activity.engine else { return }
+    DownloadFailureNotices.clear(activity.meta)
+    hlsManager.retryNow(key: key)
+    changes.send()
   }
 
   private func pauseForItsTurn(_ activity: DownloadActivity) {

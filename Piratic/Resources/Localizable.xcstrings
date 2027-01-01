@@ -7173,6 +7173,23 @@
         }
       }
     },
+    "Downloads_RetryAt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trying again at %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повтор в %@"
+          }
+        }
+      }
+    },
     "Downloads_Simultaneous" : {
       "extractionState" : "manual",
       "localizations" : {

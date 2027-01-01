@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad"],
+  "ru": ["Очередь загрузок продолжается, когда приложение свёрнуто"],
+  "en": ["The download queue goes on while the app is in the background"]
+}

@@ -34,11 +34,10 @@ public final class Download<Meta: Codable & Equatable & Sendable>: ObservableObj
 
   private var lastSampleTime: Date?
   private var lastSampleBytes: Int64 = 0
-  /// Last published ETA; used to damp jumps (10m ↔ 1h) without lagging a real finish.
-  private var smoothedRemaining: TimeInterval?
+  private var estimate = DownloadTimeEstimate()
 
-  /// Estimated time remaining from size ÷ smoothed speed. Nil until speed is known.
-  public var remainingTime: TimeInterval? { smoothedRemaining }
+  /// Estimated time remaining (`DownloadTimeEstimate`). Nil until the speed is known.
+  public var remainingTime: TimeInterval? { estimate.remaining }
 
   /// Public metadata
   public let metadata: Meta
@@ -84,7 +83,7 @@ public final class Download<Meta: Codable & Equatable & Sendable>: ObservableObj
     resumesAfterPause = false
     state = .paused
     speed = 0
-    smoothedRemaining = nil
+    estimate.reset()
     let pausing = task
     task = nil
     if pausing != nil { awaitingPauseData = true }
@@ -176,7 +175,7 @@ public final class Download<Meta: Codable & Equatable & Sendable>: ObservableObj
     if let resumeData { self.resumeData = resumeData }
     state = .paused
     speed = 0
-    smoothedRemaining = nil
+    estimate.reset()
     onStateChange?(self)
   }
 
@@ -187,7 +186,7 @@ public final class Download<Meta: Codable & Equatable & Sendable>: ObservableObj
     task = nil
     self.resumeData = resumeData
     speed = 0
-    smoothedRemaining = nil
+    estimate.reset()
     onStateChange?(self)
   }
 
@@ -198,32 +197,16 @@ public final class Download<Meta: Codable & Equatable & Sendable>: ObservableObj
     self.progress = progress
   }
 
-  /// Updates byte counters and recomputes a smoothed transfer rate / ETA from ~0.5s samples.
-  internal func updateTransfer(bytesWritten: Int64, totalBytes: Int64) {
-    let now = Date()
+  /// Updates byte counters and recomputes a smoothed transfer rate from ~0.5s samples.
+  internal func updateTransfer(bytesWritten: Int64, totalBytes: Int64, now: Date = Date()) {
     if let last = lastSampleTime {
       let dt = now.timeIntervalSince(last)
       if dt >= 0.5 {
         let instant = max(0, Double(bytesWritten - lastSampleBytes) / dt)
-        // EMA: recent samples matter, but a single slow chunk must not spike ETA to an hour.
+        // EMA: recent samples matter, but a single slow chunk must not drop the speed shown.
         speed = speed > 0 ? (speed * 0.7 + instant * 0.3) : instant
         lastSampleTime = now
         lastSampleBytes = bytesWritten
-        if speed > 0, totalBytes > bytesWritten {
-          let raw = Double(totalBytes - bytesWritten) / speed
-          if let previous = smoothedRemaining, previous > 0 {
-            // Pull toward the size-based estimate; never jump more than 2× upward late on.
-            var next = previous * 0.6 + raw * 0.4
-            if next > previous * 2, progress > 0.2 { next = previous * 1.25 }
-            // Once past halfway, ETA should only shrink (finishes "fast" after a high estimate).
-            if progress >= 0.5 { next = min(next, previous) }
-            smoothedRemaining = max(0, next)
-          } else {
-            smoothedRemaining = raw
-          }
-        } else if totalBytes > 0, bytesWritten >= totalBytes {
-          smoothedRemaining = 0
-        }
       }
     } else {
       lastSampleTime = now
@@ -231,6 +214,7 @@ public final class Download<Meta: Codable & Equatable & Sendable>: ObservableObj
     }
     self.bytesWritten = bytesWritten
     self.totalBytes = totalBytes
+    if totalBytes > 0 { estimate.update(done: Double(bytesWritten) / Double(totalBytes), at: now) }
   }
 
 }

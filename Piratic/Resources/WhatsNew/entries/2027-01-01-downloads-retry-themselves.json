@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Загрузки с Кинопаба сами повторяют попытку после сбоя, а оставшееся время считается точнее"],
+  "en": ["Kinopub downloads try again by themselves after a failure, and the time left is closer to real"]
+}
