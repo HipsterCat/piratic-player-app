@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "improved",
+  "platforms": ["mac"],
+  "ru": ["Клик по чёрному фону рядом с фото закрывает просмотр"],
+  "en": ["A click on the black area beside a photo closes the viewer"]
+}

@@ -80,6 +80,13 @@ final class MacGallerySession {
     closing = true
   }
 
+  /// A click on the black beside the picture (Sasha, 2027-01-01). The second click of a
+  /// double one may be what is left of the press that opened the viewer.
+  func clickedBeside(_ event: NSEvent?) {
+    guard (event?.clickCount ?? 1) == 1 else { return }
+    close()
+  }
+
   func wake() {
     guard !closing else { return }
     visible = true
@@ -268,7 +275,9 @@ struct MacGalleryStage<Controls: View>: View {
       let scale = max(small.width / max(1, size.width), small.height / max(1, size.height))
       let rect = expanded ? bounds : small
       ZStack {
+        // Above and below the picture's own view (`GalleryZoomView` has the rest).
         Color.black.opacity(expanded ? 0.9 : 0)
+          .onTapGesture { session.clickedBeside(NSApp.currentEvent) }
         Group {
           if let image {
             GalleryZoomView(image: image, size: size, session: session)
@@ -372,6 +381,7 @@ private struct GalleryZoomView: NSViewRepresentable {
     let canvas = NSView()
     let photo = NSImageView()
     weak var session: MacGallerySession?
+    private var pressedBeside: CGPoint?
 
     override func layout() {
       super.layout()
@@ -385,11 +395,27 @@ private struct GalleryZoomView: NSViewRepresentable {
       session?.zoomed = magnification > 1.01
     }
 
+    /// The view fills the screen around the picture; the black there is not the picture's.
+    private func isOnPhoto(_ event: NSEvent) -> Bool {
+      photo.frame.contains(canvas.convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseDown(with event: NSEvent) {
+      pressedBeside = isOnPhoto(event) ? nil : event.locationInWindow
+    }
+
+    override func mouseUp(with event: NSEvent) {
+      defer { pressedBeside = nil }
+      // Not a drag: pressed and let go in one place.
+      guard let start = pressedBeside, !isOnPhoto(event),
+            hypot(event.locationInWindow.x - start.x, event.locationInWindow.y - start.y) < 4 else { return }
+      session?.clickedBeside(event)
+    }
+
     // No double-click zoom (Sasha 2027-01-01): most files are no larger than they are shown.
     override func smartMagnify(with event: NSEvent) {
-      // The view fills the screen around the picture; the black there is not the picture's.
+      guard isOnPhoto(event) else { return }
       let point = canvas.convert(event.locationInWindow, from: nil)
-      guard photo.frame.contains(point) else { return }
       setMagnification(magnification > 1.01 ? 1 : 2, centeredAt: point)
       session?.zoomed = magnification > 1.01
     }
@@ -448,9 +474,13 @@ struct MacGalleryControls<Strip: View>: View {
         }
         .frame(maxHeight: .infinity)
         VStack(spacing: 8) {
-          if compact { strip().frame(width: stripWidth) }
+          if compact { strip().frame(width: stripWidth).contentShape(Rectangle()).onTapGesture {} }
           ZStack(alignment: .leading) {
-            if !compact { strip().frame(width: stripWidth).frame(maxWidth: .infinity) }
+            // The gaps between the previews are the strip's: a click there does not close.
+            if !compact {
+              strip().frame(width: stripWidth).contentShape(Rectangle()).onTapGesture {}
+                .frame(maxWidth: .infinity)
+            }
             VStack(alignment: .leading, spacing: 4) {
               if let title { Text(verbatim: title).font(.headline) }
               if !subtitle.isEmpty { Text(verbatim: subtitle).font(.subheadline).foregroundStyle(.secondary) }
