@@ -67,7 +67,7 @@ final class APIHostPoolTests: XCTestCase {
     let pool = APIHostPool(primary: URL(string: "https://api.service-kp.com/")!, defaults: .suite(suite))
     XCTAssertEqual(pool.hosts.map(\.label), [
       "api.service-kp.com", "api.srvkp.com", "kino.watch/api", "api.boramoraboom.ru", "api.alador.space",
-      "api.teleos.club"
+      "api.teleos.club", "api.soi.lat"
     ])
     XCTAssertEqual(pool.current.label, "api.service-kp.com")
   }
