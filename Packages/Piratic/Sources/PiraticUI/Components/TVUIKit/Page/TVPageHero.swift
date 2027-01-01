@@ -1202,7 +1202,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     let line = TitleLogoCaption.withCountry(
       TitleLogoCaption.line(mark: shown, deliveredLanguage: logoSession.deliveredLanguage,
                             logoURL: feature.logoURL, localized: card.catalogTitle,
-                            original: card.subtitle ?? card.catalogTitle),
+                            original: card.subtitle ?? card.originalTitle ?? card.catalogTitle),
       // Arrives with the mark, as the other name does: alone it changed under the logo.
       country: shown == .empty ? nil : card.country.map { CountryName.localized($0) })
     caption.text = line

@@ -1737,7 +1737,7 @@ private struct HeroTitleMark: View {
     TitleLogoCaption.withCountry(
       TitleLogoCaption.line(mark: mark, deliveredLanguage: deliveredLanguage,
                             logoURL: feature.logoURL, localized: card.catalogTitle,
-                            original: card.subtitle ?? card.catalogTitle),
+                            original: card.subtitle ?? card.originalTitle ?? card.catalogTitle),
       // Arrives with the mark, as the other name does: alone it changed under the logo.
       country: mark == .empty ? nil : card.country.map { CountryName.localized($0) })
   }

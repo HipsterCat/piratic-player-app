@@ -543,8 +543,8 @@ final class TitleImageRouteTests: XCTestCase {
     XCTAssertEqual(line(.other, "Игра личностей", "Игра личностей"), "Игра личностей")
     XCTAssertEqual(line(.other, "Игра личностей", "Tian cai you xi", .en), "Tian cai you xi")
     XCTAssertEqual(line(.other, "Game of Identity", "天才游戏", .en), "Game of Identity")
-    // No Russian name: what stood there stays.
-    XCTAssertEqual(line(.other, "Game of Identity", "天才游戏"), "天才游戏")
+    // No Russian name: the readable one, not the logo's own characters again.
+    XCTAssertEqual(line(.other, "Game of Identity", "天才游戏"), "Game of Identity")
     XCTAssertNil(line(.other, "Solo", "Solo"))
 
     XCTAssertEqual(line(.und, "Игра личностей", "Tian cai you xi"), "Игра личностей")
@@ -557,6 +557,17 @@ final class TitleImageRouteTests: XCTestCase {
     XCTAssertEqual(line(.en, "Игра личностей", "Tian cai you xi"), "Игра личностей")
     XCTAssertEqual(line(.en, "Игра личностей", ""), "Игра личностей")
     XCTAssertNil(line(.en, "Dino Ranch", "Dino Ranch"))
+  }
+
+  func testRussianLogoOfATitleWithOnlyAnOriginalName() {
+    func line(_ tag: WorkerArtworkLanguageTag, _ name: String, soleNameIsOriginal: Bool = true) -> String? {
+      TitleLogoRequestKind(deliveredLanguage: tag)
+        .supplementaryUnderLogo(localized: name, original: name, soleNameIsOriginal: soleNameIsOriginal, language: .ru)
+    }
+    XCTAssertEqual(line(.ru, "The Surgeon"), "The Surgeon")
+    XCTAssertNil(line(.ru, "Solo", soleNameIsOriginal: false))
+    XCTAssertNil(line(.ru, "Хирург"))
+    XCTAssertNil(line(.en, "The Surgeon"))
   }
 
   func testSupplementaryUnderLogoFollowsRequestLanguage() {

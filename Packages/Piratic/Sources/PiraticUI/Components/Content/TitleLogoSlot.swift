@@ -239,12 +239,17 @@ public enum TitleLogoCaption {
     return reported
   }
 
+  /// - Parameter soleNameIsOriginal: a title with one name has it in the original language: one
+  ///   only TMDB knows. Кинопаб's only name is the one the film goes by in Russian («Solo»),
+  ///   and a Russian logo says it already. Waits for the logo's own language: until then the
+  ///   name would flash under every English logo.
   public static func line(mark: TitleLogoMark,
                           deliveredLanguage: WorkerArtworkLanguageTag?,
                           logoURL: URL?,
                           localized: String,
                           original: String,
                           partner: String? = nil,
+                          soleNameIsOriginal: Bool = false,
                           assumesLogoWhileEmpty: Bool = false) -> String? {
     switch mark {
     case .empty where !assumesLogoWhileEmpty:
@@ -257,7 +262,8 @@ public enum TitleLogoCaption {
       let stamp = deliveredLanguage ?? logoURL.flatMap { Artwork.workerLanguage(on: $0) }
       let kind = stamp.map(TitleLogoRequestKind.init(deliveredLanguage:))
         ?? (TitleImageRoute.appLanguage == "en" ? .english : .russianPreferred)
-      return kind.supplementaryUnderLogo(localized: localized, original: original, partner: partner)
+      return kind.supplementaryUnderLogo(localized: localized, original: original, partner: partner,
+                                         soleNameIsOriginal: soleNameIsOriginal && stamp != nil)
     case .text:
       guard let partner else {
         guard !original.isEmpty, original != localized else { return nil }

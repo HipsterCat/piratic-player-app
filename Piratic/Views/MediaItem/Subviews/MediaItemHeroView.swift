@@ -3961,6 +3961,7 @@ struct MediaItemHeroView: View {
                           localized: mediaItem.localizedTitle,
                           original: mediaItem.originalTitle,
                           partner: titlePartnerLine,
+                          soleNameIsOriginal: isExternalTitle && externalMetadata.originalLanguage != "ru",
                           assumesLogoWhileEmpty: true)
   }
 

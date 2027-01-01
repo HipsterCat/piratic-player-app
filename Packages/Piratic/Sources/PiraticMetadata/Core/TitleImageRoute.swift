@@ -58,15 +58,19 @@ public enum TitleLogoRequestKind: Sendable, Equatable {
   /// kino.pub splits `title` only on **` / `** (spaced slash — not `9/11` inside a name).
   /// First segment → ``localized``, second → ``original`` (``KinoPubBilingualTitle`` in
   /// KinoPubBackend); ``partner`` fills a missing slash.
-  /// - **RU wordmark** → the original name.
+  /// - **RU wordmark** → the original name. With `soleNameIsOriginal` the only name, too, when
+  ///   it is not Russian: TMDB has no Russian name for «The Surgeon», the logo «ХИРУРГ» was
+  ///   uploaded by hand (Sasha, 2027-01-01).
   /// - **EN wordmark** → the Russian name, a title without a slash included.
-  /// - **Another language** → the name in the app's language; with none, as under a RU one.
+  /// - **Another language** → the name in the app's language; with none, the Latin one of the two
+  ///   before a repeat of the logo's own characters.
   /// - **No language on record** → the same, but only when the title has two names: a
   ///   Russian show's untagged logo most likely says its only name already.
   public func supplementaryUnderLogo(
     localized: String,
     original: String,
     partner: String? = nil,
+    soleNameIsOriginal: Bool = false,
     language: MediaLanguage = .current
   ) -> String? {
     let partner = partner?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -84,9 +88,14 @@ public enum TitleLogoRequestKind: Sendable, Equatable {
       if hasPair, !localized.isEmpty { return localized }
       return language == .ru ? viewerName : nil
     case .russianPreferred:
+      if otherName == nil, soleNameIsOriginal, !localized.isEmpty, !Self.isWritten(localized, in: .ru) {
+        return localized
+      }
       return otherName
     case .foreign:
-      return viewerName ?? otherName
+      if let viewerName { return viewerName }
+      guard let otherName else { return nil }
+      return [localized, otherName].first { Self.isWritten($0, in: .en) } ?? otherName
     case .untagged:
       // «Би-2 / Концерт в Минске»: the artist's logo, and the second half is the show.
       guard let otherName, !Self.isWritten(otherName, in: language) else { return otherName }
