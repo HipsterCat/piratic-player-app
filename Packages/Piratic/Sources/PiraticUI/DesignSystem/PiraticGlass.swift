@@ -37,8 +37,8 @@ public extension View {
   /// its owner.
   func piraticSiriGlass(in shape: some Shape) -> some View {
     background(LinearGradient(stops: [.init(color: .black.opacity(0.82), location: 0),
-                                      .init(color: .black.opacity(0.62), location: 0.45),
-                                      .init(color: .black.opacity(0.34), location: 1)],
+                                      .init(color: .black.opacity(0.68), location: 0.5),
+                                      .init(color: .black.opacity(0.5), location: 1)],
                               startPoint: .top, endPoint: .bottom), in: shape)
       .piraticGlass(in: shape)
   }

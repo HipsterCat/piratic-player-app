@@ -97,6 +97,7 @@ final class MacCommandPalette {
   @ObservationIgnored private lazy var suggestions = SearchSuggestions()
   @ObservationIgnored private var context: Context?
   @ObservationIgnored private var monitor: Any?
+  @ObservationIgnored private var owner: ObjectIdentifier?
   @ObservationIgnored private weak var window: NSWindow?
   @ObservationIgnored private weak var previousResponder: NSResponder?
   /// The panel as laid out: a press outside it closes it.
@@ -127,7 +128,10 @@ final class MacCommandPalette {
   // MARK: Opening and closing
 
   /// Listens for ⌘K in `window`; called again with nil when the window goes.
-  func attach(to window: NSWindow?, context: Context) {
+  /// `owner` is the view that says so: one going away late does not unhook the one after it.
+  func attach(to window: NSWindow?, by owner: ObjectIdentifier, context: Context) {
+    if window == nil, self.owner != owner { return }
+    self.owner = owner
     self.context = context
     guard window !== self.window || (window != nil && monitor == nil) else { return }
     if let monitor { NSEvent.removeMonitor(monitor) }
@@ -390,7 +394,9 @@ final class MacCommandPalette {
       navigation.leaveSearch()
     }
     let home = Row(id: "place/home", icon: .glyph(HomeGlyph.outline), title: "Home".localized, action: { go(.home) })
-    let sidebar = SidebarPlace.available.filter { context.signedIn || $0.worksWithoutSource }.map { place in
+    // The catalogue and the viewer's own first; the services are the long tail.
+    let ordered = [SidebarPlace.Group.browse, .library, .services].flatMap(SidebarPlace.places(in:))
+    let sidebar = ordered.filter { context.signedIn || $0.worksWithoutSource }.map { place in
       Row(id: "place/\(place.id)", icon: .place(place), title: place.title, action: { go(place.tab) })
     }
     let folders = context.signedIn ? BookmarkFoldersStore.shared.folders.map { folder in

@@ -40,8 +40,8 @@ struct MacCommandPaletteHost: View {
     }
     .animation(.smooth(duration: 0.28), value: palette.isOpen)
     .background {
-      PaletteWindowReader { window in
-        palette.attach(to: window, context: MacCommandPalette.Context(
+      PaletteWindowReader { window, probe in
+        palette.attach(to: window, by: probe, context: MacCommandPalette.Context(
           navigation: navigationState, signedIn: authState.phase == .signedIn,
           play: { cardMenu.play($0, navigation: navigationState) },
           openWindow: { openWindow(id: $0) }))
@@ -109,6 +109,7 @@ private struct MacCommandPalettePanel: View {
 
   @State private var listHeight: CGFloat = 0
   private static let radius: CGFloat = 30
+  private static let fade: CGFloat = 18
   private static let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
 
   var body: some View {
@@ -189,7 +190,7 @@ private struct MacCommandPalettePanel: View {
           ForEach(sections) { section in
             Text(verbatim: section.title)
               .font(.subheadline.weight(.medium))
-              .foregroundStyle(.secondary)
+              .foregroundStyle(.primary.opacity(0.7))
               .padding(.horizontal, 14)
               .padding(.top, 10)
               .padding(.bottom, 4)
@@ -203,11 +204,17 @@ private struct MacCommandPalettePanel: View {
           }
         }
         .padding(.horizontal, 12)
-        .padding(.bottom, 8)
+        .padding(.bottom, Self.fade)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
       }
       .scrollBounceBehavior(.basedOnSize)
-      .scrollEdgeEffectStyle(.soft, for: .vertical)
+      // A list longer than its room melts into the glass over the hints, not cut at a line.
+      .mask {
+        VStack(spacing: 0) {
+          Color.black
+          LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: Self.fade)
+        }
+      }
       .onChange(of: palette.scrollTarget) { _, row in
         if let row { proxy.scrollTo(row) }
       }
@@ -241,7 +248,7 @@ private struct KeyHint: View {
       KeyCap(key)
     }
     .font(.subheadline)
-    .foregroundStyle(.secondary)
+    .foregroundStyle(.primary.opacity(0.75))
   }
 }
 
@@ -269,13 +276,10 @@ private struct PaletteRow: View {
       HStack(spacing: 12) {
         icon.frame(width: 28, height: 28)
         // One line, as Spotlight's: the name, then what it is.
-        HStack(spacing: 6) {
-          Text(verbatim: row.title).lineLimit(1).layoutPriority(1)
-          if let caption = row.caption {
-            Text(verbatim: caption).foregroundStyle(.secondary).lineLimit(1)
-          }
-        }
-        .font(.title3)
+        // One text, so a long name ends in one «…».
+        Text("\(Text(verbatim: row.title))  \(Text(verbatim: row.caption ?? "").foregroundStyle(.secondary))")
+          .lineLimit(1)
+          .font(.title3)
         Spacer(minLength: 0)
         if isCurrent { Image(systemName: "return").foregroundStyle(.secondary) }
       }
@@ -329,7 +333,7 @@ private struct PaletteQueryLine: View {
         if let ending {
           Text(verbatim: ending)
             .font(.title)
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(.secondary)
             .lineLimit(1)
             .padding(.leading, textWidth + 10)
             .allowsHitTesting(false)
@@ -339,7 +343,8 @@ private struct PaletteQueryLine: View {
       }
       .overlay(alignment: .leading) {
         if let caret {
-          SiriCaret().offset(x: caret - SiriCaret.width / 2)
+          // Before the prompt, not over its first letter.
+          SiriCaret().offset(x: caret - (palette.query.isEmpty ? SiriCaret.width + 2 : SiriCaret.width / 2))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
@@ -413,6 +418,8 @@ private struct PaletteField: NSViewRepresentable {
 
   final class Field: NSTextField {
     var caretMoved: (CGFloat?) -> Void = { _ in }
+    /// SwiftUI is setting the text: the caret is reported after its update.
+    var isBeingSet = false
     private var observer: (any NSObjectProtocol)?
 
     override func viewDidMoveToWindow() {
@@ -421,6 +428,8 @@ private struct PaletteField: NSViewRepresentable {
       DispatchQueue.main.async { [weak self] in
         guard let self, let window else { return }
         window.makeFirstResponder(self)
+        // Focus selects the whole text; the caret belongs after it.
+        currentEditor()?.selectedRange = NSRange(location: (stringValue as NSString).length, length: 0)
       }
     }
 
@@ -447,6 +456,7 @@ private struct PaletteField: NSViewRepresentable {
     }
 
     func reportCaret() {
+      guard !isBeingSet else { return }
       guard let editor = currentEditor() as? NSTextView, let window, editor.selectedRange().length == 0 else {
         return caretMoved(nil)
       }
@@ -492,8 +502,10 @@ private struct PaletteField: NSViewRepresentable {
       if caret != x { caret = x }
     }
     guard field.stringValue != text else { return }
+    field.isBeingSet = true
     field.stringValue = text
     field.currentEditor()?.selectedRange = NSRange(location: (text as NSString).length, length: 0)
+    field.isBeingSet = false
     DispatchQueue.main.async { [weak field] in field?.reportCaret() }
   }
 }
@@ -501,10 +513,10 @@ private struct PaletteField: NSViewRepresentable {
 // MARK: - Into AppKit
 
 private struct PaletteWindowReader: NSViewRepresentable {
-  let changed: @MainActor (NSWindow?) -> Void
+  let changed: @MainActor (NSWindow?, ObjectIdentifier) -> Void
 
   final class Probe: NSView {
-    var changed: @MainActor (NSWindow?) -> Void = { _ in }
+    var changed: @MainActor (NSWindow?, ObjectIdentifier) -> Void = { _, _ in }
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
       report()
@@ -513,7 +525,7 @@ private struct PaletteWindowReader: NSViewRepresentable {
       // Not within SwiftUI's own update.
       DispatchQueue.main.async { [weak self] in
         guard let self else { return }
-        changed(window)
+        changed(window, ObjectIdentifier(self))
       }
     }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -527,7 +539,7 @@ private struct PaletteWindowReader: NSViewRepresentable {
   }
 
   static func dismantleNSView(_ view: Probe, coordinator: ()) {
-    view.changed(nil)
+    view.changed(nil, ObjectIdentifier(view))
   }
 }
 
