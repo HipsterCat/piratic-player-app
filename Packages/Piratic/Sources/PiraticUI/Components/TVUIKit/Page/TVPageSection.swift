@@ -844,10 +844,11 @@ public struct TVPageSection: Identifiable, Hashable {
   /// The titles of a list with everything said of each, two across.
   public static func titleRows(id: String,
                                title: String?,
+                               count: String? = nil,
                                columns: Int = 2,
                                loadsMore: Bool = false,
                                cards: [MediaCard]) -> TVPageSection {
-    TVPageSection(id: id, title: title, count: nil, kind: .titleRow, flow: .grid,
+    TVPageSection(id: id, title: title, count: count, kind: .titleRow, flow: .grid,
                   columns: columns, caption: .always, loadsMore: loadsMore,
                   items: cards.map(TVPageItem.card))
   }

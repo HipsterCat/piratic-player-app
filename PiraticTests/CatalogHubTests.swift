@@ -99,6 +99,43 @@ final class CatalogHubTests: XCTestCase {
     XCTAssertEqual(ahead["sort_by"], "primary_release_date.asc")
   }
 
+  func testAnnouncedTitlesAreAskedForWithoutAnyDay() throws {
+    let lists = studio.unvoted()
+    XCTAssertEqual(lists.map(\.isSeries), [false, true])
+    let films = query(lists[0])
+    XCTAssertEqual(films["with_companies"], "11461")
+    XCTAssertEqual(films["vote_count.lte"], "0")
+    XCTAssertFalse(films.keys.contains { $0.contains("date") }, "a date limit drops the undated")
+    XCTAssertTrue(CatalogHub(kind: .genre, key: "drama", name: "Drama").unvoted().isEmpty)
+  }
+
+  func testTheFilterNarrowsWhatIsToCome() throws {
+    let film = try title(1, "movie", popularity: 1, day: "2027-04-02")
+    let undated = try title(2, "movie", popularity: 1, day: "")
+    let series = try title(3, "tv", popularity: 1, day: "2028-01-01")
+    func kept(_ change: (inout LibraryFilter) -> Void) -> [Int] {
+      var filter = LibraryFilter(sort: .watchers)
+      change(&filter)
+      return [film, undated, series].filter { CatalogHub.keepsComing($0, under: filter, countries: []) }.map(\.tmdbID)
+    }
+    XCTAssertEqual(kept { _ in }, [1, 2, 3])
+    XCTAssertEqual(kept { $0.contentTypes = [.movie] }, [1, 2])
+    XCTAssertEqual(kept { $0.yearFrom = 2028 }, [3])
+    XCTAssertEqual(kept { $0.yearTo = 2027 }, [1])
+    XCTAssertEqual(kept { $0.tmdbMin = 7 }, [], "nothing to come has a score")
+  }
+
+  func testUndatedTitlesStandLastInYearOrder() throws {
+    let titles = [try title(2, "movie", popularity: 9, day: ""), try title(1, "movie", popularity: 1, day: "2027-04-02"),
+                  try title(3, "tv", popularity: 5, day: "2028-01-01")]
+    func order(_ sort: MediaSortOrder, _ descending: Bool) -> [Int] {
+      CatalogHubModel.inOrder(titles, LibraryFilter(sort: sort, sortDescending: descending)).map(\.tmdbID)
+    }
+    XCTAssertEqual(order(.year, true), [3, 1, 2])
+    XCTAssertEqual(order(.year, false), [1, 3, 2])
+    XCTAssertEqual(order(.watchers, true), [2, 3, 1])
+  }
+
   func testAThemeLeadsToItsNeighboursAndNotToItself() throws {
     let murder = try XCTUnwrap(TitleTagVocabulary.words(for: [TitleKeyword(id: 9826, name: "murder")]).first)
     let hub = CatalogHub(theme: murder)

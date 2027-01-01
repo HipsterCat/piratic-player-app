@@ -115,12 +115,6 @@ struct PersonItemsView: View {
   @State private var containerWidth: CGFloat = 1920
   @AppStorage(HiddenTitles.storageKey) private var hides: HiddenTitles = []
   @State private var hiddenIDs: Set<Int> = []
-  /// One height for the chips: a symbol and a word are not equally tall, and each made its own.
-#if os(macOS)
-  private let chipLabelHeight: CGFloat = 16
-#else
-  @ScaledMetric(relativeTo: .body) private var chipLabelHeight: CGFloat = 22
-#endif
 #endif
 
   init(person: MediaPerson,
@@ -879,84 +873,20 @@ struct PersonItemsView: View {
 
   // MARK: - Credits row
 
-  /// The filters, then the pull-downs with their numbers and the sort, in a row that scrolls
-  /// (Sasha, 2026-12-26), as over a studio's titles. Posters / list is the second button on a
-  /// phone, and stands at the end of the row where there is room. No heading over them: the
+  /// The filters, then the pull-downs with their numbers and the sort. No heading over them: the
   /// pull-downs carry the numbers (Sasha, 2026-12-25).
-  @ViewBuilder
   private var creditsHeader: some View {
-    Group {
-      if isCompact {
-        ScrollView(.horizontal, showsIndicators: false) {
-          chipRow.cardGridMargins(pageInset)
-        }
-        .accessibilityIdentifier("piratic.person-filters")
-      } else {
-        HStack(spacing: LibraryFilterMetrics.spacing) {
-          ScrollView(.horizontal, showsIndicators: false) { chipRow }
-            .scrollClipDisabled()
-            // Out to the page's leading edge, but gone before the switch in a narrow window.
-            .mask {
-              HStack(spacing: 0) {
-                Rectangle()
-                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                  .frame(width: LibraryFilterMetrics.spacing)
-              }
-              .padding(.leading, -pageInset)
-              // In the gap before the switch, so a chip that fits is whole.
-              .padding(.trailing, -LibraryFilterMetrics.spacing)
-              .padding(.vertical, -LibraryFilterMetrics.verticalPadding)
-            }
-            .accessibilityIdentifier("piratic.person-filters")
-          layoutPicker
-        }
-        .cardGridMargins(pageInset)
-      }
-    }
-    .padding(.vertical, Self.verticalPadding)
-  }
-
-  private var chipRow: some View {
-    HStack(spacing: LibraryFilterMetrics.spacing) {
+    TitlesFilterRow(width: containerWidth, inset: pageInset, accessibilityID: "piratic.person-filters") {
       filtersMenu
-      if isCompact { layoutButton }
+    } chips: {
       // Together with the pull-downs before it: alone at first, it moved aside for them.
       if creditsResolved {
         narrowingMenus
         // The catalog toolbar's Sort, the same items and glass (Sasha, 2026-12-02).
-        LibrarySortMenu(catalog: catalog, inPage: true, labelHeight: chipLabelHeight)
+        LibrarySortMenu(catalog: catalog, inPage: true)
       }
     }
-    .fixedSize(horizontal: false, vertical: true)
-    .padding(.vertical, LibraryFilterMetrics.verticalPadding)
-  }
-
-  /// A phone's width.
-  private var isCompact: Bool { containerWidth < 520 }
-
-  /// One button to the other layout, by its picture.
-  private var layoutButton: some View {
-    let other: MediaGridLayout = gridLayout == .list ? .posters : .list
-    return Button { layoutRaw = other.rawValue } label: {
-      Label(LocalizedStringKey(other.titleKey), systemImage: other.systemImage)
-        .labelStyle(.iconOnly)
-        .frame(height: chipLabelHeight)
-    }
-    .fixedSize()
-    .modifier(LibraryFilterGlassStyle(isProminent: false))
-  }
-
-  private var layoutPicker: some View {
-    Picker("Layout", selection: $layoutRaw) {
-      ForEach(MediaGridLayout.allCases) { layout in
-        Label(LocalizedStringKey(layout.titleKey), systemImage: layout.systemImage)
-          .labelStyle(.iconOnly)
-          .tag(layout.rawValue)
-      }
-    }
-    .pickerStyle(.segmented)
-    .labelsHidden()
-    .fixedSize()
+    .padding(.vertical, Self.verticalPadding)
   }
 
   /// Where to watch and what to hide. Without Кинопаб «На Кинопабе» / «Нет на Кинопабе» say
@@ -985,7 +915,7 @@ struct PersonItemsView: View {
     } label: {
       Label("Filters", systemImage: "line.3.horizontal.decrease")
         .labelStyle(.iconOnly)
-        .frame(height: chipLabelHeight)
+        .modifier(FilterChipHeight())
     }
     .fixedSize()
     .help(Text("Filters"))
@@ -1030,7 +960,7 @@ struct PersonItemsView: View {
         .labelStyle(.titleAndIcon)
         .lineLimit(1)
         .modifier(PageMenuChevron())
-        .frame(height: chipLabelHeight)
+        .modifier(FilterChipHeight())
     }
     .fixedSize()
     .accessibilityLabel(Text(title))

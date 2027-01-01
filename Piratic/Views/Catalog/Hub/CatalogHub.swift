@@ -197,6 +197,35 @@ struct CatalogHub: Hashable, Sendable {
     }
   }
 
+  /// A studio's titles nobody has voted for, its announced ones with no day yet among them: TMDB
+  /// cannot be asked for those alone, and every date limit leaves them out.
+  func unvoted() -> [List] {
+    guard isCompany else { return [] }
+    return [false, true].flatMap { isSeries -> [List] in
+      bases(isSeries: isSeries, genres: []).map {
+        Self.list($0 + [("vote_count.lte", "0"), ("sort_by", "popularity.desc")], isSeries: isSeries)
+      }
+    }
+  }
+
+  /// Whether a title still to come stays under the page's filter. It has no score yet and has not
+  /// ended, so those two leave none.
+  static func keepsComing(_ title: CatalogTitlesClient.ListTitle, under filter: LibraryFilter,
+                          countries: [String]) -> Bool {
+    let types = filter.contentTypes.union(filter.contentType.map { [$0] } ?? [])
+    if !types.isEmpty, !types.contains(title.isSeries ? .serial : .movie) { return false }
+    if filter.finishedOnly || filter.tmdbMin != nil || filter.tmdbMax != nil { return false }
+    let from = filter.yearFrom ?? filter.years?.from
+    let to = filter.yearTo ?? filter.years?.to
+    if from != nil || to != nil {
+      guard let year = title.year, (from ?? .min) <= year, year <= (to ?? .max) else { return false }
+    }
+    let genres = (filter.genreIDs + (filter.genreID.map { [$0] } ?? []))
+      .compactMap { GenreVocabulary.kinopub(id: $0, title: nil, domain: .video)?.id }
+    if !genres.isEmpty, title.genreIDs.isDisjoint(with: genres) { return false }
+    return countries.isEmpty || !Set(title.row?.countries ?? []).isDisjoint(with: countries)
+  }
+
   /// What came out in the last `days`, the newest first: whether a followed studio has news.
   func recent(days: Int, today: Date = Date()) -> [List] {
     let from = Self.day(today.addingTimeInterval(-Double(days) * 86_400))

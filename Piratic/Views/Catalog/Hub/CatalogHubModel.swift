@@ -23,6 +23,8 @@ final class CatalogHubModel: ObservableObject {
   @Published private(set) var filter = CatalogHubModel.plainFilter
   @Published private(set) var countries: [Country] = []
   @Published private(set) var cards: [MediaCard] = []
+  /// What is still to come, under the filter. Empty for a studio with nothing out yet: all it
+  /// has is `cards` then, as on a person's page.
   @Published private(set) var coming: [MediaCard] = []
   /// The first page under the current filter is on its way; what the last one gave stays up.
   @Published private(set) var isLoading = true
@@ -39,6 +41,13 @@ final class CatalogHubModel: ObservableObject {
   private var items: [Int: MediaItem] = [:]
   private var lists: MergedTitleLists?
   private var loading: Task<Void, Never>?
+  /// All that is still to come: those with a day, soonest first, then the undated, most popular first.
+  private var ahead: [CatalogTitlesClient.ListTitle] = []
+  private var loadedAhead = false
+  private var nothingIsOut = false
+  /// The titles wait here for what stands over them, so it does not push them down.
+  private var settled = false
+  private var waiting: [CheckedContinuation<Void, Never>] = []
   private var didStart = false
   private var animeChoice: AnyCancellable?
   /// A studio of anime, by its first titles: its page shows it whole.
@@ -50,7 +59,9 @@ final class CatalogHubModel: ObservableObject {
   /// Popularity stands under `watchers`: kino.pub's own orders have no such one.
   private static let plainFilter = LibraryFilter(sort: .watchers, sortDescending: true)
   /// How many titles «Скоро» asks for: a studio's are all there, a genre's are the most awaited.
-  private static let comingCount = 40
+  private var comingCount: Int { hub.isCompany ? 200 : 40 }
+  /// The longest the titles wait for it, from the page's opening.
+  private static let comingGrace: Duration = .milliseconds(1500)
 
   init(hub: CatalogHub, isGuest: Bool) {
     self.hub = hub
@@ -60,13 +71,16 @@ final class CatalogHubModel: ObservableObject {
       .sink { [weak self] _ in
         guard let self, didStart else { return }
         reload()
-        Task { await self.loadComing() }
       }
   }
 
   func start() async {
     guard !didStart else { return }
     didStart = true
+    Task {
+      try? await Task.sleep(for: Self.comingGrace)
+      settle()
+    }
     reload()
     async let ahead: Void = loadComing()
     async let facts: Void = loadCompany()
@@ -97,15 +111,23 @@ final class CatalogHubModel: ObservableObject {
     isLoading = true
     isLoadingMore = false
     loadFailed = false
-    let codes = filter.countryIDs.union(filter.countryID.map { [$0] } ?? [])
-    let places = countries.filter { codes.contains($0.id) }.compactMap(CountryFlag.code(forCountry:))
-    let released = hub.released(filter, countries: places)
+    if nothingIsOut {
+      guard loadedAhead else {
+        Task { await loadComing() }
+        return
+      }
+      isLoading = false
+      showAhead()
+      return
+    }
+    let released = hub.released(filter, countries: pickedCountries)
     let lists = MergedTitleLists(paths: released.map(\.path), order: order, page: page)
     self.lists = lists
     // Two lists of one kind overlap, and TMDB counts a title in each.
     let countsOnce = Set(released.map(\.isSeries)).count == released.count
     loading = Task { [weak self] in
       let titles = await lists.next()
+      await self?.comingSettled()
       guard !Task.isCancelled, let self else { return }
       if let titles, let path = released.first?.path {
         isAboutAnime = isAboutAnime || AnimeVisibility.isAboutAnime(path, firstPage: titles)
@@ -115,12 +137,20 @@ final class CatalogHubModel: ObservableObject {
         loadFailed = true
         cards = []
         total = nil
+        showAhead()
+        return
+      }
+      if hub.isCompany, !filter.hasActiveFilters, titles.isEmpty, lists.reachedEnd {
+        nothingIsOut = true
+        isLoading = !loadedAhead
+        showAhead()
         return
       }
       cards = keep(titles, after: [])
       hiddenAnswers = 0
       if cards.isEmpty { loadPastHidden() }
       total = countsOnce ? lists.total : nil
+      showAhead()
       if pictureURL == nil, !hub.isCompany, let first = titles.first {
         pictureURL = metadata.images.url(.backdrop, tmdb: first.key, width: 1280)
       }
@@ -198,11 +228,81 @@ final class CatalogHubModel: ObservableObject {
 
   private func loadComing() async {
     let order: MergedTitleLists.Order = hub.isCompany ? .date(descending: false) : .popularity
-    let lists = MergedTitleLists(paths: hub.coming().map(\.path), order: order, page: page)
-    guard let titles = await lists.next(Self.comingCount) else { return }
+    let dated = MergedTitleLists(paths: hub.coming().map(\.path), order: order, page: page)
+    let unvoted = MergedTitleLists(paths: hub.unvoted().map(\.path), order: .popularity, page: page)
+    async let first = dated.next(comingCount)
+    async let second = unvoted.next()
+    let (days, announced) = await (first, second)
+    defer { settle() }
+    guard days != nil || announced != nil else {
+      if nothingIsOut {
+        isLoading = false
+        loadFailed = true
+      }
+      return
+    }
     // A studio's announced film is news before it has a poster; in a genre it is noise.
-    let ahead = hub.isCompany ? titles.filter { !$0.isReleased() } : HomeCatalog.guestShown(titles, coming: true, hidesAnime: hidesAnime)
-    coming = Array(keep(ahead, after: []).prefix(Self.comingCount))
+    ahead = hub.isCompany
+      ? (days ?? []).filter { !$0.isReleased() } + Self.undated(announced)
+      : HomeCatalog.guestShown(days ?? [], coming: true, hidesAnime: false)
+    loadedAhead = true
+    if nothingIsOut { isLoading = false }
+    showAhead()
+    settle()
+    // The rest of a big studio's, all at once.
+    var rest: [CatalogTitlesClient.ListTitle] = []
+    while ahead.count + rest.count < comingCount, !unvoted.reachedEnd, let more = await unvoted.next() {
+      rest += Self.undated(more)
+    }
+    guard !rest.isEmpty else { return }
+    ahead += rest
+    showAhead()
+  }
+
+  private static func undated(_ titles: [CatalogTitlesClient.ListTitle]?) -> [CatalogTitlesClient.ListTitle] {
+    (titles ?? []).filter { $0.releaseDay == nil }
+  }
+
+  /// What is to come, under the filter picked.
+  private func showAhead() {
+    let countries = pickedCountries
+    let shown = ahead.filter { CatalogHub.keepsComing($0, under: filter, countries: countries) }
+    guard nothingIsOut else {
+      coming = Array(keep(shown, after: []).prefix(comingCount))
+      return
+    }
+    coming = []
+    cards = keep(Self.inOrder(shown, filter), after: [])
+    total = cards.count
+  }
+
+  /// The undated stand last in either direction, as in TMDB's own lists.
+  static func inOrder(_ titles: [CatalogTitlesClient.ListTitle],
+                      _ filter: LibraryFilter) -> [CatalogTitlesClient.ListTitle] {
+    guard filter.sort == .year else {
+      return titles.sorted { ($0.row?.popularity ?? 0) > ($1.row?.popularity ?? 0) }
+    }
+    let dated = titles.filter { $0.releaseDay != nil }.sorted {
+      let (a, b) = ($0.releaseDay ?? "", $1.releaseDay ?? "")
+      return filter.sortDescending ? a > b : a < b
+    }
+    return dated + undated(titles)
+  }
+
+  private var pickedCountries: [String] {
+    let codes = filter.countryIDs.union(filter.countryID.map { [$0] } ?? [])
+    return countries.filter { codes.contains($0.id) }.compactMap(CountryFlag.code(forCountry:))
+  }
+
+  private func comingSettled() async {
+    guard !settled else { return }
+    await withCheckedContinuation { waiting.append($0) }
+  }
+
+  private func settle() {
+    settled = true
+    waiting.forEach { $0.resume() }
+    waiting = []
   }
 
   private func loadCompany() async {
