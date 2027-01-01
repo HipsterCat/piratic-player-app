@@ -41,14 +41,18 @@ public struct VoiceCredit: Sendable, Hashable {
   public let language: String?
   /// The TMDB person this voice matched in the title's cast: opens the same person page.
   public var tmdbPersonId: Int?
+  /// MyAnimeList's id of the person: the worker finds their TMDB page by it where the title's
+  /// cast does not name them.
+  public let malPersonId: Int?
 
   public init(name: String, localizedName: String? = nil, photo: URL? = nil,
-              language: String? = nil, tmdbPersonId: Int? = nil) {
+              language: String? = nil, tmdbPersonId: Int? = nil, malPersonId: Int? = nil) {
     self.name = name
     self.localizedName = localizedName
     self.photo = photo
     self.language = language
     self.tmdbPersonId = tmdbPersonId
+    self.malPersonId = malPersonId
   }
 }
 
@@ -318,19 +322,26 @@ public final class CharactersClient: Sendable {
   /// Characters and the trailers the same sources carry (MAL's PV, TheTVDB's YouTube links).
   /// Nil when the worker could not be asked.
   public func answer(_ query: CharactersQuery) async -> CharactersAnswer? {
-    guard let base = configuration.proxyBaseURL,
-          var components = URLComponents(url: base.appending(path: "v1/characters"), resolvingAgainstBaseURL: false)
-    else { return nil }
+    guard configuration.proxyBaseURL != nil else { return nil }
     let items = query.items
     guard items.count > 1 else { return CharactersAnswer(characters: [], trailers: []) }
+    guard let data = await payload(path: "v1/characters", items: items, cachePrefix: "characters/2/"),
+          let body = try? client.decode(CharactersDTO.self, from: data) else { return nil }
+    return CharactersAnswer(characters: body.titleCharacters, trailers: body.trailerRefs)
+  }
+
+  /// The worker's answer to one route, kept for a day.
+  func payload(path: String, items: [URLQueryItem], cachePrefix: String) async -> Data? {
+    guard let base = configuration.proxyBaseURL,
+          var components = URLComponents(url: base.appending(path: path), resolvingAgainstBaseURL: false)
+    else { return nil }
     components.queryItems = items
     guard let url = components.url else { return nil }
-    let key = "characters/2/" + items.map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
+    let key = cachePrefix + items.map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
     let entry = await cache.deduped(key: key, ttl: Self.ttl) { [client] in
       (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
     }
-    guard let entry, let body = try? client.decode(CharactersDTO.self, from: entry.payload) else { return nil }
-    return CharactersAnswer(characters: body.titleCharacters, trailers: body.trailerRefs)
+    return entry?.payload
   }
 }
 
@@ -348,6 +359,7 @@ struct CharactersDTO: Decodable {
     let name_ru: String?
     let image: String?
     let lang: String?
+    let mal: Int?
   }
   struct Character: Decodable {
     let name: String
@@ -384,7 +396,8 @@ struct CharactersDTO: Decodable {
         image: item.image.flatMap(URL.init(string:)), isMain: item.main ?? false,
         voices: (item.voices ?? []).map {
           VoiceCredit(name: $0.name, localizedName: $0.name_ru,
-                      photo: $0.image.flatMap(URL.init(string:)), language: $0.lang)
+                      photo: $0.image.flatMap(URL.init(string:)), language: $0.lang,
+                      malPersonId: $0.mal)
         })
     }
   }
