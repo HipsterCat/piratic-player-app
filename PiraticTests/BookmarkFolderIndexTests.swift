@@ -239,7 +239,7 @@ final class LocalBookmarkPromotionTests: XCTestCase {
   }
 
   private func makeStore() -> LocalBookmarkStore {
-    let store = LocalBookmarkStore(defaults: DefaultsSuite.suite("LocalBookmarkPromotionTests-\(UUID())"),
+    let store = LocalBookmarkStore(defaults: DefaultsSuite.suite("LocalBookmarkPromotionTests-\(UUID())").defaults,
                                    cloud: nil, mirrorsToSources: false, facts: { _ in nil })
     store.toggle(LocalBookmark(itemID: film.itemID, title: "T", year: 2026, posterURL: nil, isSeries: false))
     return store
