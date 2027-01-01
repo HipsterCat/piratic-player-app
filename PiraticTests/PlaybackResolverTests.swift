@@ -465,18 +465,50 @@ final class PlaybackResolverTests: XCTestCase {
     XCTAssertNil(PlaybackResolver.soap4meMark(width: 0, height: 0))
   }
 
-  func testSoap4meFilmFactsFromAPlaylist() {
-    let playlist = """
+  private static let soap4mePlaylist = """
     #EXTM3U
-    #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Русский",LANGUAGE="ru",URI="a.m3u8"
-    #EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=854x356,AUDIO="a"
+    #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="low",NAME="Дубляж",LANGUAGE="rus",DEFAULT=YES,URI="ru-low.m3u8"
+    #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="low",NAME="Original",LANGUAGE="eng",URI="en-low.m3u8"
+    #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="high",NAME="Дубляж",LANGUAGE="rus",DEFAULT=YES,URI="ru.m3u8"
+    #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="high",NAME="Original",LANGUAGE="eng",URI="en.m3u8"
+    #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="English",LANGUAGE="eng",URI="s.m3u8"
+    #EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=854x356,AUDIO="low",SUBTITLES="s"
     low.m3u8
-    #EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x800,AUDIO="a"
+    #EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x800,AUDIO="high",SUBTITLES="s"
     high.m3u8
     """
-    let facts = PlaybackResolver.soap4mePlaylistFacts(playlist)
-    XCTAssertEqual(facts.quality, "HD")
-    XCTAssertEqual(facts.language, "ru")
-    XCTAssertNil(PlaybackResolver.soap4mePlaylistFacts("#EXTM3U").quality)
+
+  func testSoap4meFilmFileFromAPlaylist() {
+    let file = PlaybackResolver.soap4mePlaylistFile(Self.soap4mePlaylist)
+    XCTAssertEqual(file.quality, "HD")
+    XCTAssertEqual(file.audio.map(\.languageKey), ["ru", "en"], "a group per picture size is one sound")
+    XCTAssertTrue(file.hasSubtitles)
+    XCTAssertTrue(PlaybackResolver.soap4mePlaylistFile("#EXTM3U").isEmpty)
+    let signs = #"#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="Signs",LANGUAGE="ru",FORCED=YES,URI="s.m3u8""#
+    XCTAssertFalse(PlaybackResolver.soap4mePlaylistFile(signs).hasSubtitles)
+  }
+
+  func testSoap4meFilmSoundNamedByItsNameAlone() {
+    func languages(_ name: String) -> [String] {
+      PlaybackResolver.soap4mePlaylistFile(#"#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="\#(name)",URI="a.m3u8""#).audio.map(\.lang)
+    }
+    XCTAssertEqual(languages("Дубляж"), ["ru"])
+    XCTAssertEqual(languages("ENG #02"), ["en"])
+    XCTAssertEqual(languages("audio"), [""], "not taken for the original")
+  }
+
+  /// The line above Play on a film's page opened from soap4.me: the quality, one voice, CC
+  /// (Sasha 2027-01-01: «а где тут звук и сс у project hail mary»).
+  func testSoap4meFilmNamesWhatPlayOpens() throws {
+    let title = StubTitle(.mock(id: 990_001))
+    let source = Soap4mePlaybackSource()
+    XCTAssertNil(source.opening(season: nil, episode: nil, in: title.resolver), "not read yet")
+    title.resolver.soap4meFilmFile = PlaybackResolver.soap4mePlaylistFile(Self.soap4mePlaylist)
+    let facts = try XCTUnwrap(source.opening(season: nil, episode: nil, in: title.resolver))
+    XCTAssertEqual(facts.quality, ["HD"])
+    XCTAssertEqual(facts.languages.count, 1)
+    XCTAssertTrue(facts.captions)
+    title.resolver.soap4meFilmFile = Soap4meFilmFile(quality: "4K", audio: [AudioTrackInfo(lang: "")])
+    XCTAssertEqual(source.opening(season: nil, episode: nil, in: title.resolver)?.languages, [], "no name, no claim")
   }
 }

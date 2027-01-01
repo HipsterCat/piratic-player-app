@@ -128,7 +128,7 @@ final class PlaybackResolver {
   /// the series and this device may play from it.
   var soap4meFiles: [String: [Soap4mePlayback.File]] = [:]
   /// What soap4.me's file of the film is, read from the file itself (`probeSoap4meFilm`).
-  var soap4meFilmFacts: TitlePlaybackFacts?
+  var soap4meFilmFile: Soap4meFilmFile?
   /// The title on the viewer's Plex and Jellyfin servers, one per service: the first server
   /// that has it.
   var serverTitles: [MediaServerTitle] = [] {

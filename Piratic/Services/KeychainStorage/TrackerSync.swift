@@ -10,6 +10,7 @@ import CoreModels
 import Foundation
 import Integrations
 import OSLog
+import PiraticKit
 import PiraticLogging
 import PiraticMetadata
 import Trackers
@@ -213,15 +214,20 @@ final class TrackerOutbox {
   private static let maxAttempts = 12
   private static let maxAge: TimeInterval = 14 * 86_400
 
-  private static var fileURL: URL? {
+  static var fileURL: URL? {
     guard let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
       .appending(path: "Trackers", directoryHint: .isDirectory) else { return nil }
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     return folder.appending(path: "outbox.json")
   }
 
-  private init() {
-    jobs = Self.fileURL.flatMap { try? Data(contentsOf: $0) }
+  private let fileURL: URL?
+
+  /// - Parameter isHeld: a test copy. The file is the viewer's, and signed out of everything
+  ///   it would drop each mark waiting there: it neither reads nor writes it.
+  init(fileURL: URL? = TrackerOutbox.fileURL, isHeld: Bool = BackgroundCopy.isOn) {
+    self.fileURL = isHeld ? nil : fileURL
+    jobs = self.fileURL.flatMap { try? Data(contentsOf: $0) }
       .flatMap { try? JSONDecoder().decode([Job].self, from: $0) } ?? []
   }
 
@@ -281,7 +287,7 @@ final class TrackerOutbox {
   }
 
   private func save() {
-    guard let url = Self.fileURL, let data = try? JSONEncoder().encode(jobs) else { return }
+    guard let url = fileURL, let data = try? JSONEncoder().encode(jobs) else { return }
     try? data.write(to: url, options: .atomic)
   }
 }

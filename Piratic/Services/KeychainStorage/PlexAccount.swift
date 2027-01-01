@@ -40,7 +40,7 @@ final class PlexAccount: AccountSigningIn, NamedAccount {
 
   nonisolated static let usernameDefaultsKey = "plexUsername"
   nonisolated static var storedUsername: String? {
-    UserDefaults.standard.string(forKey: usernameDefaultsKey)
+    NamedAccounts.storedName(usernameDefaultsKey)
   }
 
   /// One per install, as Plex asks; it names this device in the viewer's Plex account.
