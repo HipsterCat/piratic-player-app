@@ -223,6 +223,7 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
     TitlePageFactsStore.shared.clear()
     TitlePageMemory.shared.clear()
     AppContext.shared.libraryState.clear()
+    DownloadWatched.accountItems = [:]
     if !(signedOut && KeepAfterSignOut.history.isOn()) {
       AppContext.shared.localProgressStore.clearAll()
     }

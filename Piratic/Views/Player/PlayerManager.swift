@@ -354,6 +354,11 @@ class PlayerManager: ObservableObject {
   /// What this playback asked the system player for, and the viewer's picks since — the
   /// line a pick of their own is told apart by (`noteViewerPicks`, `PickWatch`).
   private var audioPicks = PickWatch<AudioTrackSignature>()
+  /// The API row playing now, codec and all: what a move between two copies of one dub is
+  /// told by (`noteDolbyChoice`).
+  private var openedAudioRow: AudioTrackInfo?
+  /// It has been seen playing: until then another row is the selection still on its way.
+  private var sawOpenedAudioRow = false
   /// The dubs a playing download holds (`playableOptions`); nil for a stream.
   private var downloadedAudio: [AVMediaSelectionOption]?
   private var subtitlePicks = PickWatch<SubtitleChoiceSignature>()
@@ -542,6 +547,19 @@ class PlayerManager: ObservableObject {
     return sourceChain[sourceIndex]
   }
 
+  /// The CDN's `hls` link, the last of the chain, carries one dub, and the link says which:
+  /// the one this title opens with rather than the first. Asked again on every prepare, so a
+  /// dub picked meanwhile is the one a reload brings. Other links come back as they are.
+  private func voiced(_ link: URL) -> URL {
+    guard watchMode == .media, !(playItem is ExternalVideo), SingleVoiceStream.isLink(link) else { return link }
+    let rows = playItem.audioTracks
+    let dub = preflight.plan(for: playItem, profile: trackProfile).decision.audio
+      .map { DolbyPreference.track(for: $0, in: rows) }
+    let voiced = SingleVoiceStream.link(link, audio: dub?.index)
+    Logger.app.notice("tracks · one-dub link: item=\(self.playItem.id) audio=\(dub?.index ?? 0) of \(rows.count)")
+    return voiced
+  }
+
   /// The scopes this playback teaches and reads. A trailer teaches nothing; the rest is
   /// `PlaybackPreflight`'s to decide, so a card and the player read the same history.
   private var trackScopes: [TrackMemoryScope] {
@@ -690,7 +708,7 @@ class PlayerManager: ObservableObject {
       sourceIndex = 0
     }
 
-    guard let source = fileURL else {
+    guard let source = fileURL.map(voiced) else {
       Logger.app.error("No playable URL for item \(self.playItem.id) in \(String(describing: self.watchMode)) mode")
       playbackState = .failed("No playable link for this item".localized)
       return
@@ -789,14 +807,10 @@ class PlayerManager: ObservableObject {
     // The resume point we already have, before any network: the local store is written
     // every ten seconds of playback and answered synchronously. The server's mark is
     // still fetched on ready and can move the position forward (see `fetchWatchMark`).
-    if marksTitle, canReportWatching,
-       let entry = AppContext.shared.localProgressStore
-        .entry(forId: playItem.metadata.id,
-               season: playItem.metadata.season,
-               episode: playItem.metadata.video) {
-      // A watched one starts over: what is left past 85 % is credits, and opening there
-      // sent the next episode straight to its own end (Sasha, 2026-11-10).
-      pendingResumeTime = entry.finished ? nil : entry.position
+    // A watched one starts over: what is left past 85 % is credits, and opening there
+    // sent the next episode straight to its own end (Sasha, 2026-11-10).
+    if marksTitle, canReportWatching, let place = knownResumePosition {
+      pendingResumeTime = place
     }
     // The provider's own resume point (soap4.me's `start_from`), for a video it keeps —
     // unless kino.pub's place for the same film or episode is further on.
@@ -854,6 +868,8 @@ class PlayerManager: ObservableObject {
     configureExternalMetadata()
 #endif
     audibleGroup = nil
+    openedAudioRow = nil
+    sawOpenedAudioRow = false
     didChooseDefaultAudio = false
     configureDefaultAudioWhenReady()
 #if os(tvOS)
@@ -3085,6 +3101,15 @@ class PlayerManager: ObservableObject {
     return true
   }
 
+  /// The place known without asking the server. A download opens where its row shows it.
+  private var knownResumePosition: TimeInterval? {
+    if let download = playItem as? DownloadMeta { return DownloadWatched.resumePosition(of: download) }
+    return AppContext.shared.localProgressStore
+      .resumePosition(forId: playItem.metadata.id,
+                      season: playItem.metadata.season,
+                      episode: playItem.metadata.video)
+  }
+
   /// The server's resume point, asked for **once playback has actually started**. It used
   /// to be requested from `onAppear`, which asked the server about a title the viewer had
   /// not begun watching and often before the player had an item at all. The local half of
@@ -3123,10 +3148,9 @@ class PlayerManager: ObservableObject {
     guard seekGeneration == viewerSeekGeneration else { return }
 
     let localContinueTime = AppContext.shared.localProgressStore
-      .entry(forId: playItem.metadata.id,
-             season: playItem.metadata.season,
-             episode: playItem.metadata.video)?
-      .position ?? 0
+      .resumePosition(forId: playItem.metadata.id,
+                      season: playItem.metadata.season,
+                      episode: playItem.metadata.video) ?? 0
 
     let best = max(remoteContinueTime, localContinueTime)
     // Watched (kino.pub's 85 %, the same rule its site marks with a tick): start over,
@@ -3632,7 +3656,10 @@ extension PlayerManager {
         self.trackPreferences.noteMenu(menu, in: self.trackScopes)
 
         let refreshed = self.refreshPlan(audioMenu: menu)
-        let chosen = refreshed.decision.audio.flatMap { self.option(for: $0, in: group) }
+        // The dub is decided; AC-3 or AAC of it is the output's question.
+        let opened = refreshed.decision.audio.map { DolbyPreference.track(for: $0, in: menu) }
+        self.openedAudioRow = opened
+        let chosen = opened.flatMap { self.option(for: $0, in: group) }
         if let chosen {
           item.select(chosen, in: group)
         }
@@ -3908,9 +3935,28 @@ extension PlayerManager {
     if let pick = audioPicks.observe(currentAudioSignature, settling: settling) {
       viewerPicked(audio: pick)
     }
+    noteDolbyChoice()
     if let pick = subtitlePicks.observe(currentSubtitleSignature, settling: settling) {
       viewerPicked(subtitle: pick)
     }
+  }
+
+  /// The same dub in its other codec is no new dub, so the history has nothing to write; that
+  /// this device is better off without AC-3, or with it again, is kept apart.
+  private func noteDolbyChoice() {
+    guard audioPicks.isSettled, let opened = openedAudioRow, let group = audibleGroup,
+          let option = currentAudioOption,
+          let index = group.options.firstIndex(where: { $0 == option }),
+          let row = AudioRenditions.pairing(group.options, apiTracks: apiAudioTracks, naming: renditionNaming)[index] else { return }
+    if row == opened {
+      sawOpenedAudioRow = true
+      return
+    }
+    guard sawOpenedAudioRow else { return }
+    openedAudioRow = row
+    guard let avoids = DolbyTwin.avoidsDolby(after: opened, picked: row) else { return }
+    DolbyPreference.avoidsDolby = avoids
+    Logger.app.notice("tracks · the viewer picked \(avoids ? "AAC over AC-3" : "AC-3 over AAC", privacy: .public)")
   }
 
   /// The system's menu may list every dub of the stream a download was made from. One that

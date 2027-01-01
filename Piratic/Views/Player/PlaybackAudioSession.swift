@@ -5,6 +5,8 @@
 //  The audio session video playback needs, activated around a `PlayerManager`.
 //
 
+import Foundation
+import KinoPubBackend
 #if os(iOS) || os(visionOS) || os(tvOS)
 import AVFoundation
 import UIKit
@@ -211,3 +213,39 @@ enum MutedPreviewAudioRoute {
   }
 }
 #endif
+
+// MARK: - AC-3 or AAC
+
+/// **Which copy of a dub this device opens, AC-3 or AAC** (`DolbyTwin`): what the output
+/// takes, and whether the viewer has moved off AC-3 by hand here. Кинопаб's own guide for the
+/// Apple TV lists «no sound» for one wired straight to a television, so a pick of AAC stays
+/// with the device, and is not synced.
+enum DolbyPreference {
+
+  static let avoidsDolbyKey = "playback.avoidsDolbyDigital"
+
+  static var avoidsDolby: Bool {
+    get { UserDefaults.standard.bool(forKey: avoidsDolbyKey) }
+    set { UserDefaults.standard.set(newValue, forKey: avoidsDolbyKey) }
+  }
+
+  static func track(for choice: AudioTrackInfo, in menu: [AudioTrackInfo]) -> AudioTrackInfo {
+    DolbyTwin.track(for: choice, in: menu, output: output, avoidsDolby: avoidsDolby)
+  }
+
+  static var output: DolbyTwin.Output {
+#if os(macOS)
+    // No audio session to ask; the Mac opens what it always did.
+    .unknown
+#else
+    let session = AVAudioSession.sharedInstance()
+    if session.maximumOutputNumberOfChannels >= 6 { return .surround }
+    // Headphones and speakers with Spatial Audio have two channels and still place all six.
+    let outputs = session.currentRoute.outputs
+    if outputs.isEmpty || outputs.contains(where: \.isSpatialAudioEnabled) { return .unknown }
+    // AirPlay reports two channels whatever stands behind it.
+    if outputs.contains(where: { $0.portType == .airPlay }) { return .unknown }
+    return .stereo
+#endif
+  }
+}
