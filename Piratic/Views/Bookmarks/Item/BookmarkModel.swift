@@ -14,8 +14,8 @@ class BookmarkModel: ObservableObject {
   private var isFetching = false
 
   public var bookmark: Bookmark
-  /// The folder's titles: the device's own bookmarks first, when this is the folder that
-  /// lists them (`LocalBookmarkHome`), then kino.pub's, then the earlier accounts' ones.
+  /// The folder's titles by the date they were bookmarked, the device's own among kino.pub's
+  /// when this is the folder that lists them (`LocalBookmarkHome`), then the earlier accounts' ones.
   @Published public var items: [MediaItem] = []
   /// kino.pub's titles, the pages loaded so far.
   private var serverItems: [MediaItem] = [] {
@@ -51,12 +51,10 @@ class BookmarkModel: ObservableObject {
   }
 
   private func assembleItems() {
-    guard LocalBookmarkHome.holds(bookmark.id) else {
-      items = serverItems
-      return
-    }
     let hasEveryPage = pagination.map { $0.current >= $0.total } ?? false
-    items = LocalBookmarkHome.items + serverItems + (hasEveryPage ? LocalBookmarkHome.importedItems : [])
+    let older = hasEveryPage && LocalBookmarkHome.holds(bookmark.id) ? LocalBookmarkHome.importedItems : []
+    items = LocalBookmarkHome.byDateAdded(serverItems, folder: bookmark.id, isWhole: hasEveryPage || paginationFailed,
+                                          id: \.id, device: { $0 }) + older
   }
 
   /// A title taken out of this folder leaves the grid now; one put back (kino.pub
@@ -112,7 +110,12 @@ class BookmarkModel: ObservableObject {
       if isFirstPage {
         serverItems = data.items
       } else {
+        let last = items.last?.id
         serverItems.append(contentsOf: data.items)
+        // All of it went above the last poster: no poster is left to ask for the next page.
+        if items.last?.id == last, let next = data.pagination, next.current < next.total {
+          Task { await fetchPage(reset: false) }
+        }
       }
       paginationFailed = false
     } catch {
@@ -122,6 +125,7 @@ class BookmarkModel: ObservableObject {
         errorHandler.setError(error)
       } else {
         paginationFailed = true
+        assembleItems()
       }
     }
   }
