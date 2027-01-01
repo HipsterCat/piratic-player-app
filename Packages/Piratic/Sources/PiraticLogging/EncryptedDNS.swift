@@ -283,8 +283,10 @@ extension EncryptedDNS.Outside {
 
   private static let session: URLSession = {
     let configuration = URLSessionConfiguration.ephemeral
-    configuration.timeoutIntervalForRequest = 3
-    configuration.timeoutIntervalForResource = 3
+    // As long as `reachesLive` waits: on a slow network, where a request took 2 to 7 s
+    // (2027-01-01), a shorter limit takes every server for a blocked one.
+    configuration.timeoutIntervalForRequest = 6
+    configuration.timeoutIntervalForResource = 6
     return URLSession(configuration: configuration)
   }()
 
