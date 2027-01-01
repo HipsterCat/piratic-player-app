@@ -249,8 +249,9 @@ private final class TVScreenSaverShade: UIView {
     super.init(frame: frame)
     isUserInteractionEnabled = false
     guard let gradient = layer as? CAGradientLayer else { return }
-    gradient.colors = [UIColor.clear.cgColor, UIColor.black.withAlphaComponent(0.7).cgColor]
-    gradient.locations = [0.5, 1]
+    // Most of the dark by the logo's top already: a thin light logo is lost on a bright picture.
+    gradient.colors = [0, 0.55, 0.85].map { UIColor.black.withAlphaComponent($0).cgColor }
+    gradient.locations = [0.45, 0.75, 1]
   }
 
   @available(*, unavailable)
