@@ -1313,7 +1313,7 @@ guesses "after the furthest watched", the hero says "the first unwatched" — is
 `MediaItem.tracklist` (`TracklistEntry`, reads both `artists` and the documented `artist`) maps
 to `MediaEntity.setlist`; «N/A» stays an unnamed place in the order. kino.pub's age rating is in
 the API (the official Apple TV app shows it) but no captured payload has the field yet — a TODO
-in `MediaItem`, `MediaPrecedence` and `docs/providers/kinopub/video.md`. The worker's README
+in `MediaItem`, `MediaPrecedence` and `piratic-watch docs/player-app/providers/kinopub/video.md`. The worker's README
 now records how the app calls it today (it never reads `/v1/title` or `/img/`; the Home banner
 runs the whole metadata pipeline per card for a logo), the two layers it should serve, and the
 v3 document.
@@ -1606,7 +1606,7 @@ are previewed in `TVPageTemplatesGallery`, none is placed on a screen yet.
 Collection categories are not in the API: `CollectionCategory.catalog` reads a
 bundled snapshot of kpapp.link `categories.html` (38 categories, 531 ids). kpapp
 findings (genre 107 Дорама, api2 without token, `logos.s`) live as notes in
-`docs/providers/kinopub/`.
+`piratic-watch docs/player-app/providers/kinopub/`.
 
 ### tvOS Settings in categories; developer tools in every build (2026-10-01)
 
@@ -1749,7 +1749,7 @@ surface next opens. `RatingFeature.combinedEnabled` became a `var` the app write
 
 ### kino.pub HLS masters captured (2026-09-28)
 
-[docs/providers/kinopub/hls.md](../../docs/providers/kinopub/hls.md). `NAME` is built from the API row
+`piratic-watch docs/player-app/providers/kinopub/hls.md`. `NAME` is built from the API row
 (`NN. type. author (LANG)`, or `Track N (LANG)` without a type), AVFoundation merges the
 per-quality copies itself, and the system menu names an option after `NAME` only in the
 viewer's own language. `AudioRenditions.sourceIndex` reads both shapes.
@@ -2523,7 +2523,7 @@ AGENTS.md. What shipped:
   `MediaItem_MoreBy{Director,Directors,Creator,Creators}`.
 - **Genres are matched by id where we know one** (101 stand-up, 23 animation) and by RU/EN title
   otherwise, because we hold no genre-id table. The real one is `filter.genres` in
-  `kpapp.link/config.json` (see [docs/providers/kinopub/references.md](../../docs/providers/kinopub/references.md));
+  `kpapp.link/config.json` (see `piratic-watch docs/player-app/providers/kinopub/references.md`);
   folding it in would retire the string matching.
 - 🔴 **A comma on `cast` / `director` matches nothing** — verified live 2026-08-17, against what the
   vendor docs claim: `director=Фил Лорд,Кристофер Миллер` answers an empty list where either name

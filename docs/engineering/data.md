@@ -34,8 +34,9 @@ The long form of [AGENTS.md › Data and continuity](../../AGENTS.md#data-and-co
   Account changes reject pending reads. Automatic watching checks reuse a list fetched in
   the last 15 seconds. Manual refresh bypasses completed responses. Continue Watching's
   title payloads (`ContinueWatchingDetailCache`, the old in-memory `HomeCatalog.detailCache`)
-  are kept on disk by title version (list counts + this device's last play) for at most
-  6 hours, so a relaunch does not re-ask kino.pub for every card. A return to the app
+  are kept on disk by title version (list counts) and answer by themselves for 6 hours, so a
+  relaunch does not re-ask kino.pub for every card; for 7 days they are the base the marks
+  alone (`/v1/watching?id=`) are laid over (`docs/product/continue-watching.md`). A return to the app
   re-checks the watching lists only after 90 s away (`AppAbsence`): a Cmd-Tab glance does not.
   Measured from the Mac app's Pulse log (2026-11-30…12-13, 3 669 kino.pub requests): half
   were the launch burst, of which ~14 per launch were these payloads.

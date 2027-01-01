@@ -106,7 +106,7 @@ public struct MediaPrecedence: Sendable {
     // kino.pub has no age rating of its own worth reading: v1 `/v1/items/{id}` carries no
     // field (checked live for every type, 2026-10-04), and api2's `age_rating` came back
     // `null` (127717) and `-1` (126811, which Kinopoisk knows) — no signal (Sasha,
-    // 2026-10-04; docs/providers/kinopub/video.md). The rating comes from Kinopoisk / TMDB.
+    // 2026-10-04; piratic-watch docs/player-app/providers/kinopub/video.md). The rating comes from Kinopoisk / TMDB.
     .contentRating: [.kinopoisk, .tmdb, .apple, .kinopub],
     // A score is best reported by whoever gave it: IMDb's own dataset beats kino.pub's
     // copy of the same IMDb number.

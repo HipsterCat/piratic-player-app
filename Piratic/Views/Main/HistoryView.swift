@@ -170,13 +170,43 @@ enum HistorySectioning: String, CaseIterable, Identifiable {
   }
 }
 
+/// History narrowed to one type, as Кинопаб's own site does it (Sasha, 2027-01-01). Its
+/// `/v1/history` is not known to take a type, and every row names its own, so the plays are
+/// picked here and older pages are asked for until the grid has something to show.
+enum HistoryKindFilter {
+  static let choices: [CatalogKind] = [.movies, .series, .documentaries, .tvShows, .concerts]
+
+  /// Pages one pick may ask for by itself: a type watched once must not walk years of plays.
+  static let pageBudget = 10
+  /// Cards that fill a screen; scrolling asks for the rest.
+  static let screenful = 12
+
+  static func wantsMore(shown: Int, pagesWalked: Int) -> Bool {
+    shown < screenful && pagesWalked < pageBudget
+  }
+
+  /// The plays of that type. Joining by series comes after: a series' card says no type.
+  nonisolated static func plays(_ plays: [MediaCard], of kind: CatalogKind?) -> [MediaCard] {
+    guard let kind else { return plays }
+    return plays.filter { LibrarySectionCatalog.matches(kind, $0) }
+  }
+}
+
 /// History's View Options, the same in the iPhone and iPad toolbar and the Mac's View menu:
-/// joining by series, then one of the date groupings. The TV's are `TVSearchFilters.historyOptions`.
+/// the type, joining by series, then one of the date groupings. The TV's are `TVSearchFilters.historyOptions`.
 struct HistoryArrangementItems: View {
+  @Binding var kind: CatalogKind?
   @AppStorage(HistoryGrouping.storageKey) private var grouping: String = HistoryGrouping.none.rawValue
   @AppStorage(HistorySectioning.storageKey) private var sectioning: String = HistorySectioning.byDate.rawValue
 
   var body: some View {
+    Picker("Type", selection: $kind) {
+      Text("All").tag(CatalogKind?.none)
+      ForEach(HistoryKindFilter.choices) { choice in
+        Text(LocalizedStringKey(choice.titleKey)).tag(CatalogKind?.some(choice))
+      }
+    }
+    .pickerStyle(.inline)
     Toggle("Combine Shows", isOn: HistoryGrouping.combinesShows($grouping))
     Picker("Group By Date", selection: $sectioning) {
       ForEach(HistorySectioning.choices) { choice in
@@ -187,19 +217,35 @@ struct HistoryArrangementItems: View {
   }
 }
 
+#if os(iOS) || os(visionOS)
+/// The toolbar's button over `HistoryArrangementItems`, filled while a type is picked.
+struct HistoryOptionsMenu: View {
+  @Binding var kind: CatalogKind?
+
+  var body: some View {
+    Menu {
+      HistoryArrangementItems(kind: $kind)
+    } label: {
+      Label("View Options", systemImage: kind == nil ? "line.3.horizontal.decrease.circle"
+                                                     : "line.3.horizontal.decrease.circle.fill")
+    }
+  }
+}
+#endif
+
 /// Marks the frontmost scene as showing a list that the View menu's arrangement items
-/// apply to.
+/// apply to, and hands them its type filter.
 ///
 /// Menu items that are always enabled but only sometimes do anything are the thing
 /// Apple's own menus avoid: Finder greys out "Clean Up" outside icon view rather than
 /// leaving it live and inert. A focused value is how a command learns what is in front
 /// of it without the App owning every screen's state.
 struct ListArrangementFocusKey: FocusedValueKey {
-  typealias Value = Bool
+  typealias Value = Binding<CatalogKind?>
 }
 
 extension FocusedValues {
-  var showsListArrangement: Bool? {
+  var listArrangement: Binding<CatalogKind?>? {
     get { self[ListArrangementFocusKey.self] }
     set { self[ListArrangementFocusKey.self] = newValue }
   }
@@ -225,6 +271,10 @@ struct HistoryView: View {
   @State private var cards: [MediaCard] = []
   /// The series whose episodes are opened out.
   @State private var expandedShows: Set<Int> = []
+  /// The one type shown, nil for all. Not kept: a forgotten filter would read as lost history.
+  @State private var kind: CatalogKind?
+  /// Older pages are being asked for until one holds that type.
+  @State private var isSearching = false
   @State private var pagination: Pagination?
   @State private var isLoaded = false
   /// The heading that has scrolled up out of sight, shown as the window title in place
@@ -272,7 +322,7 @@ struct HistoryView: View {
   var body: some View {
     @Bindable var errorHandler = errorHandler
     Group {
-      if cards.isEmpty && !isLoaded {
+      if cards.isEmpty && (!isLoaded || isSearching) {
 #if os(tvOS)
         LoadingIndicatorView()
           .pageStateScrollRoot()
@@ -289,6 +339,13 @@ struct HistoryView: View {
           Task { await refresh() }
         })
         .pageStateScrollRoot()
+      } else if cards.isEmpty && kind != nil {
+        UnavailableView(title: "No Results",
+                        systemImage: "magnifyingglass",
+                        message: (hasOlderPages ? "History_NoneOfTypeYet" : "Nothing Matches These Filters").localized,
+                        retryTitle: hasOlderPages ? "History_SearchOlder" : nil,
+                        onRetry: hasOlderPages ? { searchOlder() } : nil)
+          .pageStateScrollRoot()
       } else if cards.isEmpty {
         UnavailableView(title: "No History", systemImage: "clock", takesFocus: true)
           .pageStateScrollRoot()
@@ -326,23 +383,23 @@ struct HistoryView: View {
     }
     .pullToRefresh { await refresh() }
     .platformNavigationTitle(scrolledSectionTitle ?? "Recently Watched".localized)
-    .focusedSceneValue(\.showsListArrangement, true)
+    .focusedSceneValue(\.listArrangement, $kind)
 #if os(iOS) || os(visionOS)
     // iPad and iPhone reach the same options through the toolbar; macOS has them in
     // the View menu, where a Mac user looks for how a list is arranged.
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
-        Menu {
-          HistoryArrangementItems()
-        } label: {
-          Label("View Options", systemImage: "line.3.horizontal.decrease.circle")
-        }
+        HistoryOptionsMenu(kind: $kind)
       }
     }
 #endif
     .onChange(of: groupingRaw) {
       expandedShows = []
       publish()
+    }
+    .onChange(of: kind) {
+      publish()
+      searchOlder()
     }
     .background(Color.Piratic.background)
     .task {
@@ -355,8 +412,9 @@ struct HistoryView: View {
   }
 
   private func loadInitial() async {
-    guard cards.isEmpty else { return }
+    guard plays.isEmpty else { return }
     await fetchPage(reset: true)
+    searchOlder()
   }
 
   private func refresh() async {
@@ -366,6 +424,27 @@ struct HistoryView: View {
     loadFailed = false
     loadError = nil
     await fetchPage(reset: true)
+    searchOlder()
+  }
+
+  private var hasOlderPages: Bool { pagination.map { $0.current < $0.total } ?? false }
+
+  /// With a type picked, older pages until the grid has a screenful of it.
+  private func searchOlder() {
+    guard kind != nil, !isSearching else { return }
+    paginationFailed = false
+    isSearching = true
+    Task {
+      defer { isSearching = false }
+      var pages = 0
+      while kind != nil, hasOlderPages, !paginationFailed,
+            HistoryKindFilter.wantsMore(shown: cards.count, pagesWalked: pages) {
+        let page = pagination?.current
+        await fetchPage(reset: false)
+        guard pagination?.current != page else { return }
+        pages += 1
+      }
+    }
   }
 
   private func retryPagination() {
@@ -377,11 +456,14 @@ struct HistoryView: View {
   /// listed: the last card is then the same, and it does not appear a second time to ask.
   private func fetchMore() async {
     let last = cards.last?.id
+    var pages = 0
     repeat {
+      pages += 1
       let page = pagination?.current
       await fetchPage(reset: false)
       guard pagination?.current != page else { return }
     } while cards.last?.id == last && !paginationFailed
+      && (kind == nil || pages < HistoryKindFilter.pageBudget)
       && (pagination.map { $0.current < $0.total } ?? false)
   }
 
@@ -393,6 +475,7 @@ struct HistoryView: View {
         to: plays, isComplete: pagination.map { $0.current >= $0.total } ?? false,
         clearedAt: appContext.localProgressStore.clearedAt)
     }
+    plays = HistoryKindFilter.plays(plays, of: kind)
     guard grouping == .byShow, authState.userState == .authorized else {
       cards = plays
       return
@@ -577,7 +660,7 @@ struct HistoryView: View {
       if isSeries, let season = entry.season, let episode = entry.episode {
         title += " · " + EpisodeText(season: season, number: episode).text(for: .historyRow)
       }
-      return MediaCard(
+      var card = MediaCard(
         id: item.id,
         posterURL: item.posters.medium.isEmpty ? item.posters.big : item.posters.medium,
         title: title,
@@ -593,6 +676,8 @@ struct HistoryView: View {
         isInHistory: true,
         primaryAction: .play
       )
+      card.catalogType = item.type
+      return card
     }
   }
 
@@ -617,7 +702,7 @@ struct HistoryView: View {
       original = profile.hasBilingualTitle ? names.original : nil
     }
     let durationSeconds = entry.media?.duration.flatMap { $0 >= 60 ? $0 : nil }
-    return MediaCard(
+    var card = MediaCard(
       id: id,
       // Never a /wide/ path in the poster slot — that letterboxes landscape pixels
       // into a 2:3 lockup (Sasha, 2026-11-14).
@@ -640,5 +725,7 @@ struct HistoryView: View {
       kinopoiskID: entry.item.kinopoisk,
       originalTitle: original
     )
+    card.catalogType = entry.item.type
+    return card
   }
 }

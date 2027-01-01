@@ -9,6 +9,7 @@ import PiraticMetadata
 import KinoPubBackend
 import PiraticMedia
 import PiraticLogging
+import OSLog
 #if os(macOS)
 import AppKit
 #elseif os(iOS)
@@ -82,6 +83,7 @@ struct AdvancedSettingsPane: View {
           Button(variant.title) { onboarding = variant }
             .accessibilityIdentifier("setup.preview.\(variant.id)")
         }
+        WatchedStatusCheckButton()
       } header: {
         Text("For developers")
       }
@@ -121,6 +123,56 @@ struct AdvancedSettingsPane: View {
 
   private var diagnosticsNote: some View {
     Text("The log keeps every request with its headers, body and timing for 14 days on this device. Nothing leaves the device unless you switch on streaming; tokens are redacted before they are written either way. Streaming finds the Pulse app on the same network and connects to it — the first time, the system will ask for local network access.")
+  }
+}
+
+/// Runs `WatchedStatusCheck` on the newest watched episode and says what came of it. Temporary,
+/// for developers, so its words are not in the string catalogue.
+private struct WatchedStatusCheckButton: View {
+  @Environment(\.appContext) private var appContext
+  @State private var report: String?
+  @State private var isRunning = false
+
+  var body: some View {
+    Button {
+      isRunning = true
+      Task {
+        report = await check()
+        isRunning = false
+      }
+    } label: {
+      LabeledContent {
+        if isRunning { ProgressView().controlSize(.small) }
+      } label: {
+        Text(verbatim: "Проверить отметку «Просмотрено»")
+      }
+    }
+    .disabled(isRunning)
+    if let report {
+      Text(verbatim: report)
+        .foregroundStyle(.secondary)
+        .textSelection(.enabled)
+    }
+  }
+
+  private func check() async -> String {
+    do {
+      let history = try await appContext.contentService.fetchHistory(page: nil, perPage: HomeCatalog.shelfPageSize).history
+      let check = WatchedStatusCheck(service: appContext.actionsService)
+      // A few at most: the newest may be half watched.
+      for entry in history.filter(\.isEpisode).prefix(5) {
+        guard let season = entry.media?.snumber, let video = entry.media?.number,
+              let result = try await check.run(id: entry.item.id, season: season, video: video) else { continue }
+        let name = "\(entry.item.titleParts.localized), сезон \(season), серия \(video)"
+        let verdict = result.setsMark ? "Отметка ставится и от повтора не снимается." : "Отметка переключается, как раньше."
+        let end = result.isAsBefore ? "Серия осталась как была." : "Серия изменилась: было \(result.before), стало \(result.restored)."
+        Logger.app.info("[WATCHED-STATUS] answers \(String(describing: result.answers), privacy: .public) before \(String(describing: result.before), privacy: .public) after \(String(describing: result.after), privacy: .public) restored \(String(describing: result.restored), privacy: .public)")
+        return "\(name). \(verdict) \(end)"
+      }
+      return "Среди последних серий в истории нет просмотренной до конца."
+    } catch {
+      return "Не получилось: \(error.userFacingMessage)"
+    }
   }
 }
 
