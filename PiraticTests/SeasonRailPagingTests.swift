@@ -54,6 +54,51 @@ final class SeasonRailPagingTests: XCTestCase {
     XCTAssertNil(SeasonsRailView.standingIndex(midXs: mids, reading: reading, landing: 2))
     XCTAssertNil(SeasonsRailView.standingIndex(midXs: mids, reading: reading, landing: nil))
   }
+
+  /// 100 pt cards, 10 apart, 60 pt of the rail under the sidebar: the card under it is in
+  /// view and still not the first one on the page.
+  func testLeadingCardIsTheFirstPastTheMargin() {
+    let cells = (0..<10).map { CGFloat($0) * 110...CGFloat($0) * 110 + 100 }
+    var reading = RailScrollReading(visibleLeadingX: 220, contentWidth: 1090, isPinnedAtEnd: false)
+    reading.visibleX = 160...500
+    XCTAssertEqual(reading.visibleCells(cells), [1, 2, 3, 4], "half of 110–210 is in view")
+    XCTAssertEqual(reading.leadingCell(cells), 2)
+    reading.visibleX = 165...485
+    XCTAssertEqual(reading.visibleCells(cells), [2, 3], "45 pt each side are not half")
+    reading.visibleLeadingX = 5000
+    XCTAssertEqual(reading.leadingCell(cells), 2, "none past the margin: the first in view")
+    XCTAssertNil(reading.leadingCell([]))
+  }
+
+  /// The rail acts once when episodes arrive at its end, on the card it stood on before, and
+  /// not on the lazy row's own passes: before the insets, away from the end, scrolled by hand.
+  func testRailActsOnlyWhenItGrowsAtItsEnd() {
+    func reading(_ x: CGFloat, _ width: CGFloat, atEnd: Bool) -> RailScrollReading {
+      RailScrollReading(visibleLeadingX: x, contentWidth: width, isPinnedAtEnd: atEnd)
+    }
+    let rail = RailVisibility()
+    rail.landing = "episode-7"
+    rail.note(reading(0, 0, atEnd: true), hasFinalInsets: false) { _ in nil }
+    rail.note(reading(0, 900, atEnd: true), hasFinalInsets: false) { _ in nil }
+    rail.note(reading(0, 990, atEnd: false), hasFinalInsets: true) { _ in nil }
+    XCTAssertEqual(rail.growths, 0, "the first layout")
+
+    rail.note(reading(400, 990, atEnd: true), hasFinalInsets: true) { _ in "episode-5" }
+    XCTAssertEqual(rail.growths, 0, "the jump itself")
+    rail.note(reading(400, 1500, atEnd: false), hasFinalInsets: true) { _ in nil }
+    XCTAssertEqual(rail.growths, 1)
+    XCTAssertEqual(rail.standingBeforeGrowth, "episode-5")
+    XCTAssertNil(rail.standing)
+    rail.note(reading(400, 1500, atEnd: false), hasFinalInsets: true) { _ in "episode-1" }
+    XCTAssertNil(rail.standing, "the same reading again")
+    rail.note(reading(400, 1900, atEnd: false), hasFinalInsets: true) { _ in nil }
+    XCTAssertEqual(rail.growths, 1, "not at its end")
+
+    rail.landing = nil
+    rail.note(reading(900, 1900, atEnd: true), hasFinalInsets: true) { _ in nil }
+    rail.note(reading(900, 2400, atEnd: false), hasFinalInsets: true) { _ in nil }
+    XCTAssertEqual(rail.growths, 1, "scrolled by hand")
+  }
 #endif
 
   func testSeedWindowIsOpeningSeasonPlusNeighbors() {

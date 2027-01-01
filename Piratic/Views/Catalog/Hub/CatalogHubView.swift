@@ -67,7 +67,7 @@ struct CatalogHubView: View {
     }
     .loadsPagesUntilFilled(count: model.cards.count, pagination: model.pagination) { model.loadMore() }
     .remembersScroll()
-    .onScrollGeometryChange(for: Bool.self) { [nameBottom] geometry in
+    .onScrollReading(for: Bool.self) { [nameBottom] geometry in
       ScrolledTitleBar.isNameGone(geometry, nameBottom: nameBottom)
     } action: { _, away in
       headerScrolledAway = away
