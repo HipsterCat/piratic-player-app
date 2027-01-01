@@ -1570,10 +1570,10 @@ struct MediaItemView: View {
 #endif
   }
 
-  /// The phone hero's scores line opens the whole ratings page.
   /// Nobody has rated a title not out yet, unless a festival showed it.
   private var showsRatings: Bool { !itemModel.hero.isUnreleased || itemModel.isRatedBeforeRelease }
 
+  /// The phone hero's scores line opens the whole ratings page.
   private var openRatingsPageAction: (() -> Void)? {
 #if os(tvOS)
     nil
