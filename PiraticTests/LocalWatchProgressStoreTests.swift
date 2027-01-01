@@ -224,11 +224,12 @@ final class LocalWatchProgressStoreTests: XCTestCase {
 
   /// What was fetched is kept while going on from it may help.
   func testAPackageIsKeptWhileItsAddressMayStillAnswer() {
-    XCTAssertTrue(HLSDownloadRecovery.keepsPackage(wasContinued: false, gained: true, attempt: 0))
-    XCTAssertFalse(HLSDownloadRecovery.keepsPackage(wasContinued: false, gained: false, attempt: 0))
-    XCTAssertTrue(HLSDownloadRecovery.keepsPackage(wasContinued: true, gained: false, attempt: 2))
-    XCTAssertFalse(HLSDownloadRecovery.keepsPackage(wasContinued: true, gained: false, attempt: 3))
-    XCTAssertTrue(HLSDownloadRecovery.keepsPackage(wasContinued: true, gained: true, attempt: 5))
+    XCTAssertTrue(HLSDownloadRecovery.keepsPackage(after: .broken, wasContinued: false, gained: true, attempt: 0))
+    XCTAssertFalse(HLSDownloadRecovery.keepsPackage(after: .broken, wasContinued: false, gained: false, attempt: 0))
+    XCTAssertTrue(HLSDownloadRecovery.keepsPackage(after: .broken, wasContinued: true, gained: false, attempt: 2))
+    XCTAssertFalse(HLSDownloadRecovery.keepsPackage(after: .broken, wasContinued: true, gained: false, attempt: 3))
+    XCTAssertTrue(HLSDownloadRecovery.keepsPackage(after: .broken, wasContinued: true, gained: true, attempt: 5))
+    XCTAssertFalse(HLSDownloadRecovery.keepsPackage(after: .refused, wasContinued: true, gained: false, attempt: 2))
   }
 
   /// The app is looked at again when a series' hour is over, without being opened.

@@ -133,10 +133,11 @@ enum HLSDownloadRecovery {
   /// Whether what was fetched is worth going on from. A package goes on from its own folder
   /// with nothing asked twice (measured 2027-01-01 after 403, 429, 500 and a cancel), but
   /// only at the address it began with: a new link starts a new one. So the old address gets
-  /// three tries, after seconds and minutes, before what was fetched is given up for a
-  /// fresh link. `gained`: this attempt brought something.
-  static func keepsPackage(wasContinued: Bool, gained: Bool, attempt: Int) -> Bool {
-    gained || (wasContinued && attempt < 3)
+  /// a few tries before what was fetched is given up for a fresh link: fewer when it refuses,
+  /// as links seem tied to the network address they were asked from. `gained`: this attempt
+  /// brought something.
+  static func keepsPackage(after cause: Cause?, wasContinued: Bool, gained: Bool, attempt: Int) -> Bool {
+    gained || (wasContinued && attempt < (cause == .refused ? 2 : 3))
   }
 
   static func muxedURL(after error: NSError, current: URL, files: [FileInfo], quality: String?) -> URL? {
@@ -1009,7 +1010,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
       // A lost file spoils the package; a missing segment is missing there for good.
       let isSpoiled = error.code == -17913 || error.code == -12938
       let keeps = ctx.meta.source == nil && !isSpoiled
-        && HLSDownloadRecovery.keepsPackage(wasContinued: ctx.isContinued, gained: ctx.gained, attempt: ctx.retryCount)
+        && HLSDownloadRecovery.keepsPackage(after: HLSDownloadRecovery.cause(of: error), wasContinued: ctx.isContinued, gained: ctx.gained, attempt: ctx.retryCount)
       let package = keeps ? ctx.downloadURL.map { HLSDownloadsStore.homeRelativePath(of: $0) } : nil
       if package == nil, let partial = ctx.downloadURL { store.removeBundle(at: partial) }
       if let url = HLSDownloadRecovery.muxedURL(after: error, current: ctx.hlsURL,
