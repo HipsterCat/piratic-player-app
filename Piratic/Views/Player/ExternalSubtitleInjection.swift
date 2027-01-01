@@ -160,7 +160,9 @@ final class ExternalSubtitleInjection: Sendable {
         guard let url = URL(string: pooled.file.url.trimmingCharacters(in: .whitespacesAndNewlines)) else {
           throw ExternalSubtitleError.noFile
         }
-        let (data, response) = try await URLSession.shared.data(from: url)
+        var request = URLRequest(url: url)
+        pooled.headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        let (data, response) = try await URLSession.shared.data(for: request)
         if let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
           throw ExternalSubtitleError.httpStatus(status)
         }
@@ -183,6 +185,8 @@ final class ExternalSubtitleInjection: Sendable {
   private let find: @Sendable (String) async -> Offer?
   private let onUnavailable: @Sendable (String, String) async -> Void
   private let own: [PooledSubtitle]
+  /// The playing source's speech-recognised files: for a language nobody has a person's in.
+  private let automatic: [PooledSubtitle]
   /// Other playback sources' files (`SubtitlePool`), asked once: at the start, or — for
   /// kino.pub's own stream, which mostly lacks nothing — when the master turns out to miss
   /// a language.
@@ -203,7 +207,7 @@ final class ExternalSubtitleInjection: Sendable {
   private let vttTasks = Mutex<[String: Task<Data, Never>]>([:])
 
   init(languages: [String], fallbackDuration: Double?, asksPoolAtOnce: Bool = false,
-       own: [PooledSubtitle] = [],
+       own: [PooledSubtitle] = [], automatic: [PooledSubtitle] = [],
        pool: @escaping @Sendable () async -> [PooledSubtitle] = { [] },
        serviceLanguages: Set<String>,
        find: @escaping @Sendable (String) async -> Offer?,
@@ -211,6 +215,7 @@ final class ExternalSubtitleInjection: Sendable {
     self.languages = languages
     self.fallbackDuration = fallbackDuration
     self.own = own
+    self.automatic = automatic
     self.pool = pool
     self.serviceLanguages = serviceLanguages
     self.find = find
@@ -340,8 +345,13 @@ final class ExternalSubtitleInjection: Sendable {
       let read = await Self.value(of: probing, within: Self.probeDeadline) ?? nil
       runtime = read?.duration
     }
-    let usable = SubtitlePool.pick(missing, from: pooled, runtime: runtime)
+    var usable = SubtitlePool.pick(missing, from: pooled, runtime: runtime)
       .map { Offer(language: $0.language, origin: .source($0.subtitle)) }
+    // A service is asked first where there is one: `vtt(for:)` comes back to these after it.
+    let bare = missing.filter { language in
+      !serviceLanguages.contains(language) && !usable.contains { $0.language == language }
+    }
+    usable += bare.compactMap(automaticOffer(for:))
     let supplied = Set(usable.map(\.language))
     let searches = languages.filter { serviceLanguages.contains($0) && !supplied.contains($0) }
     offers.withLock { stored in
@@ -388,6 +398,11 @@ final class ExternalSubtitleInjection: Sendable {
       found.append(Offer(language: language, origin: .source(next)))
     }
     return found
+  }
+
+  private func automaticOffer(for language: String) -> Offer? {
+    SubtitlePool.pick([language], from: automatic, runtime: nil).first
+      .map { Offer(language: language, origin: .source($0.subtitle)) }
   }
 
   private func renditionName(for offer: Offer) -> String {
@@ -519,6 +534,7 @@ final class ExternalSubtitleInjection: Sendable {
       let offer = offers.withLock { $0[language] }
       let spare = spares.withLock { $0[language] } ?? []
       let search = serviceLanguages.contains(language) ? find : nil
+      let automatic = search == nil ? nil : automaticOffer(for: language)
       let made = Task { [onUnavailable, token] () -> Data in
         var timing: Timing?
         if let probing { timing = await Self.value(of: probing, within: Self.timingDeadline) ?? nil }
@@ -529,6 +545,8 @@ final class ExternalSubtitleInjection: Sendable {
         }
         if let search, !Task.isCancelled, let found = await search(language),
            let data = await Self.webVTT(of: found, mpegts: mpegts, duration: duration) { return data }
+        if let automatic, !Task.isCancelled,
+           let data = await Self.webVTT(of: automatic, mpegts: mpegts, duration: duration) { return data }
         if !Task.isCancelled { await onUnavailable(token, language) }
         return Data("WEBVTT\n".utf8)
       }
@@ -667,9 +685,15 @@ extension PlayerManager {
     let enabled = ExternalSubtitlesAccess.enabled
     let local = item is ExternalVideo ? own : item.subtitles
     let sourceName = item is ExternalVideo ? ownName : "VersionPicker_KinoPub".localized
+    let headers = (item as? ExternalVideo)?.httpHeaders ?? [:]
     let beside = local.filter { !$0.url.isEmpty }
-      .map { PooledSubtitle(sourceID: "own", sourceName: sourceName, file: $0) }
-    guard asksPool || !enabled.isEmpty || !beside.isEmpty else { return nil }
+      .map { PooledSubtitle(sourceID: "own", sourceName: sourceName, file: $0, headers: headers) }
+    let automatic = ((item as? ExternalVideo)?.automaticSubtitles ?? []).map {
+      PooledSubtitle(sourceID: "own-automatic",
+                     sourceName: String(format: "Subtitles_AutomaticSource".localized, sourceName),
+                     file: $0, headers: headers)
+    }
+    guard asksPool || !enabled.isEmpty || !beside.isEmpty || !automatic.isEmpty else { return nil }
     // kino.pub's own stream waits for other sources only over the first language (and what
     // the services were always asked for): a missing third one is not worth a slower start.
     let count = item is ExternalVideo ? SubtitlePool.languageCount
@@ -690,7 +714,8 @@ extension PlayerManager {
     let inHand = Set(beside.map { SubtitleTracks.languageKey($0.file.lang) })
     let lacks = item is ExternalVideo || !inHand.isSuperset(of: preferred)
     return ExternalSubtitleInjection(languages: languages, fallbackDuration: duration,
-                                     asksPoolAtOnce: asksPool && lacks, own: beside, pool: { @MainActor in
+                                     asksPoolAtOnce: asksPool && lacks, own: beside,
+                                     automatic: automatic, pool: { @MainActor in
       guard asksPool else { return [] }
       return await SubtitlePool.shared.files(for: item, using: service)
     }, serviceLanguages: services, find: { @MainActor [weak self] language in

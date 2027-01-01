@@ -39,6 +39,33 @@ final class OnlineVideoClientTests: XCTestCase {
     XCTAssertNil(OnlineVideoClient.vkStream(files: ["failover_host": "x"]))
   }
 
+  func testTheSpareServerTakesTheSameLinks() throws {
+    let stream = try XCTUnwrap(OnlineVideoClient.vkStream(files: [
+      "hls": "https://vkvd1.okcdn.ru/video.m3u8?sig=a%2Fb&id=1", "mp4_720": "https://vkvd1.okcdn.ru/?type=3&sig=c",
+      "failover_host": "vkvd2.okcdn.ru"]))
+    XCTAssertEqual(stream.onSpareHost?.url.absoluteString, "https://vkvd2.okcdn.ru/video.m3u8?sig=a%2Fb&id=1")
+    XCTAssertEqual(stream.onSpareHost?.files.map(\.url.absoluteString), ["https://vkvd2.okcdn.ru/?type=3&sig=c"])
+    XCTAssertEqual(stream.onSpareHost?.headers, stream.headers)
+    XCTAssertNil(stream.onSpareHost?.onSpareHost, "no going round in circles")
+    for host in ["", "vkvd1.okcdn.ru", "a/b"] {
+      XCTAssertNil(OnlineVideoClient.vkStream(files: ["hls": "https://vkvd1.okcdn.ru/m.m3u8", "failover_host": host])?.onSpareHost, host)
+    }
+  }
+
+  func testVKNamesItsSubtitlesAndLength() throws {
+    let json = #"""
+    {"duration": 2843, "files": {"hls": "https://v/m.m3u8"}, "subtitles": [
+      {"lang": "ru", "title": "Русские", "url": "https://v/ru.vtt", "is_auto": false},
+      {"lang": "en", "url": "https://v/en.vtt", "is_auto": true},
+      {"lang": "", "url": "https://v/x.vtt"}, {"lang": "de"}]}
+    """#
+    let item = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+    let stream = try XCTUnwrap(OnlineVideoClient.vkStream(item: item))
+    XCTAssertEqual(stream.duration, 2843)
+    XCTAssertEqual(stream.subtitles.map(\.language), ["ru", "en"])
+    XCTAssertEqual(stream.subtitles.map(\.isAutomatic), [false, true])
+  }
+
   func testADownloadTakesTheChosenQuality() {
     let stream = OnlineVideoClient.vkStream(files: ["mp4_480": "https://v/480.mp4", "mp4_1080": "https://v/1080.mp4",
                                                     "mp4_720": "https://v/720.mp4", "hls": "https://v/m.m3u8"])

@@ -18,10 +18,12 @@ struct PooledSubtitle: Sendable, Hashable {
   let file: Subtitle
   /// How long the source's own video runs, when it says: the file was timed to that cut.
   var runtime: TimeInterval?
+  /// What the source wants with every request.
+  var headers: [String: String] = [:]
 }
 
 /// **Every connected source's subtitles, on any source's video** (Sasha, 2026-12-22: «забирать
-/// лучшее ото всех.. на всех.. если подключен у человека»). kino.pub, soap4.me and Lampac's
+/// лучшее ото всех.. на всех.. если подключен у человека»). kino.pub, soap4.me, VK Видео and Lampac's
 /// sources keep subtitles as files beside the video, so they show over another copy of the
 /// same film or episode. Filmix has none to give and only takes.
 ///
@@ -61,6 +63,7 @@ final class SubtitlePool {
     if let video = item as? ExternalVideo { return video.isTitle }
     return Soap4meAccount.shared.isSignedIn || WorkerImageAdminTokenStore.isConfigured
       || LampacAccount.shared.server != nil
+      || shared.pages[item.metadata.id]?.resolver?.knowsVKVideo == true
   }
 
   /// The other sources' files for what plays, the most trusted source first.
@@ -77,14 +80,23 @@ final class SubtitlePool {
       if playing?.hasPrefix("soap4me") == true { return [] }
       return await soap4meFiles(for: video, metadata: metadata, title: title, using: service)
     }
+    let vk = Task { [self] () -> [PooledSubtitle] in
+      if playing?.hasPrefix("online-vk") == true { return [] }
+      guard let resolver = pages[titleID]?.resolver, let known = resolver.title else { return [] }
+      let numbers = Self.officialNumbers(of: video, metadata: metadata, in: known)
+      guard !title.isSeriesTitle || numbers != nil else { return [] }
+      return await resolver.vkSubtitleFiles(season: numbers?.season, episode: numbers?.episode)
+    }
     var found = await withTaskCancellationHandler {
       async let first = ExternalSubtitleInjection.value(of: own, within: Self.sourceDeadline)
       async let second = ExternalSubtitleInjection.value(of: soap, within: Self.sourceDeadline)
-      let answers = await (first, second)
-      return (answers.0 ?? []) + (answers.1 ?? [])
+      async let third = ExternalSubtitleInjection.value(of: vk, within: Self.sourceDeadline)
+      let answers = await (first, second, third)
+      return (answers.0 ?? []) + (answers.1 ?? []) + (answers.2 ?? [])
     } onCancel: {
       own.cancel()
       soap.cancel()
+      vk.cancel()
     }
     if let resolver = pages[titleID]?.resolver, let known = resolver.title {
       let numbers = Self.officialNumbers(of: video, metadata: metadata, in: known)

@@ -207,7 +207,8 @@ replace the viewer's pick.
 
 Mid-play a dead stream still offers other sources in the
 alert and does not switch by itself. A start that never shows a picture (`PlaybackStartup`)
-walks the next candidate on its own.
+walks the next candidate on its own. VK Видео's spare server (`failover_host`) comes before that: it is
+the same video at another address (`ExternalVideo.alternateURLs`), also for a download.
 
 **prd** — Voice-over on those sources is per title, with the old app-wide keys as fallback so
 a first play of a new series still has a guess. kino.pub HLS dubs and subtitles stay on
@@ -226,7 +227,10 @@ The added track's playlist comes from memory and its WebVTT segment from a loopb
 (`LoopbackFile`). An MP4 needs the subtitle file
 before it opens, so there only the first subtitle language is asked for, only with subtitles set to
 «always», and the file is kept (downloads are counted). A file is timed to its source's cut, so one whose video runs a
-different length is not offered (`SubtitlePool.runtimeTolerance`); a service's file named after
+different length is not offered (`SubtitlePool.runtimeTolerance`). VK Видео's files join in when the
+title page already knows VK's copy (no search for subtitles alone) and VK names its length. Its
+speech-recognised ones show only over VK's own video, named «автоматические», and only in a language
+nobody else has. VK's MP4 takes no files: a composition would read it without its `Referer`. A service's file named after
 another cut (Director's Cut, Extended…) comes last, and one named Theatrical first when the film has both. An MP4 with several sound
 tracks can't take any (`SidecarSubtitleComposition`). A copy with extra footage before
 the film shifts every line: Filmix's «Alien» opens with about 44 s of disc logos, so any service's

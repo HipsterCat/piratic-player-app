@@ -1134,6 +1134,37 @@ final class ExternalVideoFallbackTests: XCTestCase {
     XCTAssertTrue(text.contains("00:00:01.500 --> 00:00:03.500\nПривет"), text)
   }
 
+  /// VK's speech-recognised file: only where no person's file is, and after the services.
+  func testAutomaticSubtitlesComeLast() async throws {
+    let srt = FileManager.default.temporaryDirectory.appendingPathComponent("auto-\(UUID().uuidString).vtt")
+    try "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello\n".write(to: srt, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: srt) }
+    let automatic = PooledSubtitle(sourceID: "own-automatic", sourceName: "VK, auto",
+                                   file: Subtitle(lang: "en", shift: 0, embed: false, url: srt.absoluteString))
+    let human = pooled("kinopub", "eng", "human")
+    let master = """
+    #EXTM3U
+    #EXT-X-STREAM-INF:BANDWIDTH=1000
+    file:///nowhere/v.m3u8
+    """
+    let base = try XCTUnwrap(URL(string: "file:///nowhere/master.m3u8"))
+    func added(pool: [PooledSubtitle], services: Set<String>) async throws -> (line: String, injection: ExternalSubtitleInjection) {
+      let injection = ExternalSubtitleInjection(languages: ["en"], fallbackDuration: 60, automatic: [automatic],
+                                                pool: { pool }, serviceLanguages: services, find: { _ in nil })
+      let text = await injection.augment(master, baseURL: base, session: .shared)
+      return (try XCTUnwrap(text.components(separatedBy: "\n").first { $0.contains("LANGUAGE=\"en\"") }), injection)
+    }
+    let alone = try await added(pool: [], services: [])
+    XCTAssertTrue(alone.line.contains("VK, auto"))
+    let beaten = try await added(pool: [human], services: [])
+    XCTAssertTrue(beaten.line.contains("kinopub"))
+    let searched = try await added(pool: [], services: ["en"])
+    XCTAssertFalse(searched.line.contains("VK, auto"), "The service is asked first")
+    let uri = try XCTUnwrap(ExternalSubtitleInjection.attribute("URI", in: searched.line).flatMap(URL.init(string:)))
+    let (body, _) = await searched.injection.response(for: uri.deletingPathExtension().appendingPathExtension("vtt"))
+    XCTAssertTrue(String(decoding: body, as: UTF8.self).contains("Hello"), "It found nothing")
+  }
+
   /// AVPlayer takes a segment only from a real URL: over loopback, and only at its own path.
   func testTheSubtitleSegmentIsServedOverLoopback() async throws {
     let body = Data("WEBVTT\n\n00:01.000 --> 00:02.000\nПривет\n".utf8)

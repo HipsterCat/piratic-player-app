@@ -31,6 +31,9 @@ public struct ExternalVideo: PlayableItem, Sendable {
   public let name: String?
   /// What AVPlayer opens: an HLS master.
   public let streamURL: URL
+  /// The same video on its source's other servers, tried in order when `streamURL` does not
+  /// start.
+  public let alternateURLs: [URL]
   /// Sent with every playlist and segment request — the stream was issued to this client.
   public let userAgent: String?
   /// Where the video comes from, e.g. its YouTube id — what makes two of them the same.
@@ -150,6 +153,8 @@ public struct ExternalVideo: PlayableItem, Sendable {
   /// Subtitle files the source keeps apart from the stream (soap4.me's SRTs): the player
   /// decides them as it decides kino.pub's and shows them as the stream's own tracks.
   public let subtitleFiles: [Subtitle]
+  /// The source's speech-recognised files: shown only where nobody has a person's.
+  public let automaticSubtitles: [Subtitle]
   /// Headers every request of the stream needs (VK Видео's files answer 400 without its
   /// Referer).
   public let httpHeaders: [String: String]
@@ -160,11 +165,13 @@ public struct ExternalVideo: PlayableItem, Sendable {
               fallback: Fallback? = nil, content: Content = .trailer, kinoPubMark: WatchingMetadata? = nil,
               title: MediaItem? = nil, subtitleFiles: [Subtitle] = [], httpHeaders: [String: String] = [:],
               voices: Choice? = nil, files: Choice? = nil, qualities: Choice? = nil, session: Session? = nil,
-              originalFile: OriginalFile? = nil, skipMarks: SkipMarks? = nil, episodeLine: String? = nil) {
+              originalFile: OriginalFile? = nil, skipMarks: SkipMarks? = nil, episodeLine: String? = nil,
+              alternateURLs: [URL] = [], automaticSubtitles: [Subtitle] = []) {
     self.titleID = titleID
     self.titleName = titleName
     self.name = name
     self.streamURL = streamURL
+    self.alternateURLs = alternateURLs
     self.userAgent = userAgent
     self.sourceKey = sourceKey
     self.isHLS = isHLS
@@ -176,6 +183,7 @@ public struct ExternalVideo: PlayableItem, Sendable {
     self.kinoPubMark = kinoPubMark.flatMap { $0.isResolved ? $0 : nil }
     self.title = title
     self.subtitleFiles = subtitleFiles
+    self.automaticSubtitles = automaticSubtitles
     self.httpHeaders = httpHeaders
     self.voices = voices
     self.fileChoice = files
@@ -207,7 +215,8 @@ public struct ExternalVideo: PlayableItem, Sendable {
                   progressKey: progressKey, pageURL: pageURL, fallback: fallback,
                   content: content, kinoPubMark: kinoPubMark, title: title, subtitleFiles: subtitleFiles,
                   httpHeaders: httpHeaders, voices: voices, files: fileChoice, qualities: qualities,
-                  session: session, originalFile: originalFile, skipMarks: skipMarks, episodeLine: episodeLine)
+                  session: session, originalFile: originalFile, skipMarks: skipMarks, episodeLine: episodeLine,
+                  alternateURLs: alternateURLs, automaticSubtitles: automaticSubtitles)
   }
 
   public var id: Int { titleID }

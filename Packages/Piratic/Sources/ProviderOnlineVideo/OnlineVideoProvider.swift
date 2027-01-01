@@ -117,14 +117,28 @@ public struct OnlineVideoProvider: PlaybackProvider {
     let found = try await open(video)
     var played = stream
     played.quality = found.lines.flatMap(Self.quality)
-    return PlaybackRequest(stream: played, url: found.url, isHLS: found.isHLS, headers: found.headers)
+    return PlaybackRequest(stream: played, url: found.url, alternates: [found.onSpareHost?.url].compactMap { $0 },
+                           isHLS: found.isHLS, headers: found.headers, subtitles: found.subtitles)
   }
 
   /// The device's own stream, with VK's files for a download.
   public func open(_ video: OnlineVideo) async throws -> OnlineStream {
     guard video.service == service, let stream = await client.stream(video) else { throw Failure.refused }
-    if checksStream, await !client.answers(stream) { throw Failure.refused }
-    return stream
+    guard checksStream, await !client.answers(stream) else { return stream }
+    // The same video on the service's other server.
+    guard let spare = stream.onSpareHost, await client.answers(spare) else { throw Failure.refused }
+    return spare
+  }
+
+  /// The file to download in a quality, from the spare server when only that one answers.
+  public func file(of stream: OnlineStream, upTo lines: Int?) async -> OnlineStream.File? {
+    guard let file = stream.file(upTo: lines) else { return nil }
+    guard let spare = stream.onSpareHost?.file(upTo: lines) else { return file }
+    func answers(_ file: OnlineStream.File) async -> Bool {
+      await client.answers(OnlineStream(url: file.url, isHLS: false, lines: file.lines, headers: stream.headers))
+    }
+    if await answers(file) { return file }
+    return await answers(spare) ? spare : file
   }
 
   private static func names(_ title: TitleQuery) -> (title: String, original: String?)? {

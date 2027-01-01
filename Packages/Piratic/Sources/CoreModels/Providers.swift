@@ -86,11 +86,14 @@ public struct PlaybackRequest: Hashable, Sendable {
     /// ISO 639-1.
     public let language: String?
     public let label: String?
+    /// Made by speech recognition, not by a person.
+    public let isAutomatic: Bool
 
-    public init(url: URL, language: String? = nil, label: String? = nil) {
+    public init(url: URL, language: String? = nil, label: String? = nil, isAutomatic: Bool = false) {
       self.url = url
       self.language = language
       self.label = label
+      self.isAutomatic = isAutomatic
     }
   }
 

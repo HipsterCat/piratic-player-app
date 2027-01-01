@@ -117,21 +117,42 @@ extension PlaybackResolver {
   /// VK's own MP4 of the film or the episode, for a download in the quality chosen for them.
   func vkFile(season: Int?, episode: Int?, maxLines: Int?) async -> SourceDownloads.Stream? {
     guard let base = Self.workerBase, Self.piraticAppKey != nil else { return nil }
-    var video: OnlineVideo?
-    if let season, let episode {
-      video = onlineEpisodes?.video(on: .vk, season: season, episode: episode)
-    } else {
-      video = (watchOffers ?? []).first { $0.provider.id == "vkvideo" }?.url.flatMap(OnlineVideo.init(page:))
-      if video == nil, let identity {
-        video = await OnlineVideoClient.film(
-          base: base, title: identity.title,
-          original: identity.originalTitle == identity.title ? nil : identity.originalTitle,
-          year: identity.year > 0 ? identity.year : nil, runtime: identity.runtimeMinutes)?
-          .video(on: .vk)
-      }
+    var video = knownVKVideo(season: season, episode: episode)
+    if video == nil, season == nil || episode == nil, let identity {
+      video = await OnlineVideoClient.film(
+        base: base, title: identity.title,
+        original: identity.originalTitle == identity.title ? nil : identity.originalTitle,
+        year: identity.year > 0 ? identity.year : nil, runtime: identity.runtimeMinutes)?
+        .video(on: .vk)
     }
-    guard let video, let stream = try? await Self.onlineProvider(.vk).open(video), let file = stream.file(upTo: maxLines) else { return nil }
+    let provider = Self.onlineProvider(.vk)
+    guard let video, let stream = try? await provider.open(video),
+          let file = await provider.file(of: stream, upTo: maxLines) else { return nil }
     return .init(url: file.url, isHLS: false, lines: file.lines, headers: stream.headers)
+  }
+
+  /// VK's video of the film or the episode, when the page has already found it.
+  private func knownVKVideo(season: Int?, episode: Int?) -> OnlineVideo? {
+    if let season, let episode { return onlineEpisodes?.video(on: .vk, season: season, episode: episode) }
+    guard !isSeriesTitle else { return nil }
+    return (watchOffers ?? []).first { $0.provider.id == "vkvideo" }?.url.flatMap(OnlineVideo.init(page:))
+  }
+
+  /// Whether VK may have subtitles for this title (`SubtitlePool`): its video is known here.
+  var knowsVKVideo: Bool {
+    guard Self.playsVKVideo else { return false }
+    return isSeriesTitle ? onlineEpisodes?.vk.isEmpty == false : knownVKVideo(season: nil, episode: nil) != nil
+  }
+
+  /// The subtitles people made for VK's copy, for a video from another source. Only with the
+  /// copy's length, which says whether it is the same cut.
+  func vkSubtitleFiles(season: Int?, episode: Int?) async -> [PooledSubtitle] {
+    guard knowsVKVideo, let video = knownVKVideo(season: season, episode: episode),
+          let stream = try? await Self.onlineProvider(.vk).open(video),
+          let duration = stream.duration, duration > 0 else { return [] }
+    return Self.subtitles(stream.subtitles.filter { !$0.isAutomatic }).map {
+      PooledSubtitle(sourceID: "vkvideo", sourceName: "VK Видео", file: $0, runtime: duration, headers: stream.headers)
+    }
   }
 
   private static func onlineProvider(_ service: OnlineVideoProvider.Service, checksStream: Bool = false) -> OnlineVideoProvider {
@@ -149,7 +170,10 @@ extension PlaybackResolver {
     }
     return asTitle(ExternalVideo(titleID: titleID, titleName: titleName, name: provider.displayName,
                                  streamURL: playback.url, userAgent: nil, sourceKey: sourceKey,
-                                 isHLS: playback.isHLS ?? true, pageURL: video.page, httpHeaders: playback.headers),
+                                 isHLS: playback.isHLS ?? true, pageURL: video.page,
+                                 subtitleFiles: Self.subtitles(playback.subtitles.filter { !$0.isAutomatic }),
+                                 httpHeaders: playback.headers, alternateURLs: playback.alternates,
+                                 automaticSubtitles: Self.subtitles(playback.subtitles.filter(\.isAutomatic))),
                    season: season, episode: episode)
   }
 }

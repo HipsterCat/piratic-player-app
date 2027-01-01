@@ -70,6 +70,42 @@ final class OnlineVideoProviderTests: XCTestCase {
     XCTAssertEqual(foreign, .refused)
   }
 
+  /// VK with a spare server; `up` are the hosts that answer.
+  private func vkWithSpare(checks: Bool, up: Set<String>) -> OnlineVideoProvider {
+    OnlineVideoProvider(.vk, checksStream: checks, client: .init(
+      episodes: { _ in nil }, film: { _ in nil },
+      stream: { _ in
+        OnlineVideoClient.vkStream(files: ["hls": "https://main.example/m.m3u8", "mp4_720": "https://main.example/720",
+                                           "failover_host": "spare.example"])
+      },
+      answers: { $0.url.host().map(up.contains) ?? false }))
+  }
+
+  func testTheSpareServerStandsIn() async throws {
+    let video = OnlineVideo.vk(owner: -5, id: 7)
+    let unchecked = vkWithSpare(checks: false, up: [])
+    let request = try await unchecked.playback(of: unchecked.stream(of: video, target: .title))
+    XCTAssertEqual(request.url.host(), "main.example")
+    XCTAssertEqual(request.alternates.map(\.absoluteString), ["https://spare.example/m.m3u8"])
+
+    let checked = vkWithSpare(checks: true, up: ["spare.example"])
+    let spare = try await checked.playback(of: checked.stream(of: video, target: .title))
+    XCTAssertEqual(spare.url.host(), "spare.example")
+    XCTAssertEqual(spare.alternates, [])
+    let down = await failure { try await self.vkWithSpare(checks: true, up: []).open(video) }
+    XCTAssertEqual(down, .refused)
+  }
+
+  func testADownloadTakesTheServerThatAnswers() async throws {
+    let cases: [(up: Set<String>, host: String)] = [
+      (["main.example", "spare.example"], "main.example"), (["spare.example"], "spare.example"), ([], "main.example")]
+    for (up, host) in cases {
+      let vk = vkWithSpare(checks: false, up: up)
+      let file = await vk.file(of: try await vk.open(.vk(owner: -5, id: 7)), upTo: 1080)
+      XCTAssertEqual(file?.url.host(), host)
+    }
+  }
+
   func testKeys() {
     for video in [OnlineVideo.vk(owner: -1, id: 2), .rutube(id: "ab12")] {
       XCTAssertEqual(OnlineVideo(key: video.key), video)

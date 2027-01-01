@@ -1,3 +1,4 @@
+import CoreModels
 import Foundation
 
 /// VK Видео and Rutube episodes of a series, as our worker found them in the series'
@@ -59,10 +60,38 @@ public struct OnlineStream: Sendable, Equatable {
   /// VK's MP4s, the best first, for a download: the system fetches a stream in the background
   /// without the headers above.
   public var files: [File] = []
+  /// VK's other server for the same links: its own player puts this host in place of the
+  /// link's when the first one fails.
+  var spareHost: String?
+  /// VK's subtitle files beside the stream.
+  public var subtitles: [PlaybackRequest.Subtitle] = []
+  /// The video's length in seconds, when the service says.
+  public var duration: TimeInterval?
 
   public struct File: Sendable, Equatable {
     public let lines: Int
     public let url: URL
+  }
+
+  /// The same video on the service's spare server; nil when it names none.
+  public var onSpareHost: OnlineStream? {
+    guard let spareHost, let url = Self.link(url, on: spareHost), url != self.url else { return nil }
+    var spare = OnlineStream(url: url, isHLS: isHLS, lines: lines, headers: headers)
+    spare.files = files.compactMap { file in
+      Self.link(file.url, on: spareHost).map { File(lines: file.lines, url: $0) }
+    }
+    spare.subtitles = subtitles
+    spare.duration = duration
+    return spare
+  }
+
+  private static func link(_ url: URL, on host: String) -> URL? {
+    guard let place = URLComponents(string: "https://\(host)"), let name = place.host, !name.isEmpty,
+          place.path.isEmpty, place.query == nil,
+          var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+    parts.host = name
+    if let port = place.port { parts.port = port }
+    return parts.url
   }
 
   /// The best file not above `lines`; with none so small, the smallest.
@@ -264,9 +293,21 @@ public enum OnlineVideoClient {
     guard let (data, _) = try? await session.data(for: request),
           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
           let response = object["response"] as? [String: Any],
-          let item = (response["items"] as? [[String: Any]])?.first,
-          let files = item["files"] as? [String: Any] else { return nil }
-    return vkStream(files: files)
+          let item = (response["items"] as? [[String: Any]])?.first else { return nil }
+    return vkStream(item: item)
+  }
+
+  /// A video as `video.get` lists it: the stream with its spare server and subtitles.
+  static func vkStream(item: [String: Any]) -> OnlineStream? {
+    guard let files = item["files"] as? [String: Any], var stream = vkStream(files: files) else { return nil }
+    stream.duration = (item["duration"] as? NSNumber)?.doubleValue
+    stream.subtitles = (item["subtitles"] as? [[String: Any]] ?? []).compactMap { file in
+      guard let language = file["lang"] as? String, !language.isEmpty,
+            let url = (file["url"] as? String).flatMap(URL.init(string:)), url.scheme == "https" else { return nil }
+      return .init(url: url, language: language, label: file["title"] as? String,
+                   isAutomatic: (file["is_auto"] as? NSNumber)?.boolValue ?? false)
+    }
+    return stream
   }
 
   /// HLS when VK lists it, else the largest MP4. Exported for tests.
@@ -276,11 +317,12 @@ public enum OnlineVideoClient {
             let url = (value as? String).flatMap(URL.init(string:)) else { return nil }
       return .init(lines: lines, url: url)
     }.sorted { $0.lines > $1.lines }
+    let spare = (files["failover_host"] as? String).flatMap { $0.isEmpty ? nil : $0 }
     if let hls = (files["hls"] as? String).flatMap(URL.init(string:)) {
-      return OnlineStream(url: hls, isHLS: true, lines: mp4.first?.lines, headers: vkHeaders, files: mp4)
+      return OnlineStream(url: hls, isHLS: true, lines: mp4.first?.lines, headers: vkHeaders, files: mp4, spareHost: spare)
     }
     guard let best = mp4.first else { return nil }
-    return OnlineStream(url: best.url, isHLS: false, lines: best.lines, headers: vkHeaders, files: mp4)
+    return OnlineStream(url: best.url, isHLS: false, lines: best.lines, headers: vkHeaders, files: mp4, spareHost: spare)
   }
 
   private static func form(_ fields: [String: String]) -> Data {

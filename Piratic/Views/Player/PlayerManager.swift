@@ -486,7 +486,7 @@ class PlayerManager: ObservableObject {
 #endif
       return chain
     case .trailer:
-      return playItem.trailerURL.map { [$0] } ?? []
+      return (playItem.trailerURL.map { [$0] } ?? []) + ((playItem as? ExternalVideo)?.alternateURLs ?? [])
     case .live:
       return playItem.files.first.flatMap { URL(string: $0.url.hls) }.map { [$0] } ?? []
     }
@@ -746,10 +746,12 @@ class PlayerManager: ObservableObject {
     joinsSubtitles = false
     if let video = externalTitle, !video.isHLS, !bypassesMasterRewrite, !airPlayNeedsPlainMaster {
       let generation = selectionGeneration
-      let own = Set(video.subtitleFiles.map { SubtitleTracks.languageKey($0.lang) })
+      // A composition reads the file without the headers its source wants (VK Видео's): such a
+      // file plays as it is.
+      let files = video.httpHeaders.isEmpty ? video.subtitleFiles : []
+      let own = Set(files.map { SubtitleTracks.languageKey($0.lang) })
       let missing = SubtitlePool.languages.filter { !own.contains($0) }
       let service = contentService
-      // A composition reads the file without the headers its source wants.
       let pool: Task<[PooledSubtitle], Never>? = missing.isEmpty || !video.httpHeaders.isEmpty ? nil : Task {
         await SubtitlePool.shared.files(for: video, using: service)
       }
@@ -768,7 +770,7 @@ class PlayerManager: ObservableObject {
           }
         }
       }
-      let joined = await SidecarSubtitleComposition.asset(remote: asset, subtitles: video.subtitleFiles,
+      let joined = await SidecarSubtitleComposition.asset(remote: asset, subtitles: files,
                                                           languages: missing, pool: pool, service: fromServices)
       // Another play started meanwhile: it owns the player now.
       guard generation == selectionGeneration, (playItem as? ExternalVideo)?.sourceKey == video.sourceKey else { return }

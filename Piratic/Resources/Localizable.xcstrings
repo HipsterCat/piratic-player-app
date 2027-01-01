@@ -39790,6 +39790,23 @@
         }
       }
     },
+    "Subtitles_AutomaticSource" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, auto-generated"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, автоматические"
+          }
+        }
+      }
+    },
     "Synopsis_More" : {
       "comment" : "Hint capsule at the end of a clipped synopsis, drawn uppercase",
       "extractionState" : "manual",
