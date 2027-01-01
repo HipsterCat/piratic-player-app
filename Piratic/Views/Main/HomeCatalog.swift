@@ -1909,8 +1909,10 @@ class HomeCatalog {
   private var continueWatchingRow: MediaRow? {
     guard includesContinueWatching else { return nil }
     let cards = paintedContinueWatchingCards().filter { card in
-      // Without kino.pub the row is what the viewer's own servers go on with.
-      if authState.userState != .authorized, card.serverID == nil { return false }
+      // Without kino.pub the row is what goes on without it: the viewer's own servers, and the
+      // titles started on this device from another source.
+      if authState.userState != .authorized, card.serverID == nil,
+         ExternalTitle(itemID: card.itemID) == nil { return false }
       // Кинопаб's page goes on with Кинопаб's own titles.
       if service == .kinopub, card.serverID != nil || ExternalTitle(itemID: card.itemID) != nil { return false }
       switch contentType {
@@ -2443,6 +2445,12 @@ class HomeCatalog {
     // failed with nothing logged (2026-11-29). Wait for sign-in, log each failure, and
     // ask again once with fresh requests before giving up.
     if authState.userState != .authorized {
+      // Signed out is an answer, not a wait: what the device itself knows (Sasha, 2027-01-01:
+      // «недосмотрено тоже пропали выходит»).
+      if authState.phase == .signedOut {
+        let cards = KinoPubKeptLibrary.guestUnfinished.map(Self.guestUnfinishedCard)
+        return (cards.filter(\.isSeries), cards.filter { !$0.isSeries })
+      }
       for await state in authState.$userState.values where state == .authorized { break }
     }
     var (moviesResult, serialsResult, followed) = await unfinishedLists(force: false)
@@ -2501,6 +2509,29 @@ class HomeCatalog {
       }
     }
     return (serialCards, movieCards)
+  }
+
+  /// A card of the guest «Недосмотрено». Played from another source it goes on from here as
+  /// signed in; a Кинопаб title opens its page, nothing plays it without the account.
+  static func guestUnfinishedCard(_ title: KeptUnfinishedTitle) -> MediaCard {
+    let item = title.item
+    if ExternalTitle(itemID: item.id) != nil, let entry = title.local,
+       let card = card(for: item, detail: item.isEpisodicType ? nil : entry.item, history: nil,
+                       finishedEpisodes: [:], local: entry, isInHistory: true, isInWatchlist: false,
+                       cached: nil, versionInTitle: true) {
+      return card
+    }
+    let named = WorkerTitles.known(item)
+    let entry = title.local
+    let isSeries = item.isEpisodicType || entry?.season != nil
+    return MediaCard(id: item.id, posterURL: item.posters.medium, title: named.localizedTitle,
+                     progress: title.progress,
+                     landscapeImageURL: MediaCard.titleWideArtwork(posters: item.posters)
+                       ?? ExternalTitle.wideCover(itemID: item.id, kinopoisk: item.kinopoisk),
+                     overlayLabel: isSeries ? overlayLabel(isSeries: true, season: entry?.season, episode: entry?.episode,
+                                                           seasonCount: entry?.item.seasons?.count, name: nil) : nil,
+                     itemID: item.id, video: entry?.episode, season: entry?.season,
+                     isSeries: isSeries, isInHistory: entry != nil, primaryAction: .openDetail)
   }
 
   /// A foreground check uses only lists fetched in the last few seconds, so another

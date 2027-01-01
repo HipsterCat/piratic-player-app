@@ -62,10 +62,15 @@ final class NewEpisodesCount {
   /// A copy of the setting, observed: `UserDefaults` alone would not repaint the menus.
   private var mode = AppIconBadgePreferences.mode
 
-  /// nil until the followed list has been fetched, and after a sign-out.
+  /// nil until the followed list has been fetched. Without an account it is the device's own
+  /// follows, and what the last account left that is not among them yet.
   var known: Int? {
     let lists = WatchingListCache.shared
     let local = SubscriptionCalendar.shared
+    if KinoPubKeptLibrary.shared.isSignedOut {
+      let kept = KinoPubKeptLibrary.shared.unplacedFollows.compactMap(\.unwatchedEpisodes)
+      return mode == .unwatchedEpisodes ? kept.reduce(local.localUnwatchedTotal, +) : kept.count + local.localUnwatched.count
+    }
     switch mode {
     case .unwatchedEpisodes:
       return lists.followedEpisodeTotal.map { $0 + local.localUnwatchedTotal }

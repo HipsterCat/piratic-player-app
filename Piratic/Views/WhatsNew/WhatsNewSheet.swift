@@ -105,16 +105,22 @@ enum WhatsNewText {
   }
 }
 
-/// Presents What's New over the signed-in app when some bullet has not been shown on
+/// Presents What's New over the app, signed in or not, when some bullet has not been shown on
 /// this device. Continue / Done / Menu / outside / the cross records every bullet as seen.
 struct WhatsNewPresentation: ViewModifier {
-  var isSignedIn: Bool
+  @EnvironmentObject private var authState: AuthState
   @AppStorage("selectedLanguage") private var selectedLanguage: String = (
     Locale.current.language.languageCode?.identifier ?? "en"
   )
   @State private var pending: WhatsNew?
-  /// Closed because the session ended, not by the person: its bullets stay unseen.
+  /// Closed because a sign-in came up, not by the person: its bullets stay unseen.
   @State private var closingUnseen = false
+
+  /// kino.pub's activation or «Добавить источник» is up, or about to be.
+  private var isSigningIn: Bool {
+    let connection = SourceConnection.shared
+    return connection.showsSourcePicker || (connection.showsKinoPubSignIn && authState.phase == .signedOut)
+  }
 
   func body(content: Content) -> some View {
     content
@@ -129,11 +135,11 @@ struct WhatsNewPresentation: ViewModifier {
 #if os(iOS) || os(visionOS)
       .onChange(of: pending != nil, initial: true) { _, shown in TitlePagePrefetch.isCovered = shown }
 #endif
-      .onChange(of: isSignedIn) { _, signedIn in
+      .onChange(of: isSigningIn) { _, signingIn in
         // A dead token ends the session under the popup and kino.pub's activation sheet
         // comes up over it: two stacked panels (Sasha, 2026-12-06). It closes unseen and
-        // comes back once signed in again.
-        if !signedIn, pending != nil {
+        // comes back once that sheet is gone, signed in or not (Sasha, 2027-01-01).
+        if signingIn, pending != nil {
           closingUnseen = true
           pending = nil
         }
@@ -157,7 +163,7 @@ struct WhatsNewPresentation: ViewModifier {
     // `-PIRATICNoWhatsNew YES`: a test copy's screenshots without the popup, nothing marked seen.
     guard !UserDefaults.standard.bool(forKey: "PIRATICNoWhatsNew") else { return }
 #endif
-    guard pending == nil, isSignedIn || forced else { return }
+    guard pending == nil, !isSigningIn || forced else { return }
     // Everything in this bundle was shown already: no JSON to decode on this launch.
     guard forced || !AppChangelog.bundleAlreadyShown() else { return }
     let catalog = AppChangelog.cached
@@ -173,7 +179,7 @@ struct WhatsNewPresentation: ViewModifier {
     pending = catalog.pendingWhatsNew(currentVersion: Bundle.main.appVersionLong,
                                       languageCode: selectedLanguage,
                                       platform: .current)
-    if pending == nil {
+    if pending == nil, !BackgroundCopy.isOn {
       AppChangelog.recordBundleShown()
     }
   }
@@ -183,14 +189,16 @@ struct WhatsNewPresentation: ViewModifier {
       closingUnseen = false
       return
     }
+    // A test copy beside the viewer's app shares its settings: the notes are still theirs to see.
+    guard !BackgroundCopy.isOn else { return }
     AppChangelog.cached.markSeen(currentVersion: Bundle.main.appVersionLong)
     AppChangelog.recordBundleShown()
   }
 }
 
 extension View {
-  func presentsWhatsNew(isSignedIn: Bool) -> some View {
-    modifier(WhatsNewPresentation(isSignedIn: isSignedIn))
+  func presentsWhatsNew() -> some View {
+    modifier(WhatsNewPresentation())
   }
 }
 

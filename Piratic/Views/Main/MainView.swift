@@ -530,7 +530,9 @@ struct MainView: View {
       },
       onPlay: { card in
         if playRowTrailer(card) { return }
-        if card.serverID == nil, openGuestTitle(card, showingSources: true) { return }
+        // One already started goes on; the rest of a guest's titles ask where to watch.
+        if card.serverID == nil, card.continueWatchingActivityDate == nil,
+           openGuestTitle(card, showingSources: true) { return }
         cardMenu.play(card, navigation: navigationState)
       },
       heroBookmarkEntries: heroBookmarks,

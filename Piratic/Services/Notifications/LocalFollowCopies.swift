@@ -24,6 +24,9 @@ final class LocalFollowCopies {
     var watched: Set<EpisodeNumber> = []
     /// When it said so. Nil: only the id is known yet.
     var askedAt: Date?
+    /// Handed over by an account that left: how many episodes it still had to watch. Which
+    /// ones is settled once the calendar says what is out (`settle`).
+    var left: Int?
   }
 
   /// By the follow's stand-in item id. Kept, so the first count of a launch is right already.
@@ -84,7 +87,10 @@ final class LocalFollowCopies {
     // No answer keeps what was known.
     if let found = await client.byTMDB(keys.map(\.1)) {
       place(Dictionary(keys.compactMap { itemID, key in
-        found[key]?.kinopubIDs.first.map { (itemID, $0) }
+        // Кинопаб can have several cards of one series: the one known here stays.
+        found[key].flatMap { title in
+          title.kinopubIDs.first { $0 == copies[itemID]?.kinopubID } ?? title.kinopubIDs.first
+        }.map { (itemID, $0) }
       }, uniquingKeysWith: { first, _ in first }))
     }
     if let service {
@@ -94,8 +100,36 @@ final class LocalFollowCopies {
         if copies[itemID]?.kinopubID == id { note(item, for: itemID, at: now) }
       }
     }
-    guard copies != before else { return }
+    if copies != before { save() }
+  }
+
+  private func save() {
     defaults.set(try? JSONEncoder().encode(copies), forKey: Self.storageKey)
+  }
+
+  /// A series followed on Кинопаб becomes the device's own (`KinoPubKeptLibrary`).
+  func handOver(_ itemID: Int, kinopubID: Int, left: Int?, now: Date = Date()) {
+    var copy = copies[itemID].flatMap { $0.kinopubID == kinopubID ? $0 : nil } ?? Copy(kinopubID: kinopubID)
+    if let left {
+      copy.left = left
+      copy.askedAt = now
+    }
+    copies[itemID] = copy
+    save()
+  }
+
+  /// Кинопаб said only how many were left: everything out before those counts as watched.
+  /// Without it a series followed for years came over with all of its episodes as new.
+  func settle(_ itemID: Int, released: [Int: Int]) {
+    guard let left = copies[itemID]?.left else { return }
+    let out = released.sorted { $0.key < $1.key }.flatMap { season, count in
+      (0..<max(0, count)).map { EpisodeNumber(season: season, episode: $0 + 1) }
+    }
+    let watched = out.prefix(max(0, out.count - left))
+    // Кинопаб named the very episodes before: better than counting from the first.
+    if (copies[itemID]?.watched.count ?? 0) < watched.count { copies[itemID]?.watched = Set(watched) }
+    copies[itemID]?.left = nil
+    save()
   }
 
   /// Which follow is which Кинопаб card. One that is not there any more, or is another card

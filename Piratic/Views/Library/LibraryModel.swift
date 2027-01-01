@@ -46,11 +46,11 @@ final class LibraryModel: ObservableObject {
 
   private static let selectionKey = "libraryLastSection"
   /// «Моё» without Кинопаб (Apple TV): the same shell, its rows this device's own
-  /// Закладки and История (Sasha, 2026-12-16: «Моё» stays the page he knows).
+  /// Подписки, Недосмотрено, Закладки and История (Sasha, 2026-12-16: «Моё» stays the page he knows).
   let isGuest: Bool
 
   /// The rows of «Моё» without Кинопаб.
-  static let guestSections: [LibrarySection] = [.allBookmarks, .history]
+  static let guestSections: [LibrarySection] = [.watchlist, .unwatched, .allBookmarks, .history]
 
   init(contentService: VideoContentService,
        actionsService: UserActionsService,
@@ -182,7 +182,8 @@ final class LibraryModel: ObservableObject {
     case .watchlist:
       return NewEpisodesCount.shared.known.flatMap { $0 > 0 ? "\($0)" : nil }
     case .unwatched:
-      return WatchingListCache.shared.unfinishedTotal.flatMap { $0 > 0 ? "\($0)" : nil }
+      // Кинопаб's number; the device's own list says its own in the header.
+      return isGuest ? nil : WatchingListCache.shared.unfinishedTotal.flatMap { $0 > 0 ? "\($0)" : nil }
     case .history, .downloads, .savedTitles:
       return nil
     }

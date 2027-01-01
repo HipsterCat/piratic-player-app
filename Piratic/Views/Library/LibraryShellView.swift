@@ -87,7 +87,7 @@ struct LibraryShellView: View {
       guard model.selection == .watchlist else { return }
       await SubscriptionCalendar.shared.refresh(cards: catalog.cards,
                                                 client: appContext.metadataService.catalogTitles)
-      guard catalog.isLoaded, !catalog.loadFailed else { return }
+      guard catalog.isLoaded, !catalog.loadFailed, !catalog.isLocal else { return }
       SubscriptionCalendar.shared.confirmFollows(listed: catalog.cards, service: appContext.contentService)
     }
 #endif

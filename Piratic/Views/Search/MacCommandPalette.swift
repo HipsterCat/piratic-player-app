@@ -152,7 +152,7 @@ final class MacCommandPalette {
     let app = AppContext.shared
     resuming = HomeCatalog.paintedContinueWatchingCards(store: app.contentStore,
                                                         localProgressStore: app.localProgressStore)
-    following = app.contentStore.cards(.watchlist).filter { $0.followedUnwatchedEpisodes != nil }
+    following = SubscriptionCalendar.listed.filter { $0.followedUnwatchedEpisodes != nil }
     context.navigation.reloadMacSearchRecents()
     TitleSearch.shared.loadTrending()
     // A field's editor belongs to whichever field is edited: the field is what to go back to.
