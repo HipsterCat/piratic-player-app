@@ -7,6 +7,7 @@ import Foundation
 import Combine
 import KinoPubBackend
 import PiraticMedia
+import PiraticMetadata
 import PiraticUI
 import PiraticLogging
 import OSLog
@@ -286,7 +287,11 @@ class LibraryCatalog: ObservableObject {
       let page = silent ? 1 : (pagination.map { $0.current + 1 } ?? 1)
       let asked = searchQuery
       let data: PaginatedData<MediaItem>
-      if isSearching {
+      if isSearching, ServiceCatalog.namesOneTitle(asked) {
+        // kino.pub looks for names; a pasted link is read by `TitleSearch`.
+        creditSearchItems = []
+        data = PaginatedData(items: [], pagination: Pagination(total: 1, current: 1, perpage: Self.searchPageSize))
+      } else if isSearching {
         // Search takes the catalog's filters and sort (verified live 2026-09-25).
         // tvOS still keeps type-only + relevance while typing; phone/Mac expose the
         // same Filters / Sort chrome as the browse listing.
