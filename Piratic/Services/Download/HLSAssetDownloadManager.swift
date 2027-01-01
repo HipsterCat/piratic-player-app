@@ -24,6 +24,9 @@ import PiraticLogging
 import OSLog
 import AVFoundation
 import PiraticUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// Lightweight, UI-facing description of an in-flight HLS download.
 public struct HLSActiveDownload: Identifiable, Equatable {
@@ -571,10 +574,39 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     }
     // A created task is suspended until resumed: a queued download (one at a time) waits so.
     if !startPaused { task.resume() }
+#if os(macOS)
+    if !startPaused { watchStart(of: task, key: key) }
+    Logger.kit.notice("[HLS] task \(task.taskIdentifier) made, app active: \(NSApplication.shared.isActive), paused: \(startPaused)")
+#endif
     lastError = nil
     Logger.kit.debug("[HLS] started download for key \(key) (attempt \(retryCount + 1), narrow: \(narrow))")
     return true
   }
+
+#if os(macOS)
+  /// **A download the Mac put off is made again.** The system at times takes a task of ours
+  /// as one for a convenient moment, with `isDiscretionary` off, and held one for over an
+  /// hour (Sasha's Mac, 2027-01-01; what it goes by is not known). A new task is judged anew:
+  /// twice at most, and only one that has not had a byte in three minutes.
+  private func watchStart(of task: AVAggregateAssetDownloadTask, key: String) {
+    guard remade[key, default: 0] < 2 else { return }
+    Task { @MainActor [weak self, weak task] in
+      try? await Task.sleep(for: .seconds(180))
+      guard let self, let task, self.tasks[key] === task, task.state == .running,
+            task.countOfBytesReceived == 0, self.replacements[key] == nil,
+            let row = self.activeDownloads.first(where: { $0.id == key }), !row.isPaused,
+            let entry = self.readPending().first(where: { $0.key == key }), entry.meta.source == nil,
+            let url = URL(string: entry.hlsURLString), DownloadHoldReason.current() == nil else { return }
+      self.remade[key, default: 0] += 1
+      Logger.kit.notice("[HLS] task \(task.taskIdentifier) had no byte in 3 min, made again")
+      self.dropTask(key)
+      self.wait(entry.meta, key: key, url: url, until: Date(), attempt: entry.retryCount,
+                isRateLimited: false, isPaused: false, package: entry.partialRelativePath)
+    }
+  }
+
+  private var remade: [String: Int] = [:]
+#endif
 
   /// Master playlists read for a rung, by URL, for this launch.
   private static var ladders: [URL: [HLSLadderCap.Variant]] = [:]
@@ -775,6 +807,9 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     // `resume()`: Continue did nothing (Sasha 2026-12-13). Such a one starts again.
     if let task = tasks[key], task.state == .suspended || task.state == .running {
       task.resume()
+#if os(macOS)
+      watchStart(of: task, key: key)
+#endif
     } else if replacements[key] == nil, let entry = readPending().first(where: { $0.key == key }), let url = URL(string: entry.hlsURLString) {
       // No task to resume (it did not survive, or has ended): fetch again.
       if let stale = tasks.removeValue(forKey: key) {
