@@ -4,8 +4,7 @@
 //
 //  About on iOS, iPadOS and macOS (tvOS draws the same rows in TVSettingKit,
 //  `TVSettingsCatalog.aboutSections`): the app's icon, the version as plain text; What's
-//  New, the data sources and the licences are pages (on the Mac the first and the last are
-//  the shared info popup).
+//  New, the data sources and the licences are pages of Settings.
 //
 
 import PiraticMedia
@@ -14,13 +13,6 @@ import SwiftUI
 
 #if !os(tvOS)
 struct AboutView: View {
-#if os(macOS)
-  @AppStorage("selectedLanguage") private var selectedLanguage: String = (
-    Locale.current.language.languageCode?.identifier ?? "ru"
-  )
-  @State private var showsHistory = false
-  @State private var showsLicenses = false
-#endif
 #if DEBUG
   private let look = AboutLook(rawValue: UserDefaults.standard.string(forKey: "PIRATICAboutLook") ?? "") ?? .icon
 #else
@@ -99,15 +91,9 @@ struct AboutView: View {
     SettingsGroupFooter {
       EmptyView()
     } buttons: {
-      Button("What's new") { showsHistory = true }
-        .infoPopup(Text("What's new"), isPresented: $showsHistory) {
-          ChangelogHistory(languageCode: selectedLanguage)
-        }
+      NavigationLink("What's new", value: SettingsDetailRoute.whatsNew)
       NavigationLink("Data sources", value: SettingsDetailRoute.dataSources)
-      Button("Licenses") { showsLicenses = true }
-        .infoPopup(Text("Licenses"), isPresented: $showsLicenses) {
-          OpenSourceLicensesView()
-        }
+      NavigationLink("Licenses", value: SettingsDetailRoute.licenses)
     }
   }
 #else
@@ -228,7 +214,6 @@ private struct AboutBannerHeader: View {
   }
 }
 
-#if !os(macOS)
 /// The popup's text as a page of Settings.
 struct AboutTextPage<Content: View>: View {
   @ViewBuilder var content: Content
@@ -239,7 +224,7 @@ struct AboutTextPage<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
     }
-    .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+    .formGroupedBackground()
   }
 }
 
@@ -252,7 +237,6 @@ struct WhatsNewPage: View {
     AboutTextPage { ChangelogHistory(languageCode: selectedLanguage) }
   }
 }
-#endif
 
 #if os(macOS)
 import AppKit
