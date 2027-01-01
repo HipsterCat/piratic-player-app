@@ -316,17 +316,13 @@ public struct BlockRail<Content: View>: View {
   private let inset: CGFloat
   private let outset: CGFloat
   private let spacing: CGFloat
-  private let snapLimit: ViewAlignedScrollTargetBehavior.LimitBehavior
   private let isCapsules: Bool
   private let artworkHeight: CGFloat?
   private let content: Content
   @Environment(\.dynamicTypeSize) private var typeSize
 
-  /// `snapLimit`: `.automatic` holds a swipe on iPhone to one card (the system's limit in a
-  /// compact width); `.never` is the light magnet a rail of narrow cards wants — a flick runs
-  /// past several and only the landing aligns (the episode rail's, Sasha 2026-12-16).
   /// `isCapsules`: a rail of low capsules in lines: small arrows (`horizontalPagingArrows`),
-  /// one shadow under them all, and no aligning (the lines have no common edges).
+  /// one shadow under them all.
   /// `artworkHeight`: the picture's height on cards with a caption under it, so the paging
   /// arrows stand on the picture's middle, not the card's (Sasha, 2026-12-26).
   public init(
@@ -334,7 +330,6 @@ public struct BlockRail<Content: View>: View {
     inset: CGFloat,
     outset: CGFloat = 0,
     spacing: CGFloat = BlockMetrics.spacing,
-    snapLimit: ViewAlignedScrollTargetBehavior.LimitBehavior = .automatic,
     isCapsules: Bool = false,
     artworkHeight: CGFloat? = nil,
     @ViewBuilder content: () -> Content
@@ -343,7 +338,6 @@ public struct BlockRail<Content: View>: View {
     self.inset = inset
     self.outset = outset
     self.spacing = spacing
-    self.snapLimit = snapLimit
     self.isCapsules = isCapsules
     self.artworkHeight = artworkHeight
     self.content = content()
@@ -362,7 +356,6 @@ public struct BlockRail<Content: View>: View {
             .frame(height: height)
         }
       }
-      .scrollTargetLayout()
       // The page's margins where it bleeds (`PageMargins`), `inset` elsewhere.
       .pageMarginPadding(fallback: inset)
       // Cards whose visible edge sits inside their frame (an icon over a wider name) reach
@@ -378,26 +371,13 @@ public struct BlockRail<Content: View>: View {
     .horizontalPagingArrows(artwork: artworkHeight.map { (top: Metrics.focusPadding, height: $0) },
                             compact: isCapsules)
     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-    // Aligning to the cards lands a card edge at the inset instead of stopping mid-card.
-    // The system owns the deceleration.
-    .modifier(RailAlignment(isOn: !isCapsules, limit: snapLimit))
+    // No `.viewAligned`: on iPhone its default limit brakes a flick about five times harder
+    // (`decelerationRate` 0.990 for 0.998), and aligning pulls a slow drag back to where it
+    // began. A rail of wide cards runs and stops freely (Sasha, 2027-01-01: «магнит»).
     // Left / Right card by card when a card in it holds the keyboard (Mac).
     .keyboardFocusRail()
     // A long-pressed card (a collection's peek) grows past the rail's top edge.
     .modifier(ContextMenuLiftRoom())
-  }
-}
-
-private struct RailAlignment: ViewModifier {
-  let isOn: Bool
-  let limit: ViewAlignedScrollTargetBehavior.LimitBehavior
-
-  func body(content: Content) -> some View {
-    if isOn {
-      content.scrollTargetBehavior(.viewAligned(limitBehavior: limit))
-    } else {
-      content
-    }
   }
 }
 

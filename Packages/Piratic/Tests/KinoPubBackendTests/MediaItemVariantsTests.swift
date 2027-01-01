@@ -138,6 +138,15 @@ final class MediaItemVariantsTests: XCTestCase {
     XCTAssertEqual(sorted.map(\.id), [2, 3, 4, 1])
   }
 
+  /// Two directors: the shelf is the newest of both, a film they made together is one card,
+  /// and the first one's long list does not push the second one's out.
+  func testNewestFilmsOfTwoPeopleTogether() throws {
+    let first = try (0..<4).map { try item(id: 10 + $0, title: "A\($0)", year: 2010 - 2 * $0) }
+    let shared = try item(id: 30, title: "Вместе / Together", year: 2015)
+    let second = [try item(id: 20, title: "B0", year: 2020), shared, try item(id: 21, title: "B1", year: 2009)]
+    XCTAssertEqual((first + [shared] + second).newestFilms(4).map(\.id), [20, 30, 10, 21])
+  }
+
   // MARK: - 3D detection
 
   func testThreeDFromTypeAndSubtype() throws {
