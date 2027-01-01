@@ -19,6 +19,7 @@ final class TVScreenSaverViewController: UIViewController {
 
   private enum Motion {
     static let fade: TimeInterval = 1.6
+    static let enter: TimeInterval = 0.6
     static let leave: TimeInterval = 0.35
     static let growth: CGFloat = 1.08
   }
@@ -47,7 +48,6 @@ final class TVScreenSaverViewController: UIViewController {
     self.pace = pace
     super.init(nibName: nil, bundle: nil)
     modalPresentationStyle = .overFullScreen
-    modalTransitionStyle = .crossDissolve
     overrideUserInterfaceStyle = .dark
   }
 
@@ -63,6 +63,7 @@ final class TVScreenSaverViewController: UIViewController {
     shade.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     shade.frame = stage.bounds
     stage.addSubview(shade)
+    stage.alpha = 0
   }
 
   override func viewDidLayoutSubviews() {
@@ -73,6 +74,9 @@ final class TVScreenSaverViewController: UIViewController {
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
     onCoverage?(true)
+    UIView.animate(withDuration: Motion.enter, delay: 0, options: [.curveEaseInOut, .allowUserInteraction]) {
+      self.stage.alpha = 1
+    }
     UIApplication.shared.isIdleTimerDisabled = true
     // A swipe or an arrow: there is nowhere to go here, and that is the sign of a person.
     focusObserver = NotificationCenter.default.addObserver(

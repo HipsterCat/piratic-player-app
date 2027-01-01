@@ -162,7 +162,9 @@ public final class TVScreenSaver {
       self?.source?.coverageChanged(covers)
     }
     shown = controller
-    presenter.present(controller, animated: true)
+    // It fades in by itself: while UIKit animates a presentation it drops the remote's presses,
+    // and one made as the screen saver came was lost.
+    presenter.present(controller, animated: false)
   }
 
   /// The window's root while the page is all there is on screen: no sheet, menu, alert, player
