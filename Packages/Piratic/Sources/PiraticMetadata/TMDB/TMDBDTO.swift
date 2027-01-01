@@ -513,6 +513,14 @@ struct TMDBReleaseCountry: Codable, Sendable {
 struct TMDBReleaseDate: Codable, Sendable {
   let certification: String?
   let type: Int?
+  /// The festival, the service, the disc's format: «Toronto International Film Festival».
+  let note: String?
+  let releaseDate: String?
+
+  enum CodingKeys: String, CodingKey {
+    case certification, type, note
+    case releaseDate = "release_date"
+  }
 }
 
 struct TMDBContentRatings: Codable, Sendable {

@@ -877,6 +877,8 @@ enum MediaItemTVSections {
   /// A caption over the value that follows it: the rows of one item of the table.
   /// The «Кассовые сборы» card; its popup can be a table (`MediaItemTVPage`).
   static let boxOfficeSpecID = "box-office"
+  /// The film's release day; its popup lists every country's (`ReleaseDatesPopupContent`).
+  static let releaseSpecID = "release"
 
   private static func pair(_ id: String, _ caption: String, _ value: String) -> [TVPageInfoCard.Spec.Row] {
     [.init(id: "\(id).caption", text: caption, style: .caption), .init(id: id, text: value, style: .value)]
@@ -1192,6 +1194,12 @@ enum MediaItemTVSections {
                unbreakable(programme.networks))
         }
       }
+    } else if let date = input.metadata.releaseDate(in: ReleaseDates.country), !input.metadata.releases.isEmpty {
+      // The day, and every country's in the popup.
+      let caption = "MediaItem_Release".localized
+      specs.append(TVPageInfoCard.Spec(id: releaseSpecID, title: "MediaItem_ReleaseDates".localized, showsHeader: false,
+                                       opensInPopup: true,
+                                       rows: pair(releaseSpecID, caption, MediaItemInfoColumns.longDate(date))))
     } else if item.year > 0 {
       card("year", "Year".localized, String(item.year))
     }

@@ -5733,6 +5733,8 @@ struct MediaItemInfoColumns: View {
   var musicLinks: [ConcertMusic.Link] = []
   /// The lists the title is in: a counter that opens the page of them.
   var lists: TitleLists?
+  /// Whose release day «Релиз» names; its window switches it.
+  @AppStorage(WhereToWatchPreferences.countryKey) private var watchCountry = WhereToWatchPreferences.defaultCountry
 
   /// System preferred languages plus the app's second-subtitle choice — the set the
   /// Languages column keeps expanded by default.
@@ -5910,7 +5912,7 @@ struct MediaItemInfoColumns: View {
 
     // By its type too: before the details a series has no seasons yet.
     if !mediaItem.isEpisodic {
-      if let date = meta.releaseDate {
+      if let date = meta.releaseDate(in: ReleaseDates.country(stored: watchCountry)) {
         sections.append(InfoSection(id: "release", caption: "MediaItem_Release",
                                     values: [InfoValue(id: "release", title: Self.longDate(date))]))
       } else if mediaItem.year > 0 {
@@ -6194,7 +6196,8 @@ struct MediaItemInfoColumns: View {
         MediaItemAboutRows(title: mediaItem.displayTitle,
                            age: TitleAgeRating(metadata: externalMetadata, imdbID: imdbID),
                            lists: lists,
-                           sections: phoneSections)
+                           sections: phoneSections,
+                           releases: ReleaseDates(releases: externalMetadata.releases))
       } else {
         tagsAndLayout
       }
@@ -6305,6 +6308,7 @@ struct MediaItemInfoColumns: View {
       advisories: advisories,
       tags: tagValues,
       releaseSections: releaseCardSections,
+      releases: ReleaseDates(releases: externalMetadata.releases),
       detailSections: detailsCardSections,
       technicalSections: technicalSections,
       badges: aboutBadges,
@@ -8065,7 +8069,7 @@ struct MediaItemSynopsisPopupContent: View {
 
   private var releaseText: String? {
     if !item.isEpisodic {
-      return metadata.releaseDate.map { MediaItemInfoColumns.longDate($0) }
+      return metadata.releaseDate(in: ReleaseDates.country).map { MediaItemInfoColumns.longDate($0) }
     }
     guard let first = metadata.firstAirDate else { return nil }
     if first > Date() { return MediaItemInfoColumns.longDate(first) }

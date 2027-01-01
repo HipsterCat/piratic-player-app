@@ -489,6 +489,8 @@ struct MediaItemTVPage: View {
       if id == MediaItemTVSections.boxOfficeSpecID, FeatureFlags.boxOfficeTable,
          let money = input.metadata.resolvedBoxOffice {
         BoxOfficePopupTable(money: money)
+      } else if id == MediaItemTVSections.releaseSpecID {
+        ReleaseDatesPopupContent(dates: ReleaseDates(releases: input.metadata.releases))
       } else if let spec = fullSpec(id) {
         SpecPopupBody(spec: spec)
       }
