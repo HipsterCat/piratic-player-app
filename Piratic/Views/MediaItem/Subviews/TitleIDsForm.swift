@@ -766,7 +766,23 @@ final class TitleIDsModel {
     guard !text.isEmpty else { return true }
     let catalog = ServiceCatalog.shared
     var parsed = catalog.parse(text)
-    if parsed == nil, catalog.problem(text) != .notALink {
+    if parsed == nil, let page = ServiceCatalog.wikipediaPage(text), let baseURL = images.baseURL {
+      // An article goes in as its Wikidata item (Sasha 2027-01-01).
+      let item: String?
+      var problem = String(localized: "TitleIDs_PasteNotTitle \(Self.wikipedia)")
+      do {
+        item = try await ServiceCatalog.wikidataItem(ofWikipedia: page, baseURL: baseURL)
+      } catch {
+        item = nil
+        problem = String(localized: "TitleIDs_PasteNoAnswer \(Self.wikipedia)")
+      }
+      guard text == pasted.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
+      guard let item else {
+        pasteNote = PasteNote(text: problem, isError: true)
+        return false
+      }
+      parsed = ("wikidata", item)
+    } else if parsed == nil, catalog.problem(text) != .notALink {
       // A service the worker learned since the table was read (it is kept for a day).
       await catalog.refresh(baseURL: images.baseURL, force: true)
       guard text == pasted.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
@@ -790,6 +806,8 @@ final class TitleIDsModel {
                           : String(localized: "TitleIDs_PastePlaced \(name)"), isError: false)
     return true
   }
+
+  private static var wikipedia: String { String(localized: "TitleIDs_Wikipedia") }
 
   private static func problemText(_ problem: ServiceCatalog.LinkProblem) -> String {
     switch problem {

@@ -25,6 +25,8 @@ public final class WikidataSource: MetadataSource, Sendable {
   ]
 
   private let access: WikidataAccessProviding
+  /// Our worker, which knows the item of a title without an IMDb id (`programme`).
+  private let configuration: MetadataConfiguration?
   private let languageFallback: String
   private let client: MetadataHTTPClient
   private let cache: MetadataCache
@@ -37,10 +39,12 @@ public final class WikidataSource: MetadataSource, Sendable {
   private static let ttl: TimeInterval = 60 * 60 * 24 * 7
 
   public init(access: WikidataAccessProviding,
+              configuration: MetadataConfiguration? = nil,
               language: String = Locale.current.language.languageCode?.identifier ?? "ru",
               client: MetadataHTTPClient = MetadataHTTPClient(),
               cache: MetadataCache = MetadataCache()) {
     self.access = access
+    self.configuration = configuration
     self.languageFallback = language
     self.client = client
     self.cache = cache
@@ -52,6 +56,7 @@ public final class WikidataSource: MetadataSource, Sendable {
     meta.attribution.insert(.wikidata)
     guard let imdb = identity.imdb, imdb.hasPrefix("tt") else {
       meta.debugLog = [Self.debug("search", "(no imdb id on this title)", false, "Skipped — no IMDb id from kino.pub.")]
+      await addProgramme(identity: identity, item: nil, to: &meta)
       return meta
     }
 
@@ -65,6 +70,7 @@ public final class WikidataSource: MetadataSource, Sendable {
           let qid = found.query?.search.first?.title, qid.hasPrefix("Q") else {
       meta.debugLog = [Self.debug("search", searchURL.absoluteString, false,
                                   search == nil ? "No response." : "Wikidata does not know this IMDb id.")]
+      if search != nil { await addProgramme(identity: identity, item: nil, to: &meta) }
       return meta
     }
 
@@ -83,6 +89,8 @@ public final class WikidataSource: MetadataSource, Sendable {
                      Self.debug("entity", entityURL.absoluteString, true,
                                 String(data: entityData.prefix(64 * 1024), encoding: .utf8) ?? "")]
     Self.apply(entity, qid: qid, isSeries: identity.isSeries, language: language, to: &meta)
+    // Only a programme has a host (P371): a drama is not asked about.
+    if entity.claims?["P371"]?.isEmpty == false { await addProgramme(identity: identity, item: qid, to: &meta) }
     return meta
   }
 
@@ -174,6 +182,42 @@ public final class WikidataSource: MetadataSource, Sendable {
     add(.kitsu, string("P11495").map { "https://kitsu.app/anime/\($0)" })
     add(.wikidata, "https://www.wikidata.org/wiki/\(qid)")
     meta.externalLinks = links
+  }
+
+  // MARK: - TV programmes
+
+  /// The names behind the item's host, director and channels, and its years, from the worker.
+  /// `item` nil: the one the worker's title table holds for this title, if any.
+  private func addProgramme(identity: MediaIdentity, item: String?, to meta: inout TitleMetadata) async {
+    guard identity.isSeries, let base = configuration?.proxyBaseURL,
+          let url = Self.programmeURL(base: base, identity: identity, item: item, language: language) else { return }
+    let entry = await cache.deduped(key: "programme/\(identity.imdb ?? "-")/\(url.query ?? "")", ttl: Self.programmeTTL, serveStale: true) { [client] in
+      do {
+        return MetadataCache.Entry(payload: try await client.getData(url: url))
+      } catch MetadataError.httpStatus(404) {
+        return MetadataCache.Entry(payload: Data(), isNegative: true)
+      } catch {
+        return nil
+      }
+    }
+    guard let entry, !entry.isNegative, let facts = try? client.decode(ProgrammeFacts.self, from: entry.payload) else { return }
+    meta.debugLog.append(Self.debug("programme", url.absoluteString, true, String(data: entry.payload, encoding: .utf8) ?? ""))
+    if !facts.isEmpty { meta.programme = facts }
+  }
+
+  /// An item set in Title IDs shows the same day.
+  private static let programmeTTL: TimeInterval = 60 * 60 * 12
+
+  static func programmeURL(base: URL, identity: MediaIdentity, item: String?, language: String) -> URL? {
+    var items: [URLQueryItem] = []
+    if identity.kinopubId > 0 { items.append(URLQueryItem(name: "kinopub", value: String(identity.kinopubId))) }
+    if let tmdb = identity.linkedTMDB, tmdb.hasPrefix("tv/") { items.append(URLQueryItem(name: "tmdb", value: tmdb)) }
+    if let item { items.append(URLQueryItem(name: "wikidata", value: item)) }
+    guard !items.isEmpty else { return nil }
+    items.append(URLQueryItem(name: "lang", value: language == "ru" ? "ru" : "en"))
+    var components = URLComponents(url: base.appending(path: "v1/programme"), resolvingAgainstBaseURL: false)
+    components?.queryItems = items
+    return components?.url
   }
 
   // MARK: - HTTP

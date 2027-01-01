@@ -1172,7 +1172,22 @@ enum MediaItemTVSections {
         card("status", "MediaItem_Status".localized, status.localized)
       }
       if let years = SeriesFacts.years(item, input.metadata) {
-        card("year", "MediaItem_YearsAired".localized, years)
+        card("year", "MediaItem_YearsAired".localized,
+             (input.metadata.firstAirDate == nil ? input.metadata.programme?.years : nil) ?? years)
+      }
+      // A TV programme's host, director and channel, where nothing else names them (Wikidata).
+      if let programme = input.metadata.programme {
+        if !programme.hosts.isEmpty {
+          card("host", (programme.hosts.count == 1 ? "MediaItem_Host" : "MediaItem_Hosts").localized, unbreakable(programme.hosts))
+        }
+        if item.directorNames.isEmpty, !programme.directors.isEmpty {
+          card("director", (programme.directors.count == 1 ? "Person_Role_Director" : "MediaItem_Directors").localized,
+               unbreakable(programme.directors))
+        }
+        if input.metadata.productionCompanies.isEmpty, !programme.networks.isEmpty {
+          card("network", (programme.networks.count == 1 ? "SeasonInfo_Network" : "SeasonInfo_Networks").localized,
+               unbreakable(programme.networks))
+        }
       }
     } else if item.year > 0 {
       card("year", "Year".localized, String(item.year))

@@ -253,6 +253,7 @@ public final class ServiceCatalog: @unchecked Sendable {
 
   /// A pasted page → the service and the id to store, or nil. `only` keeps it to one service.
   public func parse(_ text: String, only: String? = nil) -> (source: String, value: String)? {
+    if only == nil, let bare = bareID(text) { return bare }
     guard let (url, host) = Self.link(text) else { return nil }
     var target = url.path.isEmpty ? "/" : url.path
     if let query = url.query, !query.isEmpty { target += "?" + query }
@@ -272,6 +273,44 @@ public final class ServiceCatalog: @unchecked Sendable {
       }
     }
     return nil
+  }
+
+  /// Ids whose form says whose they are, pasted with no address (Sasha 2027-01-01: «Q4306671» was
+  /// «не ссылка»). A plain number or a slug may be anyone's.
+  private static let bareForms: [(source: String, form: String)] = [
+    ("imdb", #"^tt\d{5,10}$"#), ("wikidata", #"^Q\d+$"#), ("tmdb", #"^(movie|tv)/\d+$"#),
+    ("yandex", #"^(ruw|enw|kin)\d{3,12}$"#), ("apple", #"^umc\.cmc\.[a-z0-9]+$"#),
+  ]
+
+  private func bareID(_ text: String) -> (source: String, value: String)? {
+    let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let source = Self.bareForms.first(where: {
+      typed.range(of: $0.form, options: [.regularExpression, .caseInsensitive]) != nil
+    })?.source, service(source) != nil else { return nil }
+    return valid(source, source == "wikidata" ? typed.uppercased() : typed.lowercased()).map { (source, $0) }
+  }
+
+  /// A Wikipedia article's address, in any language and on the mobile site. A title keeps the
+  /// article's Wikidata item, which the worker tells (`wikidataItem`).
+  public static func wikipediaPage(_ text: String) -> URL? {
+    guard let url = address(unwrapped(text)), let host = url.host?.lowercased(),
+          host.hasSuffix(".wikipedia.org"), host != "www.wikipedia.org" else { return nil }
+    return url
+  }
+
+  /// The Wikidata item of a Wikipedia article. Nil: the page has none, or it is a list of
+  /// namesakes. Throws when nobody answered.
+  public static func wikidataItem(ofWikipedia page: URL, baseURL: URL) async throws -> String? {
+    var components = URLComponents(url: baseURL.appending(path: "v1/wikidata"), resolvingAgainstBaseURL: false)
+    components?.queryItems = [URLQueryItem(name: "page", value: page.absoluteString)]
+    guard let url = components?.url else { return nil }
+    var request = URLRequest(url: url)
+    request.timeoutInterval = 15
+    let (data, response) = try await URLSession.shared.data(for: request)
+    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+    if status == 404 || status == 400 { return nil }
+    guard status == 200 else { throw URLError(.badServerResponse) }
+    return try JSONDecoder().decode([String: String].self, from: data)["wikidata"]
   }
 
   /// Why a pasted text is no title's page, to say so at once (Sasha 2026-12-23: a pasted link

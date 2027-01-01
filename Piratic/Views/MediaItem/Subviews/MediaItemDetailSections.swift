@@ -5924,6 +5924,10 @@ struct MediaItemInfoColumns: View {
       sections.append(InfoSection(id: "release", caption: "MediaItem_Release",
                                   values: [InfoValue(id: "release", title: release)]))
     }
+    if meta.firstAirDate == nil, let years = meta.programme?.years {
+      sections.append(InfoSection(id: "years-aired", caption: "MediaItem_YearsAired",
+                                  values: [InfoValue(id: "years-aired", title: years)]))
+    }
 
     if let upcoming = upcomingEpisodeSection {
       sections.append(upcoming)
@@ -5950,12 +5954,22 @@ struct MediaItemInfoColumns: View {
     let profile = mediaItem.presentation
     var sections: [InfoSection] = []
 
+    if let hosts = externalMetadata.programme?.hosts, !hosts.isEmpty {
+      sections.append(InfoSection(id: "credits-host",
+                                  caption: hosts.count == 1 ? "MediaItem_Host" : "MediaItem_Hosts",
+                                  values: [InfoValue(id: "credits-host", title: hosts.joined(separator: ", "))]))
+    }
+
     let authors = mediaItem.directorNames
     if !authors.isEmpty {
       sections.append(InfoSection(id: "credits-author",
                                   caption: profile.authorCaptionKey,
                                   values: [InfoValue(id: "credits-author",
                                                      title: authors.joined(separator: ", "))]))
+    } else if let directors = externalMetadata.programme?.directors, !directors.isEmpty {
+      sections.append(InfoSection(id: "credits-author",
+                                  caption: directors.count == 1 ? "Person_Role_Director" : "MediaItem_Directors",
+                                  values: [InfoValue(id: "credits-author", title: directors.joined(separator: ", "))]))
     }
 
     let people = mediaItem.castMembers
@@ -7915,6 +7929,8 @@ struct MediaItemSynopsisPopupContent: View {
         ? (companies.count == 1 ? "SeasonInfo_Network" : "SeasonInfo_Networks")
         : (companies.count == 1 ? "InfoSheet_Studio" : "Studios")
       rows.append(Fact(key, companies.map(\.name).joined(separator: ", "), companies: companies))
+    } else if item.isEpisodic, let networks = metadata.programme?.networks, !networks.isEmpty {
+      rows.append(Fact(networks.count == 1 ? "SeasonInfo_Network" : "SeasonInfo_Networks", networks.joined(separator: ", ")))
     }
     // A series' studios besides its network: TMDB lists five for South Park (Comedy
     // Central, MTV Entertainment Studios, South Park Studios…; Sasha, 2026-12-07). A film's
@@ -7935,12 +7951,19 @@ struct MediaItemSynopsisPopupContent: View {
     }
     if let release = releaseRow {
       rows.append(Fact(release.label, release.value))
+    } else if let years = metadata.programme?.years {
+      rows.append(Fact("MediaItem_YearsAired", years))
     }
     if item.isEpisodic, let status = SeriesFacts.statusKey(item, metadata) {
       rows.append(Fact("MediaItem_Status", status.localized))
     }
+    if let hosts = metadata.programme?.hosts, !hosts.isEmpty {
+      rows.append(Fact(hosts.count == 1 ? "MediaItem_Host" : "MediaItem_Hosts", hosts.joined(separator: ", ")))
+    }
     if !item.directorNames.isEmpty {
       rows.append(Fact(item.presentation.authorCaptionKey, item.directorNames.joined(separator: ", ")))
+    } else if let directors = metadata.programme?.directors, !directors.isEmpty {
+      rows.append(Fact(directors.count == 1 ? "Person_Role_Director" : "MediaItem_Directors", directors.joined(separator: ", ")))
     }
     if !item.castMembers.isEmpty {
       rows.append(Fact("Starring.short", item.castMembers.joined(separator: ", ")))
