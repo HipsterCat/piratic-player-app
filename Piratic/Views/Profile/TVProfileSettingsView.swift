@@ -739,7 +739,7 @@ private enum TVSettingsLab: String, CaseIterable, Identifiable, Hashable {
   }
 }
 
-/// Where metadata comes from — the tvOS rows of `DataSourcesAttributionView`.
+/// Where metadata comes from — the tvOS rows of `DataSourcesPage`.
 private enum TVDataSource: String, CaseIterable, Identifiable, Hashable {
   case tmdb
   case kinopoiskProxy
