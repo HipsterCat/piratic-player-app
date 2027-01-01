@@ -52,6 +52,8 @@ struct AboutView: View {
         } header: {
           AboutBannerHeader()
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            // The header is inset 10 pt from the rows' plate.
+            .padding(.horizontal, -10)
             .padding(.bottom, 12)
         } footer: {
           macButtons
@@ -74,7 +76,6 @@ struct AboutView: View {
 #endif
     }
     .formStyle(.grouped)
-    .platformNavigationTitle("About")
   }
 
   @ViewBuilder
@@ -238,6 +239,7 @@ struct AboutTextPage<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
     }
+    .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
   }
 }
 
