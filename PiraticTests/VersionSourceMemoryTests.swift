@@ -132,6 +132,21 @@ final class VersionSourceMemoryTests: XCTestCase {
     XCTAssertEqual(VersionSourceMemory.id(forSourceKey: "addon:org.example|a|7-film"), "addon:org.example|a")
   }
 
+  @MainActor
+  func testLampacEnglishSourceNamesAndAudio() throws {
+    let url = try XCTUnwrap(URL(string: "http://lampac.example/lite/x"))
+    let vidSrc = LampacBalancer(name: "VidSrc (ENG)", id: "vidsrc", url: url)
+    let movPi = LampacBalancer(name: "MovPI (eng) ", id: "movpi", url: url)
+    let kodik = LampacBalancer(name: "Kodik (Аниме)", id: "kodik", url: url)
+    XCTAssertEqual(LampacPlaybackSource.rowName(vidSrc), "VidSrc")
+    XCTAssertEqual(LampacPlaybackSource.rowName(movPi), "MovPI")
+    XCTAssertEqual(LampacPlaybackSource.rowName(kodik), "Kodik (Аниме)")
+    XCTAssertEqual(LampacPlaybackSource.openingVoice(nil, balancer: vidSrc)?.language, "Eng")
+    XCTAssertEqual(LampacPlaybackSource.openingVoice("По умолчанию", balancer: vidSrc)?.language, "Eng")
+    XCTAssertEqual(LampacPlaybackSource.openingVoice("Рус. Оригинальный", balancer: vidSrc)?.language, "Рус")
+    XCTAssertNil(LampacPlaybackSource.openingVoice(nil, balancer: kodik))
+  }
+
   /// A Russian series' rows (Sasha 2026-12-23): «Не требуется» and «Рус. Оригинальный» had
   /// become the names of Alloha, HDVB and Lift. The service names the row; its line has the studio.
   @MainActor

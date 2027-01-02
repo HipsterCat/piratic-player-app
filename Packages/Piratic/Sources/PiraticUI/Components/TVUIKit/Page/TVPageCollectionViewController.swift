@@ -989,20 +989,28 @@ public final class TVPageCollectionViewController: UIViewController {
   /// with the sidebar): the words stay inside it, the picture never does. The cell gets
   /// all of it from here so it never reads the scroll view.
   private func publishHeroBackdropGeometry() {
-    guard isViewLoaded, sections.first?.kind == .hero else { return }
+    guard isViewLoaded, let kind = sections.first?.kind, kind == .hero || kind == .masthead else { return }
     for cell in collectionView.visibleCells {
       if let hero = cell as? TVPageHeroCell { applyBackdropGeometry(to: hero) }
+      if let header = cell as? TVPageMastheadCell { applyPictureGeometry(to: header) }
     }
   }
 
+  /// How far the page stands from the screen's side edges.
+  private var screenMargins: (leading: CGFloat, trailing: CGFloat) {
+    guard let window = view.window else { return (0, 0) }
+    let page = view.convert(view.bounds, to: window)
+    return (max(page.minX, 0), max(window.bounds.maxX - page.maxX, 0))
+  }
+
+  private func applyPictureGeometry(to header: TVPageMastheadCell) {
+    let (leading, trailing) = screenMargins
+    header.applyPictureGeometry(pageWidth: collectionView.bounds.width + leading + trailing,
+                                topInset: collectionView.adjustedContentInset.top, leading: leading)
+  }
+
   private func applyBackdropGeometry(to hero: TVPageHeroCell) {
-    var leading: CGFloat = 0
-    var trailing: CGFloat = 0
-    if let window = view.window {
-      let page = view.convert(view.bounds, to: window)
-      leading = max(page.minX, 0)
-      trailing = max(window.bounds.maxX - page.maxX, 0)
-    }
+    let (leading, trailing) = screenMargins
     let bounds = collectionView.bounds
     hero.applyBackdropGeometry(pageSize: CGSize(width: bounds.width + leading + trailing, height: bounds.height),
                                topInset: collectionView.adjustedContentInset.top,
@@ -1168,6 +1176,7 @@ public final class TVPageCollectionViewController: UIViewController {
         return self.collectionView.cellForItem(at: top)
       }
       cell.configure(header)
+      self.applyPictureGeometry(to: cell)
     }
 
     let groupTitle = UICollectionView.CellRegistration<TVPageGroupTitleCell, TVPageItemID> {

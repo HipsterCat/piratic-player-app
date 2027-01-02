@@ -143,10 +143,12 @@ public struct LampacBalancer: Sendable, Equatable, Hashable {
   /// Asked for the title's own page there, which a person saved in Title IDs.
   public var hasOwnPage = false
 
+  public var isEnglishPlayer: Bool { Self.englishPlayers.contains(id) }
+
   /// Lampac's English players (its `Modules/OnlineENG`) build a link from any TMDB id: their
   /// check answers «found» without a look (`BaseENGController`: `if (checksearch) return
   /// "data-json="`), so being listed says nothing of the film (The Surgeon, 2027-01-01).
-  public var answersAnyID: Bool { Self.englishPlayers.contains(id) }
+  public var answersAnyID: Bool { isEnglishPlayer }
   private static let englishPlayers: Set<String> = [
     "autoembed", "hydraflix", "movpi", "playembed", "rgshows", "smashystream", "twoembed", "videasy", "vidlink", "vidsrc",
   ]

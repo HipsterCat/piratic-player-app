@@ -95,7 +95,8 @@ a count and stay plain text.
 
 **prd — Where to Watch artwork, Sasha, 2027-01-02.** Services with their own icons keep them when
 Lampac provides playback. Lampac's icon stands in for sources without their own artwork. Amazon Video
-uses the Prime Video logo. Apple TV and Apple TV Store share a single Apple TV card with their viewing options.
+uses the Prime Video logo. Apple TV, Apple TV+ and Apple TV Store share a single Apple TV card with their
+viewing options. Lampac's English sources show the language in the audio line.
 
 - **An aired episode Кинопаб lacks looks like any other** (Sasha, 2026-12-26): no lock, no «Ещё нет на
   Кинопабе». Кинопаб is one source of several: Select plays it from a connected source that has it, else

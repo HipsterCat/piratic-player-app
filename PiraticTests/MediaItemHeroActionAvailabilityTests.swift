@@ -84,14 +84,19 @@ final class MediaItemHeroActionAvailabilityTests: XCTestCase {
                            kinds: [.rent, .buy], countries: ["US", "CA"], price: "$19.99", url: storeURL)
     let subscription = WatchOffer(provider: WatchProvider(id: "350", name: "Apple TV"),
                                   kinds: [.flatrate], countries: ["US", "GB"])
-    let offers = WhereToWatchPreferences.row([store, subscription], online: [:], onlineProviders: [])
+    let plus = WatchOffer(provider: WatchProvider(id: "351", name: "Apple TV+"),
+                          kinds: [.flatrate], countries: ["FR"])
+    let offers = WhereToWatchPreferences.row([store, subscription, plus], online: [:], onlineProviders: [])
     XCTAssertEqual(offers.count, 1)
     XCTAssertEqual(offers.first?.provider.name, "Apple TV")
     XCTAssertEqual(offers.first?.kinds, [.flatrate, .rent, .buy])
-    XCTAssertEqual(offers.first?.countries, ["US", "GB", "CA"])
+    XCTAssertEqual(offers.first?.countries, ["US", "GB", "CA", "FR"])
     XCTAssertEqual(offers.first?.price, "$19.99")
     XCTAssertEqual(offers.first?.url, storeURL)
     XCTAssertEqual(WhereToWatchPreferences.mergingBrands([store]), [store])
+    let standalonePlus = WhereToWatchPreferences.mergingBrands([plus])
+    XCTAssertEqual(standalonePlus.map(\.provider.name), ["Apple TV"])
+    XCTAssertEqual(standalonePlus.map(\.id), ["351"])
   }
 
   func testAnotherServiceKeepsItsOwnLogo() {
