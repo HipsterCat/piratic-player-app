@@ -813,6 +813,23 @@ final class SearchSuggestionTests: XCTestCase {
     XCTAssertEqual(SearchSuggestion.adding(later, to: shown).map(\.id), [.kinopub(3), .tmdb("movie/9")])
   }
 
+  /// TMDB knows which of the namesakes is out now; a name only begun needs no such order.
+  func testExactNameWaitsForTMDBsOrder() {
+    let rows = [kinopub(1, "Спасатели Малибу / Baywatch (1989)", type: "serial")]
+    XCTAssertTrue(SearchSuggestion.waitsForTMDB(rows, for: "спасатели малибу"))
+    XCTAssertTrue(SearchSuggestion.waitsForTMDB(rows, for: "baywatch"))
+    XCTAssertFalse(SearchSuggestion.waitsForTMDB(rows, for: "спасатели"))
+  }
+
+  func testNamesakesStandInTMDBsOrderThenKinopubsOwn() {
+    let name = "Спасатели Малибу"
+    let rows = SearchSuggestion.together(
+      tmdb: [tmdb("tv/248172", name, year: 2027), tmdb("tv/4386", name, year: 1989), tmdb("movie/1", "\(name) 2", year: 2020)],
+      kinopub: [kinopub(1, "\(name) (1989)", type: "serial"), kinopub(2, "\(name) (1975)")],
+      for: "спасатели малибу")
+    XCTAssertEqual(rows.map(\.id), [.tmdb("tv/248172"), .tmdb("tv/4386"), .kinopub(2), .tmdb("movie/1")])
+  }
+
   /// kino.pub's answer to «матрца» (2027-01-01): only what is a typing error away.
   func testSimilarNamesForgiveATypingError() {
     let rows = [kinopub(113, "Матрица / The Matrix (1999)"), kinopub(5, "Мата / Mata (2026)"),
