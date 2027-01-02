@@ -441,7 +441,7 @@ enum RatingSources {
   }
 
   private static func relayed(_ all: [ExternalRating], metadata: TitleMetadata = TitleMetadata(),
-                              title: TitleSearch? = nil) -> [Score] {
+                              title: TitleSearch? = nil, withLinks: Bool = true) -> [Score] {
     // Kinopoisk's world critics are Rotten Tomatoes' critics copied, sometimes behind (Sasha,
     // 2026-11-29): with Rotten Tomatoes' own score they are not a second source.
     let kept = all.filter { !isRejected($0, metadata) }
@@ -542,7 +542,7 @@ enum RatingSources {
         label = name
       }
       var tile = score(id: name, logo: logo, value: rating.score10, votes: rating.votes,
-                       url: relayedURL(rating) ?? serviceURL(rating.kind, metadata: metadata, title: title),
+                       url: withLinks ? relayedURL(rating) ?? serviceURL(rating.kind, metadata: metadata, title: title) : nil,
                        known: false)
       tile?.label = label
       tile?.reviews = rating.reviews
@@ -562,7 +562,7 @@ enum RatingSources {
     // synopsis line would read as Kinopoisk's own score.
     // Metacritic's users too: their mark is the Metascore's, and two of it read as one score twice.
     relayed(metadata.externalRatings.filter { ![.kinopoiskCritics, .kinopoiskCriticsRussia, .rogerEbert, .filmRuCritics, .metacriticUser].contains($0.kind) },
-            metadata: metadata)
+            metadata: metadata, withLinks: false)
       .compactMap { score in
         score.value.map { MediaScores.Extra(source: score.logo, score: $0, votes: score.votes) }
       }
@@ -8012,7 +8012,8 @@ struct MediaItemSynopsisPopupContent: View {
     // Who it is on (a series' networks: Netflix, HBO) or who made it (a film's studios),
     // as TMDB names them (Sasha, 2026-12-06: the sheet should carry what we know).
     let all = TitleCompany.companies(metadata, isSeries: item.isEpisodic)
-    let companies = item.isEpisodic ? all.filter(\.isNetwork).map(\.company) : metadata.productionCompanies
+    let companies = (item.isEpisodic ? all.filter(\.isNetwork).map(\.company) : metadata.productionCompanies)
+      .map { $0.withChosenLogo(isNetwork: item.isEpisodic) }
     if !companies.isEmpty {
       let key = item.isEpisodic
         ? (companies.count == 1 ? "SeasonInfo_Network" : "SeasonInfo_Networks")
@@ -8025,7 +8026,7 @@ struct MediaItemSynopsisPopupContent: View {
     // Central, MTV Entertainment Studios, South Park Studios…; Sasha, 2026-12-07). A film's
     // are the row above already.
     if item.isEpisodic {
-      let studios = all.filter { !$0.isNetwork }.map(\.company)
+      let studios = all.filter { !$0.isNetwork }.map { $0.company.withChosenLogo(isNetwork: false) }
       if !studios.isEmpty {
         rows.append(Fact(studios.count == 1 ? "InfoSheet_Studio" : "Studios",
                          studios.map(\.name).joined(separator: ", "), companies: studios))

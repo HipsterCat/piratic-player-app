@@ -263,6 +263,23 @@ own (`MacTitleToolbarItems`), the menu draws from plain values (`TitleMenuState`
 the menu starts to open, not only after the 1.5 s: opened early it held Share alone. A submenu cannot be filled as it
 opens: SwiftUI builds it with the toolbar. The page's opening stalls did not get shorter.
 
+### Tab switches (`-PIRATICSwitchTabs`, Debug)
+
+`-PIRATICOpenTMDB "tv/1399:2011:Game of Thrones" -PIRATICSwitchTabs library,home,search,home`
+opens a title page, then from 16 s after launch switches tabs every 8 s and logs a `perf tabs`
+line for each: the stall and what ran again (`home.body`, `page.body`, `hero.body`,
+`scores.line`: times the title page read its scores). On a busy Mac the stalls swing by
+hundreds of ms between equal runs; compare the counts.
+
+iPhone 17 Pro Max, iOS 27.4, Debug from Xcode (iphone_run.trace, 2027-01-01), then the
+simulator before and after: a switch with a title page open read the scores up to 94 times,
+now 3-12, and ran Home 4-7 times, now 2-3; opening tv/1399 read them about 500 times, now
+21-27. Stall times showed no difference above the noise, so the gain in ms is unmeasured until
+the phone is recorded again. The first `AVPlayerViewController` of a run waited ~300 ms for
+VisionKit's first answer on the main thread; `PiraticApp` asks for it in the background.
+Xcode's Thread Performance Checker took two thirds of the background CPU in that recording;
+it is off in the scheme (Run › Diagnostics turns it back on).
+
 ## 5a′. Artwork network requests per launch
 
 Every artwork request that leaves the device (picture bytes, colour `HEAD`s, language

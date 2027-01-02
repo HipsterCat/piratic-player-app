@@ -14,10 +14,24 @@ import PiraticUI
 /// A plus, then a checkmark. The bell is a series' own: new episodes (Sasha, 2026-12-23).
 struct FollowTopicButton: View {
   let topic: TopicFollow
+  var inToolbar = false
   @ObservedObject private var store = TopicFollowStore.shared
 
   var body: some View {
     let isFollowed = store.contains(topic)
+    Group {
+      if inToolbar {
+        button(isFollowed: isFollowed)
+      } else {
+        button(isFollowed: isFollowed)
+          .modifier(LibraryFilterGlassStyle(isProminent: !isFollowed))
+      }
+    }
+    .sensoryFeedback(.selection, trigger: isFollowed)
+    .accessibilityIdentifier("piratic.follow-topic")
+  }
+
+  private func button(isFollowed: Bool) -> some View {
     Button {
       let current = store.current(topic)
       if store.toggle(topic) {
@@ -33,9 +47,6 @@ struct FollowTopicButton: View {
         .contentTransition(.opacity)
     }
     .fixedSize()
-    .modifier(LibraryFilterGlassStyle(isProminent: !isFollowed))
-    .sensoryFeedback(.selection, trigger: isFollowed)
-    .accessibilityIdentifier("piratic.follow-topic")
   }
 }
 
@@ -43,21 +54,31 @@ struct FollowTopicButton: View {
 /// menus with something to do in them (Sasha, 2026-12-23).
 struct GoToMenu: View {
   let links: [(name: String, url: URL)]
+  /// The admin's «Картинки». With something to do in it the menu is «…».
+  var onEditPictures: (() -> Void)?
   @Environment(\.openURL) private var openURL
 
   var body: some View {
     Menu {
+      if let onEditPictures {
+        Button("Pictures", systemImage: "photo.on.rectangle", action: onEditPictures)
+          .accessibilityIdentifier("piratic.page-art.open")
+      }
       Section("Go To") {
         ForEach(links, id: \.name) { link in
           Button(link.name) { openURL(link.url) }
         }
       }
     } label: {
-      Label("Go To", systemImage: "arrow.up.forward")
+      if onEditPictures == nil {
+        Label("Go To", systemImage: "arrow.up.forward")
+      } else {
+        Label("SectionMenuMore", systemImage: "ellipsis")
+      }
     }
 #if os(macOS)
     .menuIndicator(.hidden)
-    .help("Go To")
+    .help(onEditPictures == nil ? "Go To" : "SectionMenuMore")
 #endif
     .accessibilityIdentifier("piratic.go-to")
   }
@@ -110,7 +131,7 @@ struct FollowedTopicsRails: View {
           ForEach(companies) { topic in
             if let hub = topic.hub {
               NavigationLink(value: Route.hub(hub)) {
-                CompanyTile(company: ProductionCompany(name: topic.name, logoURL: topic.pictureURL,
+                CompanyTile(company: ProductionCompany(name: topic.name, logoURL: topic.pictureURL, tmdbID: topic.tmdbID,
                                                        studioID: topic.studioID),
                             isNetwork: topic.kind == .network)
               }

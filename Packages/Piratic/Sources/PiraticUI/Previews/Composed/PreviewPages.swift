@@ -97,6 +97,7 @@ enum PreviewCatalog {
     return pieces + pages
 #else
     return pieces + [Entry("reviews", 1100, 240) { PreviewReviews(inset: 40) },
+                     Entry("capsules", 900, 180) { NavigationStack { PreviewCapsules(inset: 40).padding(.vertical, 24) } },
                      Entry("theme-picker", 560, 130) { PreviewThemePicker() }] + pages
 #endif
   }

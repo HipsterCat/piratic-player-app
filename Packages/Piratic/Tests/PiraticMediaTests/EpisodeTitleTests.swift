@@ -18,6 +18,22 @@ final class EpisodeTitleTests: XCTestCase {
     }
   }
 
+  /// «Дар» 1x10 in «Календарь» was called «10화», TheTVDB's Korean "episode 10" (Sasha,
+  /// 2027-01-02). The rest is what TMDB answers in each of its languages.
+  func testANumberSpelledOutInAnotherLanguageIsNotAName() {
+    for title in ["10화", "제10화", "제 10 회", "에피소드 10", "第10話", "第１０話", "第 12 集", "第十二集", "エピソード10",
+                  "ตอนที่ 10", "Episodio 12", "Épisode 12", "Folge 12", "12. Bölüm", "Odcinek 12", "Aflevering 12", "Avsnitt 12",
+                  "Afsnit 12", "Jakso 12", "12. epizoda", "Epizóda 12", "12. epizód", "Episodul 12", "Επεισόδιο 12", "Епизод 12",
+                  "Епизода 12", "פרק 12", "الحلقة 12", "\u{202B}قسمت 12", "Epizodas 12", "12. sērija", "Epızod 12", "Episodi 12"] {
+      XCTAssertNil(EpisodeTitle.meaningful(title), title)
+      XCTAssertNil(EpisodeTitle.meaningful(title.decomposedStringWithCanonicalMapping), "\(title), decomposed")
+    }
+    for title in ["믿음의 야구", "돌멩이의 난", "1회용 사랑", "10화 약속", "第10話 約束", "一期一会", "Folge mir"] {
+      XCTAssertEqual(EpisodeTitle.meaningful(title), title)
+    }
+    XCTAssertEqual(EpisodeText(season: nil, number: 10, name: "10화").listItem(language: .ru), "10 серия")
+  }
+
   /// TMDB's «Слово пацана»: the first letter is a Latin C, spelled as an escape because the
   /// two look the same here.
   func testALatinLookalikeLetterDoesNotMakeAName() {

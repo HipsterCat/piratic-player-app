@@ -150,6 +150,28 @@ struct PreviewReviews: View {
     }
   }
 }
+
+/// Two lines of capsules, «Детективы» as under the pointer.
+struct PreviewCapsules: View {
+  let inset: CGFloat
+  private let lines = [["😂 Комедии", "🛸 Фантастика", "🕵️ Детективы", "❤️ Мелодрамы", "🐉 Фэнтези"],
+                       ["🎭 Драмы", "🦈 Триллеры", "💥 Боевики", "👻 Ужасы", "🗺️ Приключения"]]
+
+  var body: some View {
+    BlockRail(inset: inset, spacing: 10, isCapsules: true) {
+      VStack(alignment: .leading, spacing: 12) {
+        ForEach(lines, id: \.self) { line in
+          HStack(spacing: 10) {
+            ForEach(line, id: \.self) { title in
+              MediaCapsuleLink(capsule: .init(id: title, title: title, image: nil, destination: title),
+                               startsHovered: title.hasSuffix("Детективы"))
+            }
+          }
+        }
+      }
+    }
+  }
+}
 #endif
 
 /// The top of a title page: its picture, and over it the name, scores, badges and buttons.

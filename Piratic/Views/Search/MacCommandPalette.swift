@@ -102,6 +102,11 @@ final class MacCommandPalette {
   @ObservationIgnored private weak var previousResponder: NSResponder?
   /// The panel as laid out: a press outside it closes it.
   @ObservationIgnored weak var surface: NSView?
+  /// The field as last put into a window. Kept here because a panel opened again while it is
+  /// still fading out is the same view: nothing in it is told of the second opening.
+  @ObservationIgnored private weak var field: NSTextField?
+  /// Keys pressed between ⌘K and the panel's first frame, for the field to get in their order.
+  @ObservationIgnored private var early: [NSEvent] = []
   /// Where the pointer lay when the rows last changed by themselves: one that has not moved
   /// since chooses nothing.
   @ObservationIgnored private var pointerAtRest = NSPoint.zero
@@ -158,25 +163,50 @@ final class MacCommandPalette {
     TitleSearch.shared.loadTrending()
     // A field's editor belongs to whichever field is edited: the field is what to go back to.
     let responder = window?.firstResponder
-    previousResponder = (responder as? NSTextView)?.isFieldEditor == true
+    let edited = (responder as? NSTextView)?.isFieldEditor == true
       ? (responder as? NSTextView)?.delegate as? NSResponder : responder
+    if edited == nil || edited !== field { previousResponder = edited }
     query = ""
     scope = .all
     picked = nil
     scrollTarget = nil
     restPointer()
     isOpen = true
+    focusField()
   }
 
   func close() {
     guard isOpen else { return }
     isOpen = false
+    early = []
     query = ""
-    // After the field has left the window, or its going would take the focus again.
-    DispatchQueue.main.async { [weak self] in
-      guard let self, !isOpen, let window, let responder = previousResponder else { return }
-      if (responder as? NSView).map({ $0.window === window }) ?? true { window.makeFirstResponder(responder) }
+    // At once: the field stays in the window while the panel fades, and a later hand-over
+    // would take the focus from a panel opened again meanwhile.
+    guard let window else { return }
+    let previous = previousResponder.flatMap { responder in
+      (responder as? NSView).map { $0.window === window } ?? true ? responder : nil
     }
+    window.makeFirstResponder(previous)
+  }
+
+  func fieldArrived(_ field: NSTextField) {
+    self.field = field
+    guard focusField() else { return }
+    // Ahead of whatever has been pressed since.
+    for event in early.reversed() { NSApp.postEvent(event, atStart: true) }
+    early = []
+  }
+
+  /// Puts the keyboard into the open panel's field; false while there is no field yet.
+  @discardableResult
+  private func focusField() -> Bool {
+    guard isOpen, let window, let field, field.window === window else { return false }
+    if field.currentEditor() == nil {
+      window.makeFirstResponder(field)
+      // Focus selects the whole text; the caret belongs after it.
+      field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
+    }
+    return field.currentEditor() != nil
   }
 
   // MARK: Keys and mouse
@@ -194,7 +224,13 @@ final class MacCommandPalette {
       if isOpen { close() } else { open() }
       return true
     }
-    guard isOpen, (window?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
+    guard isOpen else { return false }
+    // Every key, so that no letter goes past the field whatever took the focus.
+    guard focusField() else {
+      early.append(event)
+      return true
+    }
+    guard (window?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
     switch (event.keyCode, modifiers) {
     case (53, []):  // Escape: the text first, then the panel, as Spotlight's
       if query.isEmpty { close() } else { query = "" }
