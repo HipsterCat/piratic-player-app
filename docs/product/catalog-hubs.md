@@ -30,6 +30,12 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   series' own.
 - **prd** — A studio's plate fills the top of the screen, under the bar and the clock. Its name stands
   there until the logo comes, or instead of it.
+- **prd** — A collection opens with the same header as these pages, a picture on top (Sasha, 2027-01-02):
+  Кинопаб's collections and the lists of TMDB, Trakt and Иви somebody put together, not charts or a
+  service's whole catalogue (`CollectionSource`). Under the name: what it is, how many titles, its
+  subscribers and views. `PagePictureHeader` draws it for tags, collections and companies.
+- **idea** — Its picture: TMDB's own for a franchise, else the first title's in the curator's order; it
+  does not change with the sort. On Apple TV it stands behind the header's right side.
 - **prd** — A company with no logo is named once, on the plate: no big name under it. «Подписаться»
   stands under the name on a narrow page; a wide one keeps it at the name's side, which is Claude's
   choice (Sasha, 2026-12-30).

@@ -408,9 +408,11 @@ public final class CatalogTitlesClient: Sendable {
     public let name: String?
     /// How many titles TMDB counts in a list of its own (`total_results`).
     public let totalResults: Int?
+    /// The list's own wide picture (a TMDB franchise has one).
+    public let backdropURL: URL?
 
     public init(titles: [ListTitle], itemCount: Int? = nil, watchers: Int? = nil, views: Int? = nil,
-                isLast: Bool, name: String? = nil, totalResults: Int? = nil) {
+                isLast: Bool, name: String? = nil, totalResults: Int? = nil, backdropURL: URL? = nil) {
       self.titles = titles
       self.itemCount = itemCount
       self.watchers = watchers
@@ -418,6 +420,7 @@ public final class CatalogTitlesClient: Sendable {
       self.isLast = isLast
       self.name = name
       self.totalResults = totalResults
+      self.backdropURL = backdropURL
     }
   }
 
@@ -475,7 +478,9 @@ public final class CatalogTitlesClient: Sendable {
     let isLast = counts?.total_pages.map { page >= min($0, Self.lastListPage) } ?? (titles.count < 20)
     return ListPage(titles: titles, itemCount: counts?.item_count, watchers: counts?.watchers, views: counts?.views,
                     isLast: isLast, name: counts?.list?.name.flatMap { $0.isEmpty ? nil : $0 },
-                    totalResults: counts?.total_results)
+                    totalResults: counts?.total_results,
+                    backdropURL: TMDBImageURL.url(path: counts?.list?.backdrop_path, size: .backdropW1920,
+                                                  proxyBase: configuration.proxyBaseURL))
   }
 
   /// A studio or a TV network, as much as the header of its page says.
@@ -531,7 +536,10 @@ public final class CatalogTitlesClient: Sendable {
     let total_results: Int?
     let list: Named?
 
-    struct Named: Decodable { let name: String? }
+    struct Named: Decodable {
+      let name: String?
+      let backdrop_path: String?
+    }
   }
 
   /// What our row (piratic-watch src/rows.js) says of a title beyond its name: enough to draw
