@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "app-ios-molotov-tv.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

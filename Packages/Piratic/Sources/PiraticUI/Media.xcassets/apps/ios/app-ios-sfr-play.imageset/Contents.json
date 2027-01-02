@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "app-ios-sfr-play.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
