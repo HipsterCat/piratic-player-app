@@ -34,6 +34,8 @@ public struct WideHeroStage: Equatable, Sendable {
   public let picture: CGSize
   /// An iPhone on its side: the hero is the screen's height.
   public let isPhone: Bool
+  /// What the iPhone's tab bar covers at the foot: the banner's words and dots stand above it.
+  public var footInset: CGFloat = 0
 
   /// Narrower screens keep the hero they have: a full-screen window on a 16:9 display is
   /// 1.8 once the menu bar is off it.
@@ -127,19 +129,22 @@ public struct WideHeroStagePicture: View {
   let stage: WideHeroStage
   let height: CGFloat
   let gallery: Namespace.ID?
+  let isUnderVideo: Bool
   let onLoaded: (() -> Void)?
   let onFailed: (() -> Void)?
   let onMissing: (() -> Void)?
   let onGaveUp: (() -> Void)?
-  @State private var measured: ArtworkColors?
+  @State private var measured: ArtworkColors.RGB?
 
   public init(urls: [URL], stage: WideHeroStage, height: CGFloat, gallery: Namespace.ID? = nil,
+              isUnderVideo: Bool = false,
               onLoaded: (() -> Void)? = nil, onFailed: (() -> Void)? = nil,
               onMissing: (() -> Void)? = nil, onGaveUp: (() -> Void)? = nil) {
     self.urls = urls
     self.stage = stage
     self.height = height
     self.gallery = gallery
+    self.isUnderVideo = isUnderVideo
     self.onLoaded = onLoaded
     self.onFailed = onFailed
     self.onMissing = onMissing
@@ -147,29 +152,48 @@ public struct WideHeroStagePicture: View {
   }
 
   public var body: some View {
-    let colors = measured ?? urls.lazy.compactMap { Artwork.colors(for: $0) }.first
+    let colour = measured ?? urls.lazy.compactMap { Artwork.colors(for: $0) }.first.map(Self.leadingSide)
     ZStack(alignment: .top) {
-      Color.black
-      if let colors {
-        Self.plate(colors).transition(.opacity)
+      if let colour {
+        Self.plate(colour).transition(.opacity)
+      } else if gallery == nil {
+        // The title page has its own wash under a picture still on its way.
+        Color.black
       }
       FallbackRemoteImage(urls: urls, contentMode: .fill, size: stage.picture,
                           resizeMode: .fillTop, paintsFromMemory: true, fadesInFetched: true,
                           onLoaded: onLoaded, onFailed: onFailed, onMissing: onMissing, onGaveUp: onGaveUp,
-                          onImage: { measured = ArtworkColors(measuring: $0) ?? measured })
+                          onImage: { measured = Self.leadingStrip(of: $0) ?? measured })
         .galleryBackdropAway(in: gallery)
         .galleryBackdropSource(in: gallery)
         .modifier(WideHeroStageMask(stage: stage, height: height))
+        // A trailer over it is as see-through at the round edge as the still: the star of
+        // «Барби» stood in the trailer's sky. Gone once the trailer is in, back at once.
+        .opacity(isUnderVideo ? 0 : 1)
+        .animation(isUnderVideo ? .easeInOut(duration: 0.4).delay(0.3) : .easeInOut(duration: 0.3),
+                   value: isUnderVideo)
     }
     .frame(width: stage.band.width, height: height)
     .clipped()
-    .animation(.easeInOut(duration: 0.3), value: colors)
+    .animation(.easeInOut(duration: 0.3), value: colour)
     .accessibilityHidden(true)
   }
 
-  /// The average of the picture's leading side, dark enough for white words on any picture.
-  static func plate(_ colors: ArtworkColors) -> Color {
-    let mean = ArtworkColors.RGB.average([colors.topLeading, colors.bottomLeading])
+  /// What the picture fades out of: the average of its leading quarter. Its whole leading
+  /// half mixed the sky of «Барби» with the pink star into grey.
+  static func leadingStrip(of image: CGImage) -> ArtworkColors.RGB? {
+    image.cropping(to: CGRect(x: 0, y: 0, width: image.width / 4, height: image.height))
+      .flatMap { ArtworkColors(measuring: $0) }
+      .map { .average([$0.topLeading, $0.topTrailing, $0.bottomLeading, $0.bottomTrailing]) }
+  }
+
+  /// The same from the worker's four colours, until the picture is in.
+  static func leadingSide(_ colors: ArtworkColors) -> ArtworkColors.RGB {
+    .average([colors.topLeading, colors.bottomLeading])
+  }
+
+  /// That colour, dark enough for white words on any picture.
+  static func plate(_ mean: ArtworkColors.RGB) -> Color {
     let dim = min(1, plateLuminance / max(mean.luminance, 0.001))
     return Color(.sRGB, red: mean.red * dim, green: mean.green * dim, blue: mean.blue * dim)
   }

@@ -461,7 +461,7 @@ public struct HomeHeroCarousel: View {
                            if pendingPlayID == nil { step(1, animated: false) }
                          },
                          onSelect: { go(to: $0) })
-          .padding(.bottom, Metrics.dotsBottom)
+          .padding(.bottom, Metrics.dotsBottom + (stage?.footInset ?? 0))
           // Centred in the part of the banner that is seen: the iPad's sidebar covers
           // its leading edge, and the Apple TV app centres them beside it (Sasha, 2026-12-09).
           .padding(.leading, pageMargins?.coveredLeading ?? 0)
@@ -750,7 +750,7 @@ public struct HomeHeroCarousel: View {
   private func wordsBlock(_ feature: HomeHeroFeature) -> some View {
     if feature.card.isHeroTitle {
       HeroWordsLayout(isCompact: isCompact, reservesDots: features.count > 1, sideInset: sideInset,
-                      poster: stagePoster(feature.card)) {
+                      footInset: stage?.footInset ?? 0, poster: stagePoster(feature.card)) {
         mark(feature)
       } meta: {
         metaLine(feature.card)
@@ -995,6 +995,9 @@ struct HeroWordsLayout<Mark: View, Meta: View, Buttons: View>: View {
   /// More than one title: the dots run under the buttons, and the words keep clear of them.
   let reservesDots: Bool
   let sideInset: CGFloat
+  /// Under the words on top of their own inset: an iPhone's tab bar over a hero as tall as
+  /// its screen (`WideHeroStage.footInset`).
+  var footInset: CGFloat = 0
   /// Beside the words, on a screen wider than the picture (`WideHeroStyle.wholeWithPoster`).
   var poster: WideHeroPoster? = nil
   @ViewBuilder let mark: Mark
@@ -1021,7 +1024,7 @@ struct HeroWordsLayout<Mark: View, Meta: View, Buttons: View>: View {
     // them (`PageMargins`); the picture still runs under both.
     .padding(.leading, pageMargins?.leading ?? sideInset)
     .padding(.trailing, pageMargins?.trailing ?? sideInset)
-    .padding(.bottom, reservesDots ? HomeHeroCarousel.Metrics.dotsReserve : HomeHeroCarousel.Metrics.bottomInset)
+    .padding(.bottom, footInset + (reservesDots ? HomeHeroCarousel.Metrics.dotsReserve : HomeHeroCarousel.Metrics.bottomInset))
   }
 
   private var words: some View {
@@ -1693,7 +1696,7 @@ private struct HeroPagePicture: View {
   @ViewBuilder
   private var picture: some View {
     if let stage {
-      WideHeroStagePicture(urls: feature.backdropCandidates, stage: stage, height: height,
+      WideHeroStagePicture(urls: feature.backdropCandidates, stage: stage, height: height, isUnderVideo: underVideo,
                            onLoaded: onReady, onFailed: onReady)
     } else {
       fillingPicture

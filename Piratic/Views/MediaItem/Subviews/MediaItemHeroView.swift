@@ -2835,6 +2835,7 @@ struct MediaItemHeroView: View {
   /// The whole still at the trailing side, on its own colour (`WideHeroStage`).
   private func stagePicture(_ stage: WideHeroStage, height: CGFloat) -> some View {
     WideHeroStagePicture(urls: backdropCandidates, stage: stage, height: height, gallery: pictureGallery,
+                         isUnderVideo: isTrailerShowing,
                          onLoaded: { noteBackdrop(loaded: true) },
                          onFailed: { noteBackdrop(loaded: false) },
                          onMissing: { noteBackdropMissing() },

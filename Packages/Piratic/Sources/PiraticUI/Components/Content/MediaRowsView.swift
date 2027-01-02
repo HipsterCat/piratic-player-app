@@ -745,8 +745,10 @@ public struct MediaRowsView: View {
     guard wideHeroStyle != .cropped else { return nil }
     let isPhone = WideHeroStage.isPhoneDevice
     guard isPhone || (pageMargins?.coveredLeading ?? 0) < 40 else { return nil }
-    return WideHeroStage(width: containerWidth, screen: containerHeight + barInsets.top + barInsets.bottom,
-                         isPhone: isPhone)
+    var stage = WideHeroStage(width: containerWidth, screen: containerHeight + barInsets.top + barInsets.bottom,
+                              isPhone: isPhone)
+    if isPhone { stage?.footInset = barInsets.bottom }
+    return stage
   }
 #endif
 
