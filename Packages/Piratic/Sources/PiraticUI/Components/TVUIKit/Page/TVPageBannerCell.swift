@@ -485,13 +485,13 @@ final class TVPageBannerCell: UICollectionViewCell {
         group.addArrangedSubview(mark)
 
         if !item.displayScore.isEmpty {
-          let number = UILabel()
+          let number = TVScoreNumberLabel()
           number.tag = 100
           number.font = roundedScoreFont
           number.adjustsFontForContentSizeCategory = true
           // White on the dark cells; the Home hero with no picture stands on a light page.
           number.textColor = .label
-          number.text = item.displayScore
+          number.show(item.displayScore, scale: item.scale)
           group.addArrangedSubview(number)
         }
 
@@ -1094,6 +1094,31 @@ private final class GradientView: UIView {
   var endPoint: CGPoint {
     get { gradient.endPoint }
     set { gradient.endPoint = newValue }
+  }
+}
+
+/// A score's digits with a smaller «/5» after them where the source counts to five.
+/// `textColor` paints a whole label, so the scale gets its own ink back after every change.
+final class TVScoreNumberLabel: UILabel {
+  private var number = ""
+  private var scale: String?
+
+  func show(_ number: String, scale: String?) {
+    self.number = number
+    self.scale = scale
+    text = number
+    applyScale()
+  }
+
+  override var textColor: UIColor! {
+    didSet { applyScale() }
+  }
+
+  private func applyScale() {
+    guard let scale, let font, let ink = textColor else { return }
+    attributedText = ScoreValueTypography.nsAttributed(
+      number, scale: scale, font: font, size: ScoreValueTypography.lineScaleSize,
+      color: ink, scaleColor: ink.withAlphaComponent(0.6))
   }
 }
 #endif

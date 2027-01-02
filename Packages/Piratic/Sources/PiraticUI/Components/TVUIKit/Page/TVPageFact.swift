@@ -20,6 +20,8 @@ public struct TVPageFact: Hashable, Sendable {
   /// A rating service's mark in the symbol's place, in its colours or in one.
   fileprivate(set) var mark: Mark?
   public let value: String
+  /// «/5» after a score out of five, smaller and fainter.
+  fileprivate(set) var scale: String?
   /// What VoiceOver says: the symbol's word with the value.
   public let spoken: String
 
@@ -65,6 +67,7 @@ extension [TVPageFact] {
   private func joined(by separator: String, markWidth: CGFloat, marksTrail: Bool = false,
                       font: UIFont, color: UIColor) -> NSAttributedString {
     let line = NSMutableAttributedString()
+    var scales: [NSRange] = []
     let configuration = UIImage.SymbolConfiguration(font: font, scale: .small)
     func add(_ text: String) { line.append(NSAttributedString(string: text, attributes: [.font: font])) }
     for fact in self {
@@ -88,12 +91,19 @@ extension [TVPageFact] {
       }
       // «87%»: the sign smaller than the digits, as every other score has it.
       line.append(ScoreValueTypography.nsAttributed(fact.value, font: font))
+      if let scale = fact.scale {
+        scales.append(NSRange(location: line.length, length: (scale as NSString).length))
+        line.append(NSAttributedString(string: scale, attributes: [
+          .font: font.withSize(font.pointSize * ScoreValueTypography.lineScaleSize)
+        ]))
+      }
       if let picture, marksTrail {
         add("\u{00A0}\u{2009}")
         line.append(picture)
       }
     }
     line.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: line.length))
+    for range in scales { line.addAttribute(.foregroundColor, value: color.withAlphaComponent(0.6), range: range) }
     return line
   }
 }
@@ -102,7 +112,8 @@ extension TVPageFact {
   /// One service's score behind its mark.
   init(score item: MediaScoreItem, style: MediaScoreStyle) {
     self.init(symbol: nil, value: item.displayScore,
-              spoken: "\(item.source.spokenName) \(item.displayScore)")
+              spoken: "\(item.source.spokenName) \(item.displayScore)\(item.scale ?? "")")
+    scale = item.scale
     mark = Mark(source: item.source, style: style)
   }
 

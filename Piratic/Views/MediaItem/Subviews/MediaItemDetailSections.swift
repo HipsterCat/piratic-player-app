@@ -4294,7 +4294,8 @@ struct MediaItemRatingsCard: View {
   /// four differently-indented lines.
   private func tableRow(_ score: RatingSources.Score) -> some View {
     HStack(spacing: 8) {
-      ScoreValueText(score.display, font: ScoreValueTypography.runningText)
+      ScoreValueText(score.display, font: ScoreValueTypography.runningText,
+                     scale: score.value == nil ? nil : score.logo.unusualScale)
         .foregroundStyle(score.drawsFaint ? Color.Piratic.subtitle : Color.Piratic.text)
         .frame(width: Self.valueColumn, alignment: .leading)
 
@@ -4334,7 +4335,8 @@ struct MediaItemRatingsCard: View {
           .font(TypeScale.detailBody)
           .foregroundStyle(.secondary)
       } else {
-        ScoreValueText(score.display, font: ScoreValueTypography.runningText)
+        ScoreValueText(score.display, font: ScoreValueTypography.runningText,
+                     scale: score.value == nil ? nil : score.logo.unusualScale)
           .foregroundStyle(score.drawsFaint ? Color.Piratic.subtitle : Color.Piratic.text)
       }
       if let votes = score.votesCompact {

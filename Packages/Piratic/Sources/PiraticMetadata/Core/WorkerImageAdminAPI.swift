@@ -309,6 +309,8 @@ public struct WorkerImageAdminActionResponse: Sendable, Codable {
   public let url: String?
   /// `keys`: the sources that have a key now.
   public let configured: [String]?
+  /// `language`: the files of the save that were left as they were.
+  public let failed: [String]?
 }
 
 /// POST routes on the TMDB proxy (`/admin/…`). Without a valid `Authorization: Bearer`
@@ -486,11 +488,11 @@ public struct WorkerImageAdminClient: Sendable {
     }
   }
 
-  /// `POST /admin/kinopub/{id}/language`: files `url` under `correction` for this title.
-  /// A pin of that file for another language is dropped.
-  public func setLanguage(kinopubID: Int, url: String, correction: LanguageCorrection) async throws
+  /// `POST /admin/kinopub/{id}/language`: files `urls` under `correction` for this title, in one
+  /// save. A pin of such a file for another language is dropped.
+  public func setLanguage(kinopubID: Int, urls: [String], correction: LanguageCorrection) async throws
     -> WorkerImageAdminActionResponse {
-    let data = try JSONSerialization.data(withJSONObject: ["url": url, "lang": correction.wireValue])
+    let data = try JSONSerialization.data(withJSONObject: ["urls": urls, "lang": correction.wireValue])
     return try await post(path: "admin/kinopub/\(kinopubID)/language", body: data)
   }
 

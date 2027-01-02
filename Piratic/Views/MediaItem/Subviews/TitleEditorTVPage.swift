@@ -148,12 +148,22 @@ struct TitleEditorTVPage: View {
       sideInset: 0,
       accessibilityID: "piratic.page.title-editor",
       onSelect: { _, item in
-        guard case .tile(let tile) = item else { return }
-        select(tile.id)
+        switch item {
+        case .tile(let tile): select(tile.id)
+        case .chip(let chip) where chip.id == Chip.select:
+          if model.pictures.isSelecting { model.pictures.endSelecting() } else { model.pictures.startSelecting() }
+        default: break
+        }
       },
       onChipOption: { chip, option in
-        guard chip == Chip.source, case .image(let kind) = model.section else { return }
-        model.pictures.setSourceFilter(option == Chip.allSources ? nil : option, for: kind)
+        guard case .image(let kind) = model.section else { return }
+        let option = option == Chip.all ? nil : option
+        if chip == Chip.source { model.pictures.setSourceFilter(option, for: kind) }
+        if chip == Chip.apply {
+          let mark = model.pictures.selectionMark(kind: kind)
+          if option == Chip.ownLanguage { mark.set(.source) } else if let option { mark.choose(option) }
+        }
+        if chip == Chip.language { model.pictures.setLanguageFilter(option, for: kind) }
       },
       tileMenuProvider: { menu(for: $0) },
       onRetry: retry,
@@ -167,7 +177,12 @@ struct TitleEditorTVPage: View {
 
   private enum Chip {
     static let source = "title-editor.source"
-    static let allSources = "all"
+    static let language = "title-editor.language"
+    /// The marked pictures' language.
+    static let apply = "title-editor.apply"
+    static let ownLanguage = "source"
+    static let select = "title-editor.select"
+    static let all = "all"
     static let gave = "title-editor.gave."
   }
 
@@ -214,7 +229,7 @@ struct TitleEditorTVPage: View {
         tile(file, in: stack, heading: place == 0 && !(index == 0 && stack.language == "ru") ? stack.title : nil)
       }
     }
-    let chips = sourceRow(kind)
+    let chips = filterRow(kind)
     return [
       chips.isEmpty ? nil : TVPageSection.chips(id: "title-editor.sources", title: nil, chips: chips),
       grid(kind, id: "title-editor.own", tiles: slots),
@@ -228,6 +243,40 @@ struct TitleEditorTVPage: View {
       : TVPageSection.tiles(id: id, title: nil, flow: .grid, tiles: tiles)
   }
 
+  /// «Select», the language, then the sources. While pictures are marked the first one says how
+  /// many and ends it, and the next sets their language, as a long press on any picture does.
+  private func filterRow(_ kind: WorkerImageAdminKind) -> [TVPageChip] {
+    let row = sourceRow(kind)
+    guard !row.isEmpty else { return [] }
+    let pictures = model.pictures
+    let select = TVPageChip(id: Chip.select,
+                            title: pictures.isSelecting
+                              ? "\("Cancel".localized) (\(pictures.selected.count))" : "Select".localized,
+                            systemImage: pictures.isSelecting ? "xmark" : "checkmark.circle",
+                            isActive: pictures.isSelecting)
+    var leading = [select]
+    if pictures.isSelecting {
+      let mark = pictures.selectionMark(kind: kind)
+      let options = mark.choices.map { TVPageChip.Option(id: $0, title: TitleImageLanguageMark.name($0)) }
+        + (mark.isCorrected ? [TVPageChip.Option(id: Chip.ownLanguage, title: "Use Source's Language".localized)] : [])
+      leading.append(TVPageChip(id: Chip.apply, title: "Image Language".localized, systemImage: "character.bubble",
+                                menu: .init(options: options, selectedID: nil), isEnabled: !pictures.selected.isEmpty))
+    }
+    let languages = pictures.languageChoices(for: kind)
+    // The marking's own buttons take the room of who gave how many: the filter itself stays.
+    let sources = pictures.isSelecting ? Array(row.prefix(1)) : row
+    guard languages.count > 1 else { return leading + sources }
+    let picked = pictures.languageFilter(for: kind)
+    let every = "TitleEditor_AllLanguages".localized
+    let language = TVPageChip(
+      id: Chip.language, title: languages.first { $0.code == picked }?.name ?? every,
+      menu: .init(options: [TVPageChip.Option(id: Chip.all, title: every)]
+                    + languages.map { TVPageChip.Option(id: $0.code, title: "\($0.name) (\($0.count))") },
+                  selectedID: picked ?? Chip.all),
+      isActive: picked != nil)
+    return leading + [language] + sources
+  }
+
   /// «Everywhere (23)» and, with nothing to press, who gave how many.
   private func sourceRow(_ kind: WorkerImageAdminKind) -> [TVPageChip] {
     let sources = model.pictures.sourceChips(for: kind)
@@ -235,13 +284,13 @@ struct TitleEditorTVPage: View {
     let picked = model.pictures.sourceFilter(for: kind)
     let everywhere = "\("TitleEditor_Everywhere".localized) (\(sources.reduce(0) { $0 + $1.count }))"
     func title(_ chip: TitleImageSourceChip) -> String { "\(TitleImageSource.name(chip.source)) (\(chip.count))" }
-    let options = [TVPageChip.Option(id: Chip.allSources, title: everywhere)]
+    let options = [TVPageChip.Option(id: Chip.all, title: everywhere)]
       + sources.map { TVPageChip.Option(id: $0.source, title: title($0)) }
     let filter = TVPageChip(id: Chip.source, title: sources.first { $0.source == picked }.map(title) ?? everywhere,
-                            menu: .init(options: options, selectedID: picked ?? Chip.allSources),
+                            menu: .init(options: options, selectedID: picked ?? Chip.all),
                             isActive: picked != nil)
     // As many as the row holds: focus does not reach them, so it would not scroll to the rest.
-    let shown = sources.prefix(7).map { source in
+    let shown = sources.prefix(4).map { source in
       let name = TitleImageSource.name(source.source)
       let mark = ServiceIDIcon.assetName(key: source.source, name: name)
       return TVPageChip(id: Chip.gave + source.source, title: mark == nil ? "\(name) \(source.count)" : "\(source.count)",
@@ -281,10 +330,14 @@ struct TitleEditorTVPage: View {
   }
 
   private func tile(_ file: WorkerImageAdminCandidate, in stack: TitleImageStack, heading: String?) -> TVPageTile {
-    let title = [file.sourceName, file.vote.map { _ in file.voteLabel }].compactMap { $0 }.joined(separator: " · ")
+    // The ring alone is also how the title's own pictures look outside the selection.
+    let check = model.pictures.isSelecting && model.pictures.isSelected(file) ? "✓ " : ""
+    let title = check + [file.sourceName, file.vote.map { _ in file.voteLabel }].compactMap { $0 }.joined(separator: " · ")
     var tile = self.tile(id: stack.id + Self.separator + file.url, title: title, detail: file.sizeLabel, kind: stack.kind,
                          picture: proxied(file.previewURL(kind: stack.kind)), symbol: nil)
-    tile.isMarked = model.pictures.isChosen(file, kind: stack.kind)
+    // While pictures are marked the ring means «marked», not «the title's own».
+    tile.isMarked = model.pictures.isSelecting ? model.pictures.isSelected(file)
+      : model.pictures.isChosen(file, kind: stack.kind)
     tile.badge = tile.isMarked ? "TitleEditor_Chosen".localized : nil
     tile.heading = heading
     return tile
@@ -324,7 +377,9 @@ struct TitleEditorTVPage: View {
   // MARK: Press and long press
 
   private func select(_ tileID: String) {
-    if let slot = slot(tileID) {
+    if model.pictures.isSelecting {
+      if let (file, _) = listed(tileID) { model.pictures.toggle(file) }
+    } else if let slot = slot(tileID) {
       switch model.pictures.state(of: slot) {
       // From the overview into the section, to fix what is seen there.
       case .picture where model.section == .overview: model.selection = .pictures(slot.kind)
@@ -338,6 +393,10 @@ struct TitleEditorTVPage: View {
 
   private func menu(for tileID: String) -> [MediaCardContextEntry] {
     let pictures = model.pictures
+    if pictures.isSelecting {
+      guard case .image(let kind) = model.section, listed(tileID) != nil, !pictures.selected.isEmpty else { return [] }
+      return [languageMenu(pictures.selectionMark(kind: kind), count: pictures.selected.count)]
+    }
     if let slot = slot(tileID) {
       var entries: [MediaCardContextEntry] = []
       if let file = pictures.state(of: slot).file {
@@ -362,10 +421,11 @@ struct TitleEditorTVPage: View {
     ]
   }
 
-  private func languageMenu(_ mark: TitleImageLanguageMark) -> MediaCardContextEntry {
-    let current = mark.current ?? TitleImageLanguageMark.textless
+  /// `count`: the language is for that many marked pictures, and none is checked.
+  private func languageMenu(_ mark: TitleImageLanguageMark, count: Int? = nil) -> MediaCardContextEntry {
+    let current = count == nil ? mark.current ?? TitleImageLanguageMark.textless : nil
     return .submenu(
-      id: "language", title: "Image Language".localized, systemImage: "character.bubble",
+      id: "language", title: "Image Language".localized + (count.map { " (\($0))" } ?? ""), systemImage: "character.bubble",
       children: mark.choices.map { code in
         MediaCardContextAction(id: code, title: TitleImageLanguageMark.name(code), systemImage: nil,
                                isSelection: true, isOn: code == current) { mark.choose(code) }

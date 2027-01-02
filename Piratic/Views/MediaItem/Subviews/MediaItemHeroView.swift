@@ -5011,8 +5011,9 @@ struct MediaItemHeroView: View {
   /// VoiceOver keeps the whole count, «323 456 оценок» (Sasha, 2026-12-01).
   private static func scoreAccessibilityLabel(_ item: MediaScoreItem) -> String {
     let name = TitleScoreFamily.family(of: item.source)?.title ?? item.source.rawValue
-    guard let votes = item.votes, votes > 0 else { return "\(name) \(item.displayScore)" }
-    return "\(name) \(item.displayScore), \(votes.formatted())\(item.source.countsInBands ? "+" : "") \(votesUnit(votes, compact: false))"
+    let score = item.displayScore + (item.scale ?? "")
+    guard let votes = item.votes, votes > 0 else { return "\(name) \(score)" }
+    return "\(name) \(score), \(votes.formatted())\(item.source.countsInBands ? "+" : "") \(votesUnit(votes, compact: false))"
   }
 
   /// «63 оценки», «1 оценка», «262K оценок»: the word agrees with the number written, and

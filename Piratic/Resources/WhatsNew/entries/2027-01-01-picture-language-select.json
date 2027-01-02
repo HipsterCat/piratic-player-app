@@ -1,0 +1,16 @@
+{
+  "date": "2027-01-01",
+  "kind": "new",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac",
+    "tv"
+  ],
+  "ru": [
+    "В картинках можно отметить сразу несколько и задать им язык, а ещё фильтровать их по языку"
+  ],
+  "en": [
+    "Select several pictures at once to set their language, and filter pictures by language"
+  ]
+}
