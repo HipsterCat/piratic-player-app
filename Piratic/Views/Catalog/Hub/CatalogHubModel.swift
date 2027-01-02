@@ -26,6 +26,8 @@ final class CatalogHubModel: ObservableObject {
   /// What is still to come, under the filter. Empty for a studio with nothing out yet: all it
   /// has is `cards` then, as on a person's page.
   @Published private(set) var coming: [MediaCard] = []
+  /// All of it is in: its number waits for that, or it is seen jumping.
+  @Published private(set) var comingIsWhole = false
   /// The first page under the current filter is on its way; what the last one gave stays up.
   @Published private(set) var isLoading = true
   @Published private(set) var isLoadingMore = false
@@ -227,11 +229,15 @@ final class CatalogHubModel: ObservableObject {
     let order: MergedTitleLists.Order = hub.isCompany ? .date(descending: false) : .popularity
     let dated = MergedTitleLists(paths: hub.coming().map(\.path), order: order, page: page)
     let unvoted = MergedTitleLists(paths: hub.unvoted().map(\.path), order: .popularity, page: page)
-    // A studio's first page of each, which the titles wait for; the rest follows.
-    async let first = dated.next(hub.isCompany ? 20 : comingCount)
+    // The first page of each, which the titles wait for; the rest follows.
+    async let first = dated.next()
     async let second = unvoted.next()
     let (firstDays, firstAnnounced) = await (first, second)
-    defer { settle() }
+    comingIsWhole = false
+    defer {
+      comingIsWhole = true
+      settle()
+    }
     guard firstDays != nil || firstAnnounced != nil else {
       if nothingIsOut {
         isLoading = false
@@ -245,7 +251,6 @@ final class CatalogHubModel: ObservableObject {
     if nothingIsOut { isLoading = false }
     setAhead(days, announced)
     settle()
-    guard hub.isCompany else { return }
     let known = days.count + announced.count
     while days.count < comingCount, !dated.reachedEnd, let more = await dated.next() { days += more }
     while days.count + announced.count < comingCount, !unvoted.reachedEnd, let more = await unvoted.next() {

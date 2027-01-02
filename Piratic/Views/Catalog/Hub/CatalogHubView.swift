@@ -271,7 +271,7 @@ struct CatalogHubView: View {
     if !model.coming.isEmpty {
       MediaPosterShelf<Int>(
         title: "Coming soon".localized,
-        count: "\(model.coming.count)",
+        count: model.comingIsWhole ? model.coming.count.formatted() : nil,
         cards: model.coming,
         expansion: $showsComing,
         navigationLinkProvider: { model.route(for: $0) },
@@ -648,7 +648,7 @@ struct CatalogHubView: View {
   }
 
   private var comingRail: TVPageSection {
-    .posters(id: "coming", title: "Coming soon".localized, count: model.coming.count.formatted(),
+    .posters(id: "coming", title: "Coming soon".localized, count: model.comingIsWhole ? model.coming.count.formatted() : nil,
              caption: .always, cards: model.coming)
   }
 
