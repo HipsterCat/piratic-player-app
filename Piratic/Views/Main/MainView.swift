@@ -2,6 +2,7 @@ import FeatureLiveTVCore
 import SwiftUI
 import PiraticUI
 import KinoPubBackend
+import PiraticLogging
 import PiraticMedia
 import PiraticMetadata
 
@@ -250,6 +251,7 @@ struct MainView: View {
   }
 
   var body: some View {
+    let _ = PerfCounters.bump("home.body")
     @Bindable var errorHandler = errorHandler
     // No page-level material and no `backgroundExtensionEffect` on any platform.
     //

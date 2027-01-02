@@ -533,7 +533,13 @@ final class TVPageMastheadPictureView: UIView {
       return
     }
     task = Task { [weak self] in
-      let image = await TVUIKitRemoteImage.load(url: url, size: size)
+      var image = await TVUIKitRemoteImage.load(url: url, size: size)
+      // A slow network drops a picture this wide now and then, and nothing else asks for it again.
+      for pause in [2, 6, 20] where image == nil {
+        try? await Task.sleep(for: .seconds(pause))
+        guard !Task.isCancelled else { return }
+        image = await TVUIKitRemoteImage.load(url: url, size: size)
+      }
       guard let self, !Task.isCancelled, self.url == url, let image else { return }
       UIView.transition(with: self.imageView, duration: 0.3, options: .transitionCrossDissolve) {
         self.imageView.image = image

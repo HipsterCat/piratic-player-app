@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["Жанры на главной больше не сереют при наведении, тень под ними чистая"],
+  "en": ["Genres on Home no longer turn grey on hover, and their shadow is clean"]
+}

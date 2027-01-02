@@ -32629,13 +32629,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remove Picture"
+            "value" : "Remove"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Убрать картинку"
+            "value" : "Убрать"
           }
         }
       }

@@ -21,8 +21,12 @@ enum PagePictureHeaderStyle {
     }
   }
 
-  var fade: [Gradient.Stop] {
+  /// `isEarly`: dark words on a light page; a wide picture, often dark, is nearly gone where they begin.
+  func fade(isEarly: Bool) -> [Gradient.Stop] {
     switch self {
+    case .standard where isEarly:
+      [.init(color: .black, location: 0), .init(color: .black, location: 0.3),
+       .init(color: .clear, location: 0.8)]
     case .standard:
       [.init(color: .black, location: 0), .init(color: .black, location: 0.45),
        .init(color: .clear, location: 1)]
@@ -52,6 +56,7 @@ struct PagePictureHeader<Logo: View, Lines: View>: View {
   @ViewBuilder let logo: Logo
   /// Under the name.
   @ViewBuilder let lines: Lines
+  @Environment(\.colorScheme) private var colorScheme
 
   private var isWide: Bool { width > 700 }
   private var pictureHeight: CGFloat { style.height(width: width) }
@@ -113,7 +118,7 @@ struct PagePictureHeader<Logo: View, Lines: View>: View {
     .frame(width: width, height: pictureHeight + topInset)
     .clipped()
     .mask {
-      LinearGradient(stops: style.fade, startPoint: .top, endPoint: .bottom)
+      LinearGradient(stops: style.fade(isEarly: isWide && colorScheme == .light), startPoint: .top, endPoint: .bottom)
     }
     .allowsHitTesting(false)
     .accessibilityHidden(true)
