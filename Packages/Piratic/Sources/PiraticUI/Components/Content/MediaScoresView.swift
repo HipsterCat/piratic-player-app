@@ -834,7 +834,7 @@ public struct ScoreLineNumber: View {
   let scale: String?
   @Environment(\.font) private var font
 
-  public init(text: String, scale: String?) {
+  nonisolated public init(text: String, scale: String?) {
     self.text = text
     self.scale = scale
   }
