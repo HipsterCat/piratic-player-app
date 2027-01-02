@@ -8445,6 +8445,11 @@ enum WatchOfferText {
   }
 
   static func line(_ offer: WatchOffer) -> String {
+    // Announced there: when it opens, not how it is paid for.
+    if offer.isComing {
+      guard let day = offer.comingDay else { return "Coming soon".localized }
+      return String(format: "WatchOffer_From".localized, ReleaseDayText(day).formattedWithoutYear())
+    }
     let words = offer.kinds.enumerated().map { index, value in
       index == 0 ? kind(value) : kind(value).lowercased(with: .current)
     }
@@ -8495,7 +8500,7 @@ extension [String: OnlineSearchState] {
   func keepingSavedPages(of offers: [WatchOffer]?) -> Self {
     var states = self
     for offer in offers ?? [] where WhereToWatchPreferences.onlineProviders.contains(offer.provider.id)
-      && offer.url != nil && !offer.isSearchLink && offer.kinds != [.search] {
+      && offer.url != nil && !offer.isSearchLink && !offer.isComing && offer.kinds != [.search] {
       if case .found(let detail, _)? = states[offer.provider.id] {
         states[offer.provider.id] = .found(detail, nil)
       } else {

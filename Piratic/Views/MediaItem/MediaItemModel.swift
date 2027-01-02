@@ -1456,8 +1456,8 @@ final class MediaItemModel: PlaybackTitle {
   }
 
   /// A title kino.pub does not have that is not out yet (TMDB's status and dates; until
-  /// TMDB answers, a year ahead of this one): no ratings to look for, no «Где смотреть» —
-  /// its Play opens TMDB instead (Sasha, 2026-11-30).
+  /// TMDB answers, a year ahead of this one): no ratings to look for, and in
+  /// «Где смотреть» only the services that announced it; Bookmarks in place of Play.
   private(set) var isUnreleased: Bool {
     get { hero.isUnreleased }
     set {
@@ -3464,7 +3464,7 @@ final class MediaItemModel: PlaybackTitle {
     return []
     #else
     // Every country: they open from abroad too (Sasha, 2026-12-01: «доступны и из ОАЭ»).
-    guard let client = metadataService.whereToWatch else { return [] }
+    guard !isUnreleased, let client = metadataService.whereToWatch else { return [] }
     let title = mediaItem.localizedTitle.isEmpty ? mediaItem.title : mediaItem.localizedTitle
     return client.searchOffers(title: title, year: mediaItem.year > 0 ? mediaItem.year : nil)
       .excluding(WhereToWatchPreferences.hiddenProviders)
@@ -3722,10 +3722,11 @@ final class MediaItemModel: PlaybackTitle {
     } else if kinoPubCatalogID != nil {
       kinoPubCatalogID = nil
     }
-    if !unreleased {
+    // The searches the page was seeded with go: nothing to search for before the release.
+    if unreleased, watchOffersAsked == nil, watchOffers != nil { watchOffers = nil }
+    // A festival film asks in its own step above.
+    if !festivalOnly {
       trackPageTask { [weak self] in await self?.loadWatchOffers(tmdb, generation: generation) }
-    } else if watchOffers != nil {
-      watchOffers = nil
     }
     checkTitlePageVideos(interim(tmdb), generation: generation)
     // «Главы и сегменты» are asked by the IMDb id, so they need no Кинопаб: soap4.me, Filmix
@@ -3827,7 +3828,11 @@ final class MediaItemModel: PlaybackTitle {
     if kinoPubCatalogID == nil {
       guard let client = metadataService.whereToWatch, let identity,
             let offers = await client.offers(watchQuery(meta, identity: identity, country: WhereToWatchPreferences.allCountries)),
-            generation == metadataLoadGeneration, offers.contains(where: \.isOnService) else { return }
+            generation == metadataLoadGeneration else { return }
+      guard offers.contains(where: \.isOnService) else {
+        await loadWatchOffers(meta, generation: generation)
+        return
+      }
     }
     isUnreleased = false
     await loadWatchOffers(meta, generation: generation)
@@ -3865,7 +3870,8 @@ final class MediaItemModel: PlaybackTitle {
 
   private func loadWatchOffers(_ meta: TitleMetadata, generation: Int) async {
     // A title kino.pub does not have asks whatever Settings say: its Play is this list.
-    guard WhereToWatchPreferences.isEnabled || external != nil, !isUnreleased,
+    // One not out yet too: who announced it, and from which day (Sasha, 2027-01-02).
+    guard WhereToWatchPreferences.isEnabled || external != nil,
           let client = metadataService.whereToWatch,
           let identity else { return }
     let country = requestedWatchCountry
@@ -3877,12 +3883,15 @@ final class MediaItemModel: PlaybackTitle {
       if !seed.isEmpty { watchOffers = seed; watchCountry = country }
     }
     watchOffersLoading = true
-    // VK Видео's and Rutube's cards say what the search found, as the popup's rows do.
-    searchOnline()
+    // VK Видео's and Rutube's cards say what the search found, as the popup's rows do. Before the
+    // release a search by name finds only other titles.
+    let unreleased = isUnreleased
+    if !unreleased { searchOnline() }
     async let services: Void = client.refreshServices()
     let found = await client.offers(query)
     _ = await services
-    guard generation == metadataLoadGeneration, country == requestedWatchCountry else { return }
+    // Found to be out, or not out, meanwhile: that step asks again.
+    guard generation == metadataLoadGeneration, country == requestedWatchCountry, unreleased == isUnreleased else { return }
     watchOffersLoading = false
     watchOffersAsked = WatchOffersAsked(offers: found ?? [], query: query, series: identity.isSeries, country: country)
     let offers = composedWatchOffers()
@@ -3929,7 +3938,9 @@ final class MediaItemModel: PlaybackTitle {
   }
 
   private func watchQuery(_ meta: TitleMetadata, identity: MediaIdentity, country: String) -> WatchQuery {
-    WatchQuery(item: mediaItem, kinopub: isExternal ? nil : mediaItemId, identity: identity, metadata: meta, country: country)
+    var query = WatchQuery(item: mediaItem, kinopub: isExternal ? nil : mediaItemId, identity: identity, metadata: meta, country: country)
+    query.isUnreleased = isUnreleased
+    return query
   }
 
   /// Title IDs › «Найдено»: every page the page's sources point at — the scores' pages, Trakt's,
@@ -3948,8 +3959,8 @@ final class MediaItemModel: PlaybackTitle {
     var offers = watchOffers ?? []
     if let client = metadataService.whereToWatch {
       await client.refreshServices()
-      if let identity, !isUnreleased, let found = await client.offers(watchQuery(externalMetadata, identity: identity,
-                                                                                 country: WhereToWatchPreferences.allCountries)) {
+      if let identity, let found = await client.offers(watchQuery(externalMetadata, identity: identity,
+                                                                  country: WhereToWatchPreferences.allCountries)) {
         offers = found + offers
       }
     }
@@ -3979,7 +3990,9 @@ final class MediaItemModel: PlaybackTitle {
     // lists leave it out where it does).
     if let page = catalogIDs["filmix"].flatMap({ catalog.page("filmix", value: $0, series: series) }) {
       result.removeAll { $0.provider.id == WatchOffer.filmix.provider.id }
-      result.append(WhereToWatchClient.offer(.filmix, url: page))
+      var filmix = WhereToWatchClient.offer(.filmix, url: page)
+      filmix.isComing = isUnreleased
+      result.append(filmix)
     }
     var listed = Set(result.map { ServiceCatalog.nameKey($0.provider.name) })
     for rating in externalMetadata.externalRatings {

@@ -38,8 +38,13 @@ public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
   public var isSearchLink = false
   /// The title's own page on the service, not a search for it.
   public var hasPage: Bool { url != nil && !isSearchLink && !kinds.contains(.search) }
-  /// A service has the title itself: not a search for it, nor its own site.
-  public var isOnService: Bool { hasPage && kinds.contains { $0 != .site && $0 != .search } }
+  /// The service has only announced the title: its page is a place to come back to, with nothing
+  /// to play yet (Sasha, 2027-01-02, «Спасатели Малибу» a day before the premiere).
+  public var isComing = false
+  /// The day it opens there, where the service names one.
+  public var comingDay: Date? = nil
+  /// A service has the title itself: not a search for it, nor its own site, nor an announcement.
+  public var isOnService: Bool { hasPage && !isComing && kinds.contains { $0 != .site && $0 != .search } }
   /// The picture's lines our player will open it in for this viewer (Filmix: 480 without an
   /// account), where that is known before playing.
   public var quality: Int? = nil
@@ -62,7 +67,7 @@ public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
     self.tvos = tvos
   }
 
-  enum CodingKeys: String, CodingKey { case provider, kinds, countries, price, url, tvos, movieId, sid, search, credit }
+  enum CodingKeys: String, CodingKey { case provider, kinds, countries, price, url, tvos, movieId, sid, search, credit, coming, from }
 
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -80,6 +85,15 @@ public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
     soap4meSeriesID = (try? c.decodeIfPresent(Int.self, forKey: .sid)).flatMap { $0 }
     isSearchLink = (try? c.decodeIfPresent(Bool.self, forKey: .search)).flatMap { $0 } ?? false
     credit = (try? c.decodeIfPresent(String.self, forKey: .credit)).flatMap { $0 }
+    isComing = (try? c.decodeIfPresent(Bool.self, forKey: .coming)).flatMap { $0 } ?? false
+    comingDay = (try? c.decodeIfPresent(String.self, forKey: .from)).flatMap { $0 }.flatMap(Self.day)
+  }
+
+  /// «2027-01-07» as that day here, whatever the time zone.
+  static func day(_ text: String) -> Date? {
+    let parts = text.split(separator: "-").compactMap { Int($0) }
+    guard parts.count == 3 else { return nil }
+    return Calendar(identifier: .gregorian).date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
   }
 }
 
@@ -124,6 +138,9 @@ public struct WatchQuery: Hashable, Sendable {
   public var country: String
   /// With `ALL`: the country the viewer is in, whose services lead.
   public var near: String?
+  /// The page counts the title as not out yet, a festival film too: what services announced is
+  /// asked as well.
+  public var isUnreleased = false
 
   public init(tmdb: String?, imdb: String?, kinopoisk: Int?, kinopub: Int?, title: String, ru: String? = nil,
               year: Int?, country: String, near: String? = nil) {
@@ -152,6 +169,7 @@ public struct WatchQuery: Hashable, Sendable {
     if let year, year > 0 { items.append(URLQueryItem(name: "year", value: String(year))) }
     items.append(URLQueryItem(name: "country", value: country))
     if let near { items.append(URLQueryItem(name: "near", value: near)) }
+    if isUnreleased { items.append(URLQueryItem(name: "soon", value: "1")) }
     return items
   }
 }
@@ -168,8 +186,9 @@ public final class WhereToWatchClient: Sendable {
   /// nor the worker's edge cache serves the old one (2: Russian services first, own logos;
   /// 3: Sasha's marks for every Russian service, Rutube and VK Видео in the list;
   /// 4: TVOE by name and year for titles newer than our cards; 5: pages set by hand on Kinogo
-  /// and the like, searches told from pages; 6: soap4.me's own ids).
-  private static let version = URLQueryItem(name: "v", value: "6")
+  /// and the like, searches told from pages; 6: soap4.me's own ids;
+  /// 7: services that only announced the title).
+  private static let version = URLQueryItem(name: "v", value: "7")
 
   public init(configuration: MetadataConfiguration,
               client: MetadataHTTPClient = MetadataHTTPClient(),
@@ -221,6 +240,8 @@ public final class WhereToWatchClient: Sendable {
     copy.soap4meSeriesID = offer.soap4meSeriesID
     copy.isSearchLink = isSearch
     copy.credit = offer.credit
+    copy.isComing = offer.isComing
+    copy.comingDay = offer.comingDay
     return copy
   }
 

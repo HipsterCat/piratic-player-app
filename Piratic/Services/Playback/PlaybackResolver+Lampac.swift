@@ -276,7 +276,7 @@ extension PlaybackResolver {
   /// which has no browser for it.
   static func playsThroughLampac(_ offer: WatchOffer) -> Bool {
 #if os(tvOS)
-    isLampacSite(offer) && hasLampac
+    isLampacSite(offer) && hasLampac && !offer.isComing
 #else
     false
 #endif
