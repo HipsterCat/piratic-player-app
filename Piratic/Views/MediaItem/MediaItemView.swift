@@ -1368,6 +1368,7 @@ struct MediaItemView: View {
                             popupLinks: infoPopupLinks,
                             externalCastNames: itemModel.externalCastNames,
                             externalMetadataLoaded: itemModel.heroLogoResolved,
+                            posterSettled: itemModel.externalMetadataLoaded,
                             onShowMoreVersions: { showMoreVersions() },
                             onFocusEntered: onFocusEntered,
                             ensureBookmarkFoldersLoaded: {

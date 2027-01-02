@@ -1350,6 +1350,9 @@ struct MediaItemHeroView: View {
   /// lettered title and then swap it for a logo. Previews that want the name pass
   /// `true`. Text appears only after a confirmed miss.
   var externalMetadataLoaded: Bool = false
+  /// The sources have answered, or were not asked: a poster missing now stays missing.
+  /// (`externalMetadataLoaded` above is only about the logo.)
+  var posterSettled: Bool = true
   /// «+ ещё N»: the page moves focus into the versions rail.
   var onShowMoreVersions: (() -> Void)? = nil
   /// tvOS: called whenever one of the hero's own controls takes focus, including moves
@@ -1972,7 +1975,7 @@ struct MediaItemHeroView: View {
   private var stagePoster: WideHeroPoster? {
     guard FeatureFlags.wideHeroStyle == .wholeWithPoster, let stage else { return nil }
     // Its place is kept while the page loads: a late poster pushed the words aside.
-    guard heroPosterURL != nil || !externalMetadataLoaded else { return nil }
+    guard heroPosterURL != nil || !posterSettled else { return nil }
     return WideHeroPoster(url: heroPosterURL, size: stage.poster)
   }
 
