@@ -190,8 +190,13 @@ struct CatalogHubView: View {
   private var place: String? { model.place }
 
   private var tagHeader: some View {
-    VStack(alignment: .leading, spacing: Self.spacing) {
-      nameBlock()
+    PagePictureHeader(name: [hub.emoji, hub.name].compactMap { $0 }.joined(separator: " "),
+                      pictureURL: model.pictureURL, width: width, inset: inset, topInset: topInset,
+                      nameBottom: $textBottom) {
+      // It lies over the end of the picture.
+      Text(LocalizedStringKey(hub.kindTitleKey))
+        .font(.subheadline)
+        .foregroundStyle(Color.Piratic.text)
       if !hub.nested.isEmpty {
         AboutFlowLayout(spacing: LibraryFilterMetrics.spacing) {
           ForEach(hub.nested, id: \.self) { tag in
@@ -205,42 +210,10 @@ struct CatalogHubView: View {
             .modifier(LibraryFilterGlassStyle(isProminent: false))
           }
         }
+        .padding(.top, Self.spacing - 2)
       }
     }
-    .cardGridMargins(inset)
-    .padding(.top, pictureHeight * 0.62)
     .padding(.bottom, Self.sectionSpacing)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(alignment: .top) { picture }
-  }
-
-  private var pictureHeight: CGFloat { width * (isWide ? 0.32 : 9 / 16) }
-
-  /// The first title's wide picture, up under the bar, fading into the page.
-  private var picture: some View {
-    ZStack {
-      // The picture's place while it is on its way.
-      Rectangle().fill(.fill.quaternary)
-      if let url = model.pictureURL {
-        ArtworkImage(url: url, transaction: Transaction(animation: .easeInOut(duration: 0.3))) { phase in
-          if let image = phase.image {
-            image.resizable().scaledToFill()
-          } else {
-            Color.clear
-          }
-        }
-      }
-    }
-    .frame(width: width, height: pictureHeight + topInset, alignment: .center)
-    .clipped()
-    .mask {
-      LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.45),
-                             .init(color: .clear, location: 1)],
-                     startPoint: .top, endPoint: .bottom)
-    }
-    .offset(y: -topInset)
-    .allowsHitTesting(false)
-    .accessibilityHidden(true)
   }
 
   private func nameBlock(showsName: Bool = true) -> some View {
@@ -258,8 +231,7 @@ struct CatalogHubView: View {
       }
       Text(LocalizedStringKey(hub.kindTitleKey))
         .font(.subheadline)
-        // On a tag's page it lies over the end of the picture.
-        .foregroundStyle(hub.isCompany ? Color.Piratic.subtitle : Color.Piratic.text)
+        .foregroundStyle(Color.Piratic.subtitle)
     }
   }
 

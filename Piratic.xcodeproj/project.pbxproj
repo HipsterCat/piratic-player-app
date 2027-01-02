@@ -43,6 +43,8 @@
 		1F0B22D4E6F8CAB3D5F70501 /* MergedTitleLists.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F70502 /* MergedTitleLists.swift */; };
 		1F0B22D4E6F8CAB3D5F70401 /* FollowTopicButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F70402 /* FollowTopicButton.swift */; };
 		1F0B22D4E6F8CAB3D5F70301 /* CompanyTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F70302 /* CompanyTile.swift */; };
+		1F0B22D4E6F8CAB3D5F7A201 /* CollectionPageHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F7A202 /* CollectionPageHeader.swift */; };
+		1F0B22D4E6F8CAB3D5F7A101 /* PagePictureHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F7A102 /* PagePictureHeader.swift */; };
 		1F0B22D4E6F8CAB3D5F70201 /* CatalogHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F70202 /* CatalogHubView.swift */; };
 		1F0B22D4E6F8CAB3D5F70101 /* CatalogHubModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F70102 /* CatalogHubModel.swift */; };
 		1F0B22D4E6F8CAB3D5F70001 /* CatalogHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F70002 /* CatalogHub.swift */; };
@@ -680,6 +682,8 @@
 		1F0B22D4E6F8CAB3D5F70502 /* MergedTitleLists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MergedTitleLists.swift; sourceTree = "<group>"; };
 		1F0B22D4E6F8CAB3D5F70402 /* FollowTopicButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FollowTopicButton.swift; sourceTree = "<group>"; };
 		1F0B22D4E6F8CAB3D5F70302 /* CompanyTile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanyTile.swift; sourceTree = "<group>"; };
+		1F0B22D4E6F8CAB3D5F7A202 /* CollectionPageHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionPageHeader.swift; sourceTree = "<group>"; };
+		1F0B22D4E6F8CAB3D5F7A102 /* PagePictureHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PagePictureHeader.swift; sourceTree = "<group>"; };
 		1F0B22D4E6F8CAB3D5F70202 /* CatalogHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogHubView.swift; sourceTree = "<group>"; };
 		1F0B22D4E6F8CAB3D5F70102 /* CatalogHubModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogHubModel.swift; sourceTree = "<group>"; };
 		1F0B22D4E6F8CAB3D5F70002 /* CatalogHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogHub.swift; sourceTree = "<group>"; };
@@ -1180,6 +1184,8 @@
 				1F0B22D4E6F8CAB3D5F70102 /* CatalogHubModel.swift */,
 				1F0B22D4E6F8CAB3D5F70202 /* CatalogHubView.swift */,
 				1F0B22D4E6F8CAB3D5F70302 /* CompanyTile.swift */,
+				1F0B22D4E6F8CAB3D5F7A202 /* CollectionPageHeader.swift */,
+				1F0B22D4E6F8CAB3D5F7A102 /* PagePictureHeader.swift */,
 				1F0B22D4E6F8CAB3D5F70402 /* FollowTopicButton.swift */,
 				1F0B22D4E6F8CAB3D5F70502 /* MergedTitleLists.swift */,
 			);
@@ -2716,6 +2722,8 @@
 				1F0B22D4E6F8CAB3D5F70501 /* MergedTitleLists.swift in Sources */,
 				1F0B22D4E6F8CAB3D5F70401 /* FollowTopicButton.swift in Sources */,
 				1F0B22D4E6F8CAB3D5F70301 /* CompanyTile.swift in Sources */,
+				1F0B22D4E6F8CAB3D5F7A201 /* CollectionPageHeader.swift in Sources */,
+				1F0B22D4E6F8CAB3D5F7A101 /* PagePictureHeader.swift in Sources */,
 				1F0B22D4E6F8CAB3D5F70201 /* CatalogHubView.swift in Sources */,
 				1F0B22D4E6F8CAB3D5F70101 /* CatalogHubModel.swift in Sources */,
 				1F0B22D4E6F8CAB3D5F70001 /* CatalogHub.swift in Sources */,
