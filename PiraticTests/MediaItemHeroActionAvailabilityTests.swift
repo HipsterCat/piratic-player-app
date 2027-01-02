@@ -71,7 +71,7 @@ final class MediaItemHeroActionAvailabilityTests: XCTestCase {
       XCTAssertEqual(WatchServiceMark.artworkName(id: "100", name: name, viaLampac: true), expected, name)
     }
     let prime = WatchServiceMark.artworkName(id: "9", name: "Prime Video")
-    XCTAssertNotNil(prime)
+    XCTAssertEqual(prime, prefix + "primevideo")
     XCTAssertEqual(WatchServiceMark.artworkName(id: "10", name: "Amazon Video"), prime)
     XCTAssertEqual(WatchServiceMark.artworkName(id: "350", name: "Apple TV"),
                    WatchServiceMark.artworkName(id: "2", name: "Apple TV Store"))
@@ -97,6 +97,25 @@ final class MediaItemHeroActionAvailabilityTests: XCTestCase {
     let standalonePlus = WhereToWatchPreferences.mergingBrands([plus])
     XCTAssertEqual(standalonePlus.map(\.provider.name), ["Apple TV"])
     XCTAssertEqual(standalonePlus.map(\.id), ["351"])
+  }
+
+  func testAmazonVideoFoldsIntoPrimeVideoWithoutFoldingChannels() {
+    let rentalURL = URL(string: "https://www.primevideo.com/detail/example")!
+    let rental = WatchOffer(provider: WatchProvider(id: "10", name: "Amazon Video"),
+                           kinds: [.rent], countries: ["JP"], price: "¥400", url: rentalURL)
+    let subscription = WatchOffer(provider: WatchProvider(id: "9", name: "Amazon Prime Video"),
+                                  kinds: [.flatrate, .ads], countries: ["JP", "US"])
+    let channel = WatchOffer(provider: WatchProvider(id: "250", name: "dAnime"),
+                             kinds: [.flatrate], countries: ["JP"])
+
+    let offers = WhereToWatchPreferences.row([subscription, channel, rental], online: [:], onlineProviders: [])
+    XCTAssertEqual(offers.map(\.provider.name), ["Prime Video", "dAnime"])
+    XCTAssertEqual(offers.first?.id, "9")
+    XCTAssertEqual(offers.first?.kinds, [.flatrate, .ads, .rent])
+    XCTAssertEqual(offers.first?.countries, ["JP", "US"])
+    XCTAssertEqual(offers.first?.price, "¥400")
+    XCTAssertEqual(offers.first?.url, rentalURL)
+    XCTAssertEqual(WhereToWatchPreferences.mergingBrands([rental]).first?.provider.name, "Prime Video")
   }
 
   func testAnotherServiceKeepsItsOwnLogo() {

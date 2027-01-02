@@ -335,7 +335,10 @@ enum WhereToWatchPreferences {
   /// же»). The «… · Name» row folds into «Name»: one row, its ways in joined (free first), the
   /// channel's own link, the logo whichever has one.
   static func mergingBrands(_ offered: [WatchOffer]) -> [WatchOffer] {
-    let offers = mergingAppleTV(offered)
+    let apple = mergingFamily(offered, name: "Apple TV", aliases: ["apple tv", "apple tv+", "apple tv plus"],
+                              storeNames: ["apple tv store"])
+    let offers = mergingFamily(apple, name: "Prime Video", aliases: ["prime video", "amazon prime video"],
+                              storeNames: ["amazon video"], foldsStoreAlone: true)
     func primaryName(for name: String) -> String? {
       guard let dot = name.range(of: " · ") else { return nil }
       return String(name[dot.upperBound...])
@@ -354,19 +357,20 @@ enum WhereToWatchPreferences {
     }
   }
 
-  private static func mergingAppleTV(_ offers: [WatchOffer]) -> [WatchOffer] {
-    let aliases: Set<String> = ["apple tv", "apple tv+", "apple tv plus"]
+  private static func mergingFamily(_ offers: [WatchOffer], name: String, aliases: Set<String>,
+                                    storeNames: Set<String>, foldsStoreAlone: Bool = false) -> [WatchOffer] {
     let subscriptions = offers.indices.filter { aliases.contains(offers[$0].provider.name.lowercased()) }
-    guard let primary = subscriptions.first(where: { offers[$0].provider.name.lowercased() == "apple tv" })
-      ?? subscriptions.first else { return offers }
+    let stores = offers.indices.filter { storeNames.contains(offers[$0].provider.name.lowercased()) }
+    guard let primary = subscriptions.first(where: { offers[$0].provider.name.caseInsensitiveCompare(name) == .orderedSame })
+      ?? subscriptions.first ?? (foldsStoreAlone ? stores.first : nil) else { return offers }
 
-    let family = Set(subscriptions + offers.indices.filter { offers[$0].provider.name.lowercased() == "apple tv store" })
-    let appleTV = offers.indices.filter { family.contains($0) && $0 != primary }
-      .reduce(mergedBrand(offers[primary], name: "Apple TV")) { combined, index in
+    let family = Set(subscriptions + stores)
+    let combined = offers.indices.filter { family.contains($0) && $0 != primary }
+      .reduce(mergedBrand(offers[primary], name: name)) { combined, index in
         mergedBrand(combined, with: offers[index])
       }
     return offers.indices.compactMap { index in
-      if index == primary { return appleTV }
+      if index == primary { return combined }
       return family.contains(index) ? nil : offers[index]
     }
   }
