@@ -363,6 +363,7 @@ final class CompanyMarkView: UIView {
   private let imageView = UIImageView()
   private let label = UILabel()
   private var url: URL?
+  private var asset: String?
   private var task: Task<Void, Never>?
 
   var nameFont: UIFont {
@@ -408,14 +409,21 @@ final class CompanyMarkView: UIView {
     imageView.frame = box
   }
 
-  func configure(url: URL?, name: String) {
+  func configure(url: URL?, name: String, asset: String? = nil) {
     label.text = name
-    guard url != self.url || (imageView.image == nil && task == nil) else { return }
+    guard url != self.url || asset != self.asset || (imageView.image == nil && task == nil) else { return }
     task?.cancel()
     task = nil
     self.url = url
+    self.asset = asset
     imageView.image = nil
     label.isHidden = false
+    if let asset, let mark = UIImage(named: asset, in: .module, compatibleWith: nil) {
+      imageView.image = mark
+      label.isHidden = true
+      setNeedsLayout()
+      return
+    }
     guard let url else { return }
     if let mark = Artwork.cachedCompanyMark(for: url) {
       imageView.image = mark.uiImage

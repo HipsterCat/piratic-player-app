@@ -39,7 +39,7 @@ struct HomePlaceView: View {
       MainView(tab: .home, catalog: catalog(service: page), isPushed: true)
         .requiresKinoPub(!page.showsLists)
     case .streaming(let service):
-      MainView(tab: .home, catalog: catalog(listPage: service.page), isPushed: true)
+      MainView(tab: .home, catalog: catalog(listPage: service.page), isPushed: true, streamingService: service)
     case .mix(let mix):
       HomeMixView(mix: mix, catalog: catalog())
     case .section(let section):

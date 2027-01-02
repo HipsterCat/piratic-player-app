@@ -229,12 +229,7 @@ struct HomePlaceCard: View {
   init(streaming service: StreamingService) {
     id = service.id
     route = .homePlace(.streaming(service))
-    let cover: CollectionCover = if let appArtwork = service.appArtwork {
-      .logo(Image.piraticUI(appArtwork))
-    } else {
-      .art(Image.piraticUI(service.artwork))
-    }
-    tile = CollectionTile(title: service.name, total: nil, posters: [], cover: cover)
+    tile = CollectionTile(title: service.name, total: nil, posters: [], cover: .art(Image.piraticUI(service.artwork)))
   }
 
   var body: some View {
