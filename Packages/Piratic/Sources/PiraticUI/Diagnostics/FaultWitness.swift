@@ -5,8 +5,8 @@
 //  Debug only: names the place of SwiftUI's nameless faults.
 //
 //  «glassEffect() tried to update multiple times per frame» and its kin say neither the view
-//  nor the page, and their stacks hold only system frames. This reads the app's own log every
-//  few seconds, and for each burst writes one fault of its own — a fault, so that it stays in
+//  nor the page, and their stacks hold only system frames. This reads the app's own log a few
+//  seconds after each change of page, and for each burst writes one fault of its own — a fault, so that it stays in
 //  sight when the console is filtered to faults: how many lines, which page was on screen, how
 //  long after which step, and what our observers said in that moment.
 //
@@ -30,6 +30,7 @@ public enum AppTrail {
     var places: [Step] = []
     /// What an observer saw: `onScrollVisibility`.
     var readings: [Step] = []
+    var onPlace: (@Sendable () -> Void)?
   }
 
   private static let steps = OSAllocatedUnfairLock(initialState: Steps())
@@ -37,8 +38,14 @@ public enum AppTrail {
   static var places: [Step] { steps.withLock { $0.places } }
   static var readings: [Step] { steps.withLock { $0.readings } }
 
+  static var onPlace: (@Sendable () -> Void)? {
+    get { steps.withLock { $0.onPlace } }
+    set { steps.withLock { $0.onPlace = newValue } }
+  }
+
   public static func place(_ text: String) {
     steps.withLock { add(text, to: &$0.places, keeping: 40) }
+    onPlace?()
   }
 
   static func reading(_ text: String) {
@@ -64,23 +71,35 @@ public enum FaultWitness {
   }
 
   private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Piratic", category: "Witness")
-  private static let pause: Duration = .seconds(4)
-  private static var reading: Task<Void, Never>?
+  /// After a step: the burst it caused is in the log by then.
+  private static let delay: Duration = .seconds(3)
+  /// Reading the log back costs the app's own time, so no more often than this.
+  private static let pause: TimeInterval = 10
+  private static var isOn = false
+  private static var look: Task<Void, Never>?
+  private static var since = Date.now
 
   public static func start() {
-    guard reading == nil, ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
-    reading = Task(priority: .utility) {
-      var since = Date.now
-      while !Task.isCancelled {
-        try? await Task.sleep(for: pause)
-        // The newest moment is left for the next look, so a burst is not cut in two.
-        let until = Date.now.addingTimeInterval(-0.5)
-        let found = await faults(from: since, to: until)
-        since = until
-        for burst in bursts(found) {
-          let text = report(burst, places: AppTrail.places, readings: AppTrail.readings) + presentedNow
-          logger.fault("\(text, privacy: .public)")
-        }
+    guard !isOn, ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+    isOn = true
+    since = .now
+    AppTrail.onPlace = { Task { @MainActor in lookSoon() } }
+  }
+
+  /// Only after a page or a tab changed, never at rest. A burst without a step (a scroll, a
+  /// popup) is told at the next one, with its own time.
+  private static func lookSoon() {
+    guard look == nil else { return }
+    look = Task(priority: .utility) {
+      defer { look = nil }
+      try? await Task.sleep(for: max(delay, .seconds(pause - Date.now.timeIntervalSince(since))))
+      // The newest moment is left for the next look, so a burst is not cut in two.
+      let until = Date.now.addingTimeInterval(-0.5)
+      let found = await faults(from: since, to: until)
+      since = until
+      for burst in bursts(found) {
+        let text = report(burst, places: AppTrail.places, readings: AppTrail.readings) + presentedNow
+        logger.fault("\(text, privacy: .public)")
       }
     }
   }
@@ -120,7 +139,7 @@ public enum FaultWitness {
 
   nonisolated static func report(_ burst: [Fault], places: [AppTrail.Step], readings: [AppTrail.Step]) -> String {
     guard let first = burst.first, let last = burst.last else { return "" }
-    var lines = ["\(burst.count) × \(first.text.prefix(120))"]
+    var lines = ["\(burst.count) × \(first.text.prefix(120)) at \(first.date.formatted(.iso8601.time(includingFractionalSeconds: true)))"]
     let steps = places.filter { $0.date <= last.date }.suffix(4).reversed()
     lines += steps.map { "\(ago($0.date, before: first.date)) \($0.text)" }
     if steps.isEmpty { lines.append("no page noted before it") }
