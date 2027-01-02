@@ -28,6 +28,24 @@ final class TopicFollowStoreTests: XCTestCase {
     XCTAssertTrue(relaunched.follows.isEmpty)
   }
 
+  func testAStreamingFollowUsesItsOwnIdentityAndSurvivesARelaunch() throws {
+    let defaults = try defaults()
+    let service = try XCTUnwrap(StreamingService.all.first { $0.id == "disneyplus" })
+    let topic = TopicFollow(streaming: service)
+    let network = TopicFollow(kind: .network, tmdbID: 337, name: "A Network")
+    let store = TopicFollowStore(defaults: defaults, cloud: nil)
+    XCTAssertTrue(store.toggle(topic, now: now))
+    XCTAssertTrue(store.toggle(network, now: now))
+
+    let relaunched = TopicFollowStore(defaults: defaults, cloud: nil)
+    XCTAssertEqual(Set(relaunched.follows.map(\.id)), ["streaming/disneyplus", "network/337"])
+    XCTAssertEqual(relaunched.follows.first { $0.kind == .streaming }?.streamingService, service)
+    XCTAssertEqual(service.recentPaths(days: 30, today: now).count, 2)
+    XCTAssertTrue(service.recentPaths(days: 30, today: now).allSatisfy { $0.contains(".gte=") && $0.contains(".lte=") })
+    XCTAssertFalse(relaunched.toggle(topic, now: now))
+    XCTAssertTrue(relaunched.contains(network))
+  }
+
   func testANetworkThatIsAStudioIsOneFollow() throws {
     let store = TopicFollowStore(defaults: try defaults(), cloud: nil)
     let asStudio = TopicFollow(kind: .company, tmdbID: 3268, name: "HBO")

@@ -88,4 +88,51 @@ extension PagePictureHeader where Logo == EmptyView {
               nameBottom: nameBottom, logo: { EmptyView() }, lines: lines)
   }
 }
+
+struct StreamingServiceHeader: View {
+  let service: StreamingService
+  @Binding var layout: PictureHeaderLayout
+  @Environment(\.pageMargins) private var pageMargins
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  var body: some View {
+    PagePictureHeader(name: service.name, pictureURL: service.headerPictureURL,
+                      width: layout.width, inset: pageMargins?.leading
+                        ?? ShelfMetrics.posters(width: layout.width, typeSize: typeSize).inset,
+                      topInset: layout.topInset, nameBottom: $layout.nameBottom) {
+      if let mark = WatchServiceMark.artworkName(id: service.id, name: service.name) {
+        Image.piraticUI(mark).resizable().scaledToFit().accessibilityHidden(true)
+      }
+    } lines: {
+      ViewThatFits(in: .horizontal) {
+        HStack {
+          kind
+          Spacer()
+          followButton
+        }
+        VStack(alignment: .leading, spacing: 8) {
+          kind
+          followButton
+        }
+      }
+    }
+    .coordinateSpace(.named(ScrolledTitleBar.contentSpace))
+  }
+
+  private var kind: some View {
+    Text("Service_Streaming")
+      .font(.subheadline)
+      .foregroundStyle(Color.Piratic.subtitle)
+  }
+
+  private var followButton: some View {
+    FollowTopicButton(topic: TopicFollow(streaming: service))
+  }
+}
+
+#Preview("Streaming Service Header") {
+  if let service = StreamingService.all.first(where: { $0.id == "disneyplus" }) {
+    StreamingServiceHeader(service: service, layout: .constant(PictureHeaderLayout()))
+  }
+}
 #endif

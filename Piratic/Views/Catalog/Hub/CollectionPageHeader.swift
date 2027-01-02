@@ -140,7 +140,7 @@ struct CollectionPicturesButton: View {
 }
 
 private struct CollectionStatLabelStyle: LabelStyle {
-  func makeBody(configuration: Configuration) -> some View {
+  func makeBody(configuration: LabelStyleConfiguration) -> some View {
     HStack(spacing: 4) {
       configuration.icon.imageScale(.small)
       configuration.title
