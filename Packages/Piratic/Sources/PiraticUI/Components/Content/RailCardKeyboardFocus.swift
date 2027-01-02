@@ -130,12 +130,19 @@ final class KeyboardRailOrder: @unchecked Sendable {
 
   func remove(_ token: UUID) { places[token] = nil }
 
-  /// The card `step` places from this one, as they stand now: left to right, a column from the
-  /// top down.
+  /// The card `step` places from this one, as they stand now: line by line from the top (Home's
+  /// capsules stand in three), each left to right.
   func card(_ step: Int, from card: AnyHashable) -> AnyHashable? {
-    let standing = places.values
-      .map { (card: $0.card, frame: $0.frame()) }
-      .sorted { ($0.frame.minX, $0.frame.minY) < ($1.frame.minX, $1.frame.minY) }
+    var lines: [[(card: AnyHashable, frame: CGRect)]] = []
+    for place in places.values.map({ (card: $0.card, frame: $0.frame()) }).sorted(by: { $0.frame.midY < $1.frame.midY }) {
+      // One line: cards of different heights (a season's between episodes) still overlap.
+      if let first = lines.last?.first, place.frame.minY < first.frame.midY {
+        lines[lines.count - 1].append(place)
+      } else {
+        lines.append([place])
+      }
+    }
+    let standing = lines.flatMap { $0.sorted { $0.frame.minX < $1.frame.minX } }
     guard let index = standing.firstIndex(where: { $0.card == card }),
           standing.indices.contains(index + step) else { return nil }
     return standing[index + step].card
