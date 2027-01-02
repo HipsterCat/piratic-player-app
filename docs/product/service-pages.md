@@ -46,6 +46,10 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
   white over the banner, whose top is shaded under it, the system's colour once the banner is scrolled away
   (Sasha, 2027-01-01). The iPhone's section menu button carries the mark too.
 - Shelf titles do not repeat the service's name.
+- Кинопаб's shelves on one page do not open with the same titles (Sasha, 2027-01-02: «Пацаны» led three in
+  a row): a title stays on the first shelf that shows it, the next ones go on to others and ask for further pages
+  before the page is drawn. The list behind «›» is whole. Also on Фильмы, Сериалы and the kinds' pages.
+  Code: `HomeCatalog.fillRowsShortOfTheirOwn`.
 - Кинопаб: banner, its own Продолжить (titles from other sources are left out), one row of light
   capsules («Все» opens the whole catalogue with filters, then genres), its shelves, Подборки last.
 - The rest: the worker's lists of that service; one with no answer in 8 s is left out,
