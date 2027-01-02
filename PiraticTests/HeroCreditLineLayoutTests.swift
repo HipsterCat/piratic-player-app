@@ -35,6 +35,29 @@ final class HeroCreditLineLayoutTests: XCTestCase {
     XCTAssertEqual(MediaItemHeroView.creditNameLimit, 3)
   }
 
+  /// The phone's scores line measures its variants until one fits, so none is the one just
+  /// tried again: that was a third of the line's time on an iPhone (2027-01-01).
+  func testPhoneScoresVariantsNeverRepeatALine() {
+    let others: [MediaScoreLogo.Source] = [.tmdb, .trakt]
+    for (kept, hasViews, plates) in [(others, true, false), (others, false, false), (others, true, true),
+                                     (others, false, true), ([], true, false), ([], false, false)] {
+      let variants = MediaItemHeroView.phoneScoresVariants(others: kept, hasViews: hasViews,
+                                                           scorePlates: plates)
+      XCTAssertFalse(variants.isEmpty)
+      XCTAssertEqual(variants.map(\.id), Array(variants.indices))
+      for (one, next) in zip(variants, variants.dropFirst()) {
+        XCTAssertFalse(one.limit == next.limit && one.views == next.views && one.others == next.others
+                       && one.votes == next.votes && one.totalVotes == next.totalVotes)
+      }
+      if !hasViews { XCTAssertFalse(variants.contains(where: \.views)) }
+      // The fewest voters still give way one at a time, and the line can end up without them.
+      if !kept.isEmpty {
+        XCTAssertNil(variants.first?.others)
+        XCTAssertTrue(variants.contains { $0.others?.count == 1 })
+      }
+    }
+  }
+
   func testLongLeadNamesWrapInsideThePeopleColumn() throws {
     let wrapping = try render(wrappingLine, width: columnWidth, name: "credits-wrap")
     let truncated = try render(truncatedLine, width: columnWidth, name: "credits-trunc")

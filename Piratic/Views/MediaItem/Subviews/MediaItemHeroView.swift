@@ -4006,7 +4006,8 @@ struct MediaItemHeroView: View {
   }
 
   private var allLineScores: MediaScores {
-    isEpisodeHero ? episodeScores : seriesScores
+    let _ = PerfCounters.bump("scores.line")
+    return isEpisodeHero ? episodeScores : seriesScores
   }
 
   /// The title's own scores, an episode's hero or not.

@@ -5,7 +5,9 @@ import SwiftUI
 import PiraticUI
 import KinoPubBackend
 import KinoPubCards
+import OSLog
 import PiraticKit
+import PiraticLogging
 import PiraticMedia
 import PiraticMetadata
 
@@ -161,7 +163,8 @@ struct TabsNavigationView: View {
 #if DEBUG
       // `-PIRATICSwitchTabs home,search,reselect,…`: one section switch (or a choice of the
       // shown one again) every 8 s after launch, to
-      // check that a section keeps what it had when you come back to it.
+      // check that a section keeps what it had when you come back to it. Each switch logs the
+      // main thread's stalls and what was built again for it (`perf tabs` lines).
       // Unstructured and once per process: the switch itself can rebuild this view, and a
       // `.task` would be cancelled with it after the first step.
       .onAppear {
@@ -171,16 +174,22 @@ struct TabsNavigationView: View {
         let navigationState = navigationState
         Task { @MainActor in
           try? await Task.sleep(for: .seconds(16))
+          let meter = MainThreadStallMeter()
+          PerfCounters.turnOn()
           for name in plan.split(separator: ",") {
+            _ = PerfCounters.take()
+            meter.start()
             switch name {
             case "home": navigationState.selectedTab = .home
             case "search": navigationState.enterSearch()
             case "series": navigationState.selectedTab = .series
             case "subscriptions": navigationState.selectedTab = .watchlist
+            case "library": navigationState.selectedTab = .library
             case "reselect": navigationState.reselect(navigationState.selectedTab)
             default: break
             }
             try? await Task.sleep(for: .seconds(8))
+            Logger.app.notice("perf tabs \(name, privacy: .public): \(meter.stop().description, privacy: .public) · counts: \(PerfCounters.take(), privacy: .public)")
           }
         }
       }
