@@ -337,8 +337,14 @@ enum WhereToWatchPreferences {
   static func mergingBrands(_ offered: [WatchOffer]) -> [WatchOffer] {
     let apple = mergingFamily(offered, name: "Apple TV", aliases: ["apple tv", "apple tv+", "apple tv plus"],
                               additionalNames: ["apple tv store"])
-    let offers = mergingFamily(apple, name: "Prime Video", aliases: ["prime video", "amazon prime video"],
+    let prime = mergingFamily(apple, name: "Prime Video", aliases: ["prime video", "amazon prime video"],
                               additionalNames: ["amazon video", "prime video free", "amazon prime video free", "amazon mx player"],
+                              foldsAdditionalAlone: true)
+    let fod = mergingFamily(prime, name: "FOD", aliases: ["fod", "fod channel"], additionalNames: [])
+    let crunchyrollNames = fod.map { $0.provider.name.lowercased() }
+      .filter { $0.hasPrefix("crunchyroll premium (via ") }
+    let offers = mergingFamily(fod, name: "Crunchyroll", aliases: ["crunchyroll"],
+                              additionalNames: Set(crunchyrollNames + ["crunchyroll premium", "crunchyroll amazon channel"]),
                               foldsAdditionalAlone: true)
     func primaryName(for name: String) -> String? {
       guard let dot = name.range(of: " · ") else { return nil }

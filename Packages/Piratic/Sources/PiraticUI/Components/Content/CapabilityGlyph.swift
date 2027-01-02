@@ -254,6 +254,7 @@ public enum WatchServiceMark {
   /// Families matched by name: a word any of its variants' names carries.
   private static let families: [(asset: String, words: [String])] = [
     ("netflix", ["netflix"]),
+    ("crunchyroll", ["crunchyroll premium", "crunchyroll amazon channel"]),
     ("fandango", ["fandango", "vudu"]),
     ("googleplay", ["google play"]),
     ("mubi", ["mubi"]),

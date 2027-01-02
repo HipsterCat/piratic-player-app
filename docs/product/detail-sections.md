@@ -96,8 +96,9 @@ a count and stay plain text.
 **prd — Where to Watch artwork, Sasha, 2027-01-02.** Services with their own icons keep them when
 Lampac provides playback. Lampac's icon stands in for sources without their own artwork. Amazon Video,
 Amazon Prime Video, the free Prime Video variants and Amazon MX Player share one Prime Video card.
-Apple TV, Apple TV+ and Apple TV Store
-share one Apple TV card. Both cards show the combined viewing options. Lampac's English sources show the language in the audio line.
+Apple TV, Apple TV+ and Apple TV Store share one Apple TV card. FOD and FOD Channel share one FOD
+card, and Crunchyroll Premium belongs on the Crunchyroll card. These cards show the combined viewing
+options. Lampac's English sources show the language in the audio line.
 
 - **An aired episode Кинопаб lacks looks like any other** (Sasha, 2026-12-26): no lock, no «Ещё нет на
   Кинопабе». Кинопаб is one source of several: Select plays it from a connected source that has it, else

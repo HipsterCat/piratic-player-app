@@ -177,6 +177,45 @@ final class MediaItemHeroActionAvailabilityTests: XCTestCase {
     }
   }
 
+  func testFODChannelFoldsIntoFOD() {
+    let page = URL(string: "https://fod.fujitv.co.jp/title/example/")!
+    let channel = WatchOffer(provider: WatchProvider(id: "101", name: "FOD Channel"),
+                             kinds: [.flatrate], countries: ["JP"], url: page)
+    let fod = WatchOffer(provider: WatchProvider(id: "102", name: "FOD"),
+                         kinds: [.flatrate], countries: ["JP"])
+    let watcha = WatchOffer(provider: WatchProvider(id: "103", name: "Watcha"),
+                            kinds: [.flatrate], countries: ["KR"])
+    let offers = WhereToWatchPreferences.row([channel, fod, watcha], online: [:], onlineProviders: [])
+    XCTAssertEqual(offers.map(\.provider.name), ["FOD", "Watcha"])
+    XCTAssertEqual(offers.first?.id, "102")
+    XCTAssertEqual(offers.first?.kinds, [.flatrate])
+    XCTAssertEqual(offers.first?.countries, ["JP"])
+    XCTAssertEqual(offers.first?.url, page)
+#if !os(tvOS)
+    let watchaMark = WatchServiceMark.artworkName(id: watcha.id, name: watcha.provider.name)
+    XCTAssertEqual(watchaMark, "app-ios-whatcha")
+    XCTAssertEqual(WatchServiceMark.artworkName(id: "102", name: "FOD"), "app-ios-fod")
+#endif
+  }
+
+  func testCrunchyrollPremiumFoldsIntoCrunchyroll() {
+    let via = WatchOffer(provider: WatchProvider(id: "101", name: "Crunchyroll Premium (Via Prime Video)"),
+                         kinds: [.flatrate], countries: ["US"])
+    let direct = WatchOffer(provider: WatchProvider(id: "283", name: "Crunchyroll"),
+                            kinds: [.flatrate], countries: ["FR"])
+    let yummy = WatchOffer(provider: WatchProvider(id: "yummyanime", name: "YummyAnime"),
+                           kinds: [.free], countries: [])
+    let offers = WhereToWatchPreferences.row([via, direct, yummy], online: [:], onlineProviders: [])
+    XCTAssertEqual(offers.map(\.provider.name), ["Crunchyroll", "YummyAnime"])
+    XCTAssertEqual(offers.first?.id, "283")
+    XCTAssertEqual(offers.first?.countries, ["FR", "US"])
+    XCTAssertEqual(offers.first?.kinds, [.flatrate])
+    XCTAssertEqual(WhereToWatchPreferences.mergingBrands([via]).map(\.provider.name), ["Crunchyroll"])
+    let mark = WatchServiceMark.artworkName(id: direct.id, name: direct.provider.name)
+    XCTAssertNotNil(mark)
+    XCTAssertEqual(WatchServiceMark.artworkName(id: via.id, name: via.provider.name), mark)
+  }
+
   func testAnotherServiceKeepsItsOwnLogo() {
     for name in ["Premiere Max", "Starzplay", "Кино Старт", "DisneyNOW", "Официальный сайт"] {
       XCTAssertNil(WatchServiceMark.assetName(id: "1", name: name), name)
