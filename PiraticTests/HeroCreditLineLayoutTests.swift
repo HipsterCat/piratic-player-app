@@ -36,7 +36,7 @@ final class HeroCreditLineLayoutTests: XCTestCase {
   }
 
   /// The phone's scores line measures its variants until one fits, so none is the one just
-  /// tried again: that was a third of the line's time on an iPhone (2027-01-01).
+  /// tried again: each is a row of scores built and laid out (iphone_run.trace, 2027-01-01).
   func testPhoneScoresVariantsNeverRepeatALine() {
     let others: [MediaScoreLogo.Source] = [.tmdb, .trakt]
     for (kept, hasViews, plates) in [(others, true, false), (others, false, false), (others, true, true),

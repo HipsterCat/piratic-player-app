@@ -4016,10 +4016,13 @@ private struct TabPageInputs: Equatable {
 }
 
 /// A tab's page apart from the shell that lists the tabs. The shell runs again with every
-/// change of tab, and each page was handed new closures and models with it, so all of them,
-/// with the title pages open in them, were built again behind the one on screen: 200 to
-/// 280 ms a switch on an iPhone (iphone_run.trace, 2027-01-01). Compared by its inputs, a page
-/// runs again only for what it reads itself.
+/// change of tab and handed each page new closures and models, so pages ran again behind
+/// the one on screen (iphone_run.trace, 2027-01-01). Compared by its inputs, a page runs again
+/// only for what it reads itself: Home's went from 4-7 runs a switch to 2-3
+/// (`-PIRATICSwitchTabs`).
+///
+/// So a value the shell keeps and a page's builder reads (`@State`, `@Environment` values)
+/// has to be in `TabPageInputs`, or the page keeps the old one.
 private struct TabPage<Content: View>: View, Equatable {
   let inputs: TabPageInputs
   @ViewBuilder let content: () -> Content

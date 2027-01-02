@@ -4282,8 +4282,9 @@ struct MediaItemHeroView: View {
   @ViewBuilder
   private var scoresLineBody: some View {
     let maxWidth = scoresLineMaxWidth
-    // Worked out once for all the line's variants: each asked for it three times over, and on
-    // an iPhone that was a tenth of a title page's opening (iphone_run.trace, 2027-01-01).
+    // Worked out once for all the line's variants: each asked for it three times over, and
+    // on an iPhone the line took 130 of the 400 ms a title page opened in (iphone_run.trace,
+    // 2027-01-01). One opening read the scores up to 700 times; now under 50.
     let lineScores = lineScores
     // Views alone are no line of their own: they close the playback line (Sasha, 2026-11-16).
     if showsWaiting {
