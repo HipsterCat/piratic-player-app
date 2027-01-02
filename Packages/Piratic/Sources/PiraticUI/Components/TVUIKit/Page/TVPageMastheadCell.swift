@@ -489,9 +489,9 @@ final class TVPageMastheadPictureView: UIView {
     acrossMask.colors = [UIColor.black.withAlphaComponent(0.1).cgColor, UIColor.black.withAlphaComponent(0.2).cgColor,
                          UIColor.black.cgColor]
     acrossMask.locations = [0, 0.2, 0.6]
+    downMask.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
+    downMask.locations = [0, 0.45, 1]
     updateFade()
-    layer.mask = acrossMask
-    fadeDown.layer.mask = downMask
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -509,15 +509,8 @@ final class TVPageMastheadPictureView: UIView {
   }
 
   private func updateFade() {
-    if isCompact {
-      downMask.colors = [1.0, 1.0, 0.94, 0.72, 0.32, 0.07, 0.0].map {
-        UIColor.black.withAlphaComponent($0).cgColor
-      }
-      downMask.locations = [0, 0.64, 0.72, 0.80, 0.89, 0.96, 1]
-    } else {
-      downMask.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
-      downMask.locations = [0, 0.45, 1]
-    }
+    layer.mask = isCompact ? nil : acrossMask
+    fadeDown.layer.mask = isCompact ? nil : downMask
   }
 
   func show(_ next: URL?) {
