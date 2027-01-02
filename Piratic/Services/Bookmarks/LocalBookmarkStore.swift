@@ -106,7 +106,16 @@ final class LocalBookmarkStore: ObservableObject {
     didSet {
       let any = records.values.contains { !$0.removed }
       if any != hasBookmarks { hasBookmarks = any }
+      importedKinopubIDs = Self.importedKinopubIDs(in: records)
     }
+  }
+
+  /// `containsImported` by look-up: Home's banner asks for each of its titles on every pass,
+  /// and reading the whole list each time was half of the banner's own work.
+  private var importedKinopubIDs: Set<Int> = []
+
+  private static func importedKinopubIDs(in records: [Int: LocalBookmark]) -> Set<Int> {
+    Set(records.values.lazy.filter { !$0.removed }.compactMap(\.importedKinopubID))
   }
 
   /// Whether the list has any title, for the menus' row (changes far less than `records`).
@@ -148,9 +157,7 @@ final class LocalBookmarkStore: ObservableObject {
     bookmarks.filter { $0.isImported && !($0.importedKinopubID.map(isBookmarked) ?? false) }
   }
 
-  func containsImported(kinopubID: Int) -> Bool {
-    records.values.contains { !$0.removed && $0.importedKinopubID == kinopubID }
-  }
+  func containsImported(kinopubID: Int) -> Bool { importedKinopubIDs.contains(kinopubID) }
 
   func removeImported(kinopubID: Int) {
     let ids = records.values.filter { !$0.removed && $0.importedKinopubID == kinopubID }.map(\.itemID)
@@ -181,6 +188,7 @@ final class LocalBookmarkStore: ObservableObject {
     self.syncEnabled = CloudDevice.isSyncEnabled(in: defaults)
     records = Self.decode(defaults.data(forKey: Self.storageKey))
     hasBookmarks = records.values.contains { !$0.removed } // `didSet` does not run in `init`
+    importedKinopubIDs = Self.importedKinopubIDs(in: records)
     guard let cloud else { return }
     let key = Self.storageKey
     cloudReader = cloud.reader(.key(key), isOn: { true }, decode: { Self.decode($0[key] as? Data) },

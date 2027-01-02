@@ -5,7 +5,9 @@ import SwiftUI
 import PiraticUI
 import KinoPubBackend
 import KinoPubCards
+import OSLog
 import PiraticKit
+import PiraticLogging
 import PiraticMedia
 import PiraticMetadata
 
@@ -161,7 +163,8 @@ struct TabsNavigationView: View {
 #if DEBUG
       // `-PIRATICSwitchTabs home,search,reselect,…`: one section switch (or a choice of the
       // shown one again) every 8 s after launch, to
-      // check that a section keeps what it had when you come back to it.
+      // check that a section keeps what it had when you come back to it. Each switch logs the
+      // main thread's stalls and what was built again for it (`perf tabs` lines).
       // Unstructured and once per process: the switch itself can rebuild this view, and a
       // `.task` would be cancelled with it after the first step.
       .onAppear {
@@ -171,16 +174,22 @@ struct TabsNavigationView: View {
         let navigationState = navigationState
         Task { @MainActor in
           try? await Task.sleep(for: .seconds(16))
+          let meter = MainThreadStallMeter()
+          PerfCounters.turnOn()
           for name in plan.split(separator: ",") {
+            _ = PerfCounters.take()
+            meter.start()
             switch name {
             case "home": navigationState.selectedTab = .home
             case "search": navigationState.enterSearch()
             case "series": navigationState.selectedTab = .series
             case "subscriptions": navigationState.selectedTab = .watchlist
+            case "library": navigationState.selectedTab = .library
             case "reselect": navigationState.reselect(navigationState.selectedTab)
             default: break
             }
             try? await Task.sleep(for: .seconds(8))
+            Logger.app.notice("perf tabs \(name, privacy: .public): \(meter.stop().description, privacy: .public) · counts: \(PerfCounters.take(), privacy: .public)")
           }
         }
       }
@@ -1752,9 +1761,9 @@ struct TabsNavigationView: View {
     Tab(value: phoneSection.tab) {
       Group {
         if let place {
-          padPlaceContent(place)
+          TabPage(inputs: pageInputs(.place(place))) { padPlaceContent(place) }.equatable()
         } else {
-          content(for: .home)
+          TabPage(inputs: pageInputs(.tab(.home))) { content(for: .home) }.equatable()
         }
       }
       .environment(\.phoneSection, phoneSection)
@@ -1765,6 +1774,12 @@ struct TabsNavigationView: View {
         Label("Home".localized, glyph: HomeGlyph.filled)
       }
     }
+  }
+#endif
+
+#if os(iOS) || os(visionOS)
+  private func pageInputs(_ page: TabPageInputs.Page) -> TabPageInputs {
+    TabPageInputs(page: page, hasSource: hasSource, usesKinopub: authState.usesKinopub)
   }
 #endif
 
@@ -1788,7 +1803,7 @@ struct TabsNavigationView: View {
 #if os(macOS)
     content(for: tab).sizeIndependentOfContent()
 #else
-    content(for: tab)
+    TabPage(inputs: pageInputs(.tab(tab))) { content(for: tab) }.equatable()
 #endif
   }
 #endif
@@ -3986,6 +4001,35 @@ extension EnvironmentValues {
   /// Set on the first tab's content only; `RouteStack` puts the menu on its root and
   /// hands its pages nil.
   @Entry var phoneSection: PhoneSection?
+}
+
+/// What a tab's page takes from the shell besides the objects that live as long as the app.
+private struct TabPageInputs: Equatable {
+  enum Page: Equatable {
+    case tab(NavigationTabs)
+    case place(SidebarPlace)
+  }
+
+  let page: Page
+  let hasSource: Bool
+  let usesKinopub: Bool
+}
+
+/// A tab's page apart from the shell that lists the tabs. The shell runs again with every
+/// change of tab and handed each page new closures and models, so pages ran again behind
+/// the one on screen (iphone_run.trace, 2027-01-01). Compared by its inputs, a page runs again
+/// only for what it reads itself: Home's went from 4-7 runs a switch to 2-3
+/// (`-PIRATICSwitchTabs`).
+///
+/// So a value the shell keeps and a page's builder reads (`@State`, `@Environment` values)
+/// has to be in `TabPageInputs`, or the page keeps the old one.
+private struct TabPage<Content: View>: View, Equatable {
+  let inputs: TabPageInputs
+  @ViewBuilder let content: () -> Content
+
+  var body: some View { content() }
+
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.inputs == rhs.inputs }
 }
 
 /// Keeps the first tab and the selection in step: a pick in the menu selects the new
