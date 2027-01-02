@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac", "vision"],
+  "ru": ["Channel 4 и другие сервисы показывают свои логотипы и под альтернативными названиями."],
+  "en": ["Channel 4 and other services show their logos under alternate names too."]
+}

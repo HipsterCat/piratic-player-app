@@ -147,14 +147,18 @@ public enum WatchServiceMark {
   private static let appKeys: [String: String] = [
     "kinopoisk_big_colorful": "kinopoisk", "youtube-play": "youtube",
     "rakutenviki": "viki", "vijutv": "viju", "триколор": "tricolor", "fubotv": "fubo",
-    "amcplus": "amc-plus", "animationdigitalnetwork": "animation-digital-network",
-    "bilibiliworld": "bilibili-world", "bilibiliinternational": "bilibili-world",
-    "canalvod": "canal-vod", "thecriterionchannel": "criterion", "criterionchannel": "criterion",
-    "discoveryplus": "discovery-plus", "fandangostream": "fandango-stream",
-    "fodchannel": "fod", "hallmarkplus": "hallmark-plus", "mgmplus": "mgm-plus",
+    "adn": "animation-digital-network", "animationdigitalnetwork": "animation-digital-network",
+    "all4": "channel4", "4od": "channel4",
+    "amcplus": "amc-plus", "bilibiliworld": "bilibili-world", "bilibiliinternational": "bilibili-world",
+    "bstation": "bilibili-world",
+    "canalvod": "canal-vod", "catchplayplus": "catchplay",
+    "thecriterionchannel": "criterion", "criterionchannel": "criterion",
+    "discoveryplus": "discovery-plus", "fandangostream": "fandango-stream", "fawesometv": "fawesome",
+    "fodchannel": "fod", "hallmarkplus": "hallmark-plus", "historychannel": "history", "thehistorychannel": "history",
+    "mgmplus": "mgm-plus",
     "kino1tv": "kino-1tv", "кино1тв": "kino-1tv", "кино1твпервыйканал": "kino-1tv",
     "molotovtv": "molotov-tv", "therokuchannel": "roku", "rokuchannel": "roku",
-    "sfrplay": "sfr-play", "shahidvip": "shahid",
+    "sfrplay": "sfr-play", "shahidvip": "shahid", "watcha": "whatcha",
   ]
 
 #if !os(tvOS)
@@ -209,10 +213,10 @@ public enum WatchServiceMark {
   /// (Sasha 2026-12-26). Whole names only: «START» is also a part of other services' names.
   private static let services: [String: String] = [
     "иви": "ivi", "ivi": "ivi", "iviru": "ivi",
-    "wink": "wink", "moretv": "wink",
+    "wink": "wink", "винк": "wink", "moretv": "wink",
     "okko": "okko", "окко": "okko",
     "kion": "kion", "кион": "kion",
-    "start": "start", "premier": "premier",
+    "start": "start", "старт": "start", "premier": "premier",
     "amediateka": "amediateka", "амедиатека": "amediateka",
     "tvoe": "tvoe", "твое": "tvoe",
     "кинопоиск": "kinopoisk_big_colorful", "кинопоискhd": "kinopoisk_big_colorful",

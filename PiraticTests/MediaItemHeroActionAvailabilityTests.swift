@@ -93,6 +93,35 @@ final class MediaItemHeroActionAvailabilityTests: XCTestCase {
     XCTAssertTrue(ServiceIDIcon.hasAsset(WatchServiceMark.lampacArtwork))
   }
 
+#if !os(tvOS)
+  func testTheNewSquareIconsMatchWatchProviderNames() {
+    let providers = [
+      ("Первый канал", "1tv"), ("A24", "a24"), ("AMC", "amc"), ("AMC+", "amc-plus"),
+      ("ADN", "animation-digital-network"), ("Animation Digital Network", "animation-digital-network"),
+      ("Bangumi", "bangumi"), ("Bilibili", "bilibili"), ("Bstation", "bilibili-world"),
+      ("BritBox", "britbox"), ("Canal VOD", "canal-vod"), ("CATCHPLAY+", "catchplay"),
+      ("Channel 4", "channel4"), ("All 4", "channel4"), ("4oD", "channel4"),
+      ("Cineverse", "cineverse"), ("The Criterion Channel", "criterion"),
+      ("Discovery+", "discovery-plus"), ("Fandango at Home Free", "fandango-stream"),
+      ("Fawesome TV", "fawesome"), ("FOD Channel", "fod"), ("fuboTV", "fubotv"),
+      ("Hallmark+", "hallmark-plus"), ("The History Channel", "history"), ("Hoopla", "hoopla"),
+      ("Howdy", "howdy"), ("Kanopy", "kanopy"), ("Кино1ТВ", "kino-1tv"), ("MGM+", "mgm-plus"),
+      ("Molotov", "molotov"), ("Molotov TV", "molotov-tv"), ("NBC", "nbc"),
+      ("Rakuten TV", "rakuten-tv"), ("The Roku Channel", "roku"), ("SakhCast", "sakhcast"),
+      ("SFR Play", "sfr-play"), ("Shahid VIP", "shahid"), ("Смотрёшка", "smotreshka"),
+      ("СТАРТ", "start"), ("STARZ", "starz"), ("СТС", "sts"), ("SYFY", "syfy"),
+      ("TBS", "tbs"), ("TNT", "tnt"), ("truTV", "trutv"), ("U-NEXT", "unext"),
+      ("USA Network", "usanetwork"), ("Videobuster", "videobuster"), ("ViX", "vix"),
+      ("VK Видео", "vk-video"), ("Watcha", "whatcha"), ("Винк", "wink"), ("Яндекс", "yandex"),
+    ]
+    for (name, asset) in providers {
+      XCTAssertEqual(WatchServiceMark.artworkName(id: "101", name: name), "app-ios-" + asset, name)
+    }
+    XCTAssertEqual(ServiceIDIcon.assetName(key: "rottentomatoes", name: "Rotten Tomatoes"), "app-ios-rotten")
+    XCTAssertNil(WatchServiceMark.artworkName(id: "101", name: "Channel 4 Amazon Channel"))
+  }
+#endif
+
   func testAppleTVStoreFoldsIntoAppleTV() {
     let storeURL = URL(string: "https://tv.apple.com/us/movie/example")!
     let store = WatchOffer(provider: WatchProvider(id: "2", name: "Apple TV Store"),
