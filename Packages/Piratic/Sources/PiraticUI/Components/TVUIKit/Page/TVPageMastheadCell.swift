@@ -40,6 +40,11 @@ final class TVPageMastheadCell: UICollectionViewCell {
   /// The control under the header, for Down from the corner when there is no biography to stop at.
   var controlBelow: (() -> UIFocusEnvironment?)?
 
+  private let picture = TVPageMastheadPictureView()
+  private var pictureItemFrame: CGRect = .zero
+  private var picturePageWidth: CGFloat = 0
+  private var pictureTopInset: CGFloat = 0
+  private var pictureLeading: CGFloat = 0
   private let photo = UIImageView()
   private let initials = UILabel()
   private let logo = CompanyMarkView()
@@ -78,6 +83,8 @@ final class TVPageMastheadCell: UICollectionViewCell {
     super.init(frame: frame)
     clipsToBounds = false
     contentView.clipsToBounds = false
+    picture.isHidden = true
+    insertSubview(picture, belowSubview: contentView)
 
     photo.contentMode = .scaleAspectFill
     photo.clipsToBounds = true
@@ -224,9 +231,9 @@ final class TVPageMastheadCell: UICollectionViewCell {
     // A list's name can be a sentence: it takes a second line. A person's shrinks to keep one.
     nameLabel.numberOfLines = isPerson ? 1 : 2
     nameLabel.adjustsFontSizeToFitWidth = isPerson
-    logoRow.isHidden = header.companyLogoURL == nil
+    logoRow.isHidden = header.companyLogoURL == nil && header.companyLogoAsset == nil
     // The name stands under the logo, so the box stays bare until the logo is there.
-    logo.configure(url: header.companyLogoURL, name: "")
+    logo.configure(url: header.companyLogoURL, name: "", asset: header.companyLogoAsset)
     factsLabel.attributedText = header.facts.line(font: Self.lineFont, color: .secondaryLabel)
     factsLabel.accessibilityLabel = header.facts.spoken
     factsLabel.isHidden = header.facts.isEmpty
@@ -247,12 +254,43 @@ final class TVPageMastheadCell: UICollectionViewCell {
     initials.text = isPerson ? PersonInitials.of(header.title) : nil
     configure(actions: header.actions)
     show(header.portraits)
+    picture.isHidden = header.pictureURL == nil
+    layer.zPosition = picture.isHidden ? 0 : -1
+    layoutPicture()
+    picture.show(header.pictureURL)
   }
 
   private func set(_ label: UILabel, _ value: String?) {
     let value = value?.trimmingCharacters(in: .whitespacesAndNewlines)
     label.text = value
     label.isHidden = value?.isEmpty != false
+  }
+
+  // MARK: - Picture
+
+  /// As the Home hero's: the screen's width, the inset over the first row and how far the page
+  /// stands from the screen's leading edge, told by the page.
+  func applyPictureGeometry(pageWidth: CGFloat, topInset: CGFloat, leading: CGFloat) {
+    guard pageWidth != picturePageWidth || topInset != pictureTopInset || leading != pictureLeading else { return }
+    picturePageWidth = pageWidth
+    pictureTopInset = topInset
+    pictureLeading = leading
+    layoutPicture()
+  }
+
+  /// Under the rows: the picture's foot reaches into the next row's place.
+  override func apply(_ layoutAttributes: UICollectionViewLayoutAttributes) {
+    super.apply(layoutAttributes)
+    layer.zPosition = picture.isHidden ? 0 : -1
+    pictureItemFrame = layoutAttributes.frame
+    layoutPicture()
+  }
+
+  private func layoutPicture() {
+    guard !picture.isHidden, picturePageWidth > 0, !pictureItemFrame.isEmpty else { return }
+    let placed = CGRect(x: -(pictureItemFrame.minX + pictureLeading), y: -(pictureItemFrame.minY + pictureTopInset),
+                        width: picturePageWidth, height: picturePageWidth * TVPageMastheadPictureView.heightRatio)
+    if picture.frame != placed { picture.frame = placed }
   }
 
   // MARK: - Focus
@@ -398,11 +436,90 @@ final class TVPageMastheadCell: UICollectionViewCell {
     portraits = []
     shownPortrait = nil
     photo.image = nil
+    picture.show(nil)
+    picture.isHidden = true
     initials.isHidden = false
     onAction = nil
     onBiography = nil
     controlBelow = nil
     lastControl = nil
+  }
+}
+
+/// The picture behind a page's header: clear under the words on the left and at its foot, where
+/// the page's rows begin.
+@MainActor
+final class TVPageMastheadPictureView: UIView {
+  /// Of the screen's width.
+  static let heightRatio: CGFloat = 0.34
+
+  private let imageView = UIImageView()
+  /// Two masks, one in the other: a layer has one.
+  private let fadeDown = UIView()
+  private let acrossMask = CAGradientLayer()
+  private let downMask = CAGradientLayer()
+  private var url: URL?
+  private var task: Task<Void, Never>?
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    isUserInteractionEnabled = false
+    isAccessibilityElement = false
+    imageView.contentMode = .scaleAspectFill
+    imageView.clipsToBounds = true
+    fadeDown.addSubview(imageView)
+    addSubview(fadeDown)
+
+    acrossMask.startPoint = CGPoint(x: 0, y: 0.5)
+    acrossMask.endPoint = CGPoint(x: 1, y: 0.5)
+    acrossMask.colors = [UIColor.black.withAlphaComponent(0.1).cgColor, UIColor.black.withAlphaComponent(0.2).cgColor,
+                         UIColor.black.cgColor]
+    acrossMask.locations = [0, 0.2, 0.6]
+    downMask.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
+    downMask.locations = [0, 0.45, 1]
+    layer.mask = acrossMask
+    fadeDown.layer.mask = downMask
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    fadeDown.frame = bounds
+    imageView.frame = bounds
+    acrossMask.frame = bounds
+    downMask.frame = bounds
+    CATransaction.commit()
+    load()
+  }
+
+  func show(_ next: URL?) {
+    guard next != url else { return }
+    task?.cancel()
+    task = nil
+    url = next
+    if next == nil { imageView.image = nil }
+    load()
+  }
+
+  /// Once it has its size, which the picture is decoded for.
+  private func load() {
+    guard let url, task == nil, bounds.width > 0 else { return }
+    let size = bounds.size
+    if let ready = TVUIKitRemoteImage.cached(url: url, size: size) {
+      imageView.image = ready
+      task = Task {}
+      return
+    }
+    task = Task { [weak self] in
+      let image = await TVUIKitRemoteImage.load(url: url, size: size)
+      guard let self, !Task.isCancelled, self.url == url, let image else { return }
+      UIView.transition(with: self.imageView, duration: 0.3, options: .transitionCrossDissolve) {
+        self.imageView.image = image
+      }
+    }
   }
 }
 

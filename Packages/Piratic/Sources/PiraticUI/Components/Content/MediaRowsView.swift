@@ -298,6 +298,7 @@ public struct MediaRowsView: View {
   /// Drawn on the page margin between the hero (or banner) and the first row: Home's
   /// «connect a source» card while no source is.
   private let header: AnyView?
+  private let headerUsesPageMargins: Bool
   /// A service page's «Все» and genres, after its Continue Watching.
   private let capsules: MediaCapsuleRow?
   /// Draws a row of `MediaRow.Places.drawnByPage`, header included. Its view observes what it
@@ -372,6 +373,7 @@ public struct MediaRowsView: View {
               onSectionsFootVisible: ((Bool) -> Void)? = nil,
               contextMenuProvider: ((MediaCard, MediaCardContextSurface) -> [MediaCardContextEntry])? = nil,
               header: AnyView? = nil,
+              headerUsesPageMargins: Bool = true,
               capsules: MediaCapsuleRow? = nil,
               placesProvider: ((MediaRow) -> AnyView)? = nil) {
     self.rows = rows
@@ -396,6 +398,7 @@ public struct MediaRowsView: View {
     self.onSectionsFootVisible = onSectionsFootVisible
     self.contextMenuProvider = contextMenuProvider
     self.header = header
+    self.headerUsesPageMargins = headerUsesPageMargins
     self.capsules = capsules
     self.placesProvider = placesProvider
   }
@@ -612,8 +615,11 @@ public struct MediaRowsView: View {
 #endif
 
     if let header {
-      header
-        .pageMarginPadding(fallback: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset)
+      if headerUsesPageMargins {
+        header.pageMarginPadding(fallback: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset)
+      } else {
+        header
+      }
     }
 
     // The capsules split the shelves in two runs, so each run keeps one view per row.

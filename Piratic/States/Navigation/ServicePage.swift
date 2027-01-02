@@ -60,9 +60,8 @@ enum ServicePage: String, CaseIterable, Hashable, Identifiable {
   /// Before the title of its row on Home.
   var rowMark: ServiceMark {
     switch self {
-    case .soap4me: ServiceMark(artwork: artwork, plate: 0xFFFFFF, scale: 0.7)
     case .shikimori: ServiceMark(artwork: artwork, plate: 0x4682B4, scale: 0.8)
-    case .kinopub, .myAnimeList, .ivi, .trakt: ServiceMark(artwork: artwork)
+    case .kinopub, .soap4me, .myAnimeList, .ivi, .trakt: ServiceMark(artwork: artwork)
     }
   }
 
