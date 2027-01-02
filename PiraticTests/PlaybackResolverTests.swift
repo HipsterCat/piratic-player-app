@@ -77,8 +77,8 @@ final class PlaybackResolverTests: XCTestCase {
   /// A plugin added by a link is asked about the episode, plays as the title itself, and is
   /// told from the other sources by its id.
   func testAPluginPlaysAnEpisode() async throws {
-    // Its own id: the pick below is remembered.
-    let item = series(id: 903_747)
+    // A new id each run: the pick below is remembered between runs.
+    let item = series(id: .random(in: 1_000_000_000...2_000_000_000))
     let title = StubTitle(item)
     title.identity = MediaIdentity(mediaItem: item).withLinked(imdb: "tt0903747", tmdb: nil)
     let plugin = try addon(answers: """

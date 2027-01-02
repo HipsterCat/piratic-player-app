@@ -93,6 +93,10 @@ the title, the title is a button that opens the row whole, and it steps out of t
 Characters, a concert's line-up, companies and «Где смотреть» are whole in their row: their titles have
 a count and stay plain text.
 
+**prd — Where to Watch artwork, Sasha, 2027-01-02.** Services with their own icons keep them when
+Lampac provides playback. Lampac's icon stands in for sources without their own artwork. Amazon Video
+uses the Prime Video logo. Apple TV and Apple TV Store share a single Apple TV card with their viewing options.
+
 - **An aired episode Кинопаб lacks looks like any other** (Sasha, 2026-12-26): no lock, no «Ещё нет на
   Кинопабе». Кинопаб is one source of several: Select plays it from a connected source that has it, else
   opens «Где смотреть» for that episode. One still ahead keeps its date.

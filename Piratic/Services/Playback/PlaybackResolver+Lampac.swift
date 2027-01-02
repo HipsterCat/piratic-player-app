@@ -93,6 +93,7 @@ extension PlaybackResolver {
         // A concert: only Lampac's VK Видео and Rutube searches.
         let found = found.filter {
           !Self.lampacSkipped.contains($0.id) && (!self.isConcert || Self.lampacOfferIDs[$0.id] != nil)
+            && !(identity.isSeries == false && Self.lampacSeriesOnly.contains($0.id))
         }
         guard released else { return self.proveLampac(found, server: server) }
         self.lampacBalancers = Self.lampacOrdered(found)
@@ -301,6 +302,11 @@ extension PlaybackResolver {
 
   /// Played elsewhere or not by AVPlayer: torrents.
   static let lampacSkipped: Set<String> = ["pidtor"]
+
+  /// Listed for every film but never plays one. Zetflix: Lampac's check says yes without
+  /// looking, then its Chromium walk answers 503 after ~28 s (Интерстеллар, Дюна, Матрица, on
+  /// 1.93.2 and 2.0.0 alike); series go another way and play (Король Талсы, Во все тяжкие).
+  static let lampacSeriesOnly: Set<String> = ["zetflix"]
 
   /// Prefer sources that reached playback in AVPlayer. A valid master alone is
   /// insufficient (Phantom: incompatible asset, Collaps: empty variant playlists).

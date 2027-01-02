@@ -333,25 +333,36 @@ enum WhereToWatchPreferences {
   /// же»). The «… · Name» row folds into «Name»: one row, its ways in joined (free first), the
   /// channel's own link, the logo whichever has one.
   static func mergingBrands(_ offers: [WatchOffer]) -> [WatchOffer] {
+    func primaryName(for name: String) -> String? {
+      if name.caseInsensitiveCompare("Apple TV Store") == .orderedSame {
+        return ["Apple TV", "Apple TV+", "Apple TV Plus"].first { alias in
+          offers.contains { $0.provider.name.caseInsensitiveCompare(alias) == .orderedSame }
+        }
+      }
+      guard let dot = name.range(of: " · ") else { return nil }
+      return String(name[dot.upperBound...])
+    }
+
     var result = offers
     for offer in offers {
-      guard let dot = offer.provider.name.range(of: " · ") else { continue }
-      let brand = String(offer.provider.name[dot.upperBound...])
-      guard let target = result.firstIndex(where: { $0.provider.name == brand }) else { continue }
+      guard let brand = primaryName(for: offer.provider.name),
+            let target = result.firstIndex(where: { $0.provider.name.caseInsensitiveCompare(brand) == .orderedSame })
+      else { continue }
       let base = result[target]
       let kinds = base.kinds + offer.kinds.filter { !base.kinds.contains($0) }
       let countries = base.countries + offer.countries.filter { !base.countries.contains($0) }
       let linked = base.hasPage || !offer.hasPage && base.url != nil ? base : offer
       result[target] = WatchOffer(provider: WatchProvider(id: base.provider.id, name: base.provider.name,
-                                                          logo: base.provider.logo ?? offer.provider.logo),
+                                                          logo: base.provider.logo ?? offer.provider.logo,
+                                                          viaLampac: base.provider.viaLampac || offer.provider.viaLampac),
                                   kinds: kinds, countries: countries, price: base.price ?? offer.price,
                                   url: linked.url, tvos: base.tvos ?? offer.tvos)
       result[target].isSearchLink = linked.isSearchLink
+      result[target].credit = base.credit ?? offer.credit
     }
     return result.filter { offer in
-      guard let dot = offer.provider.name.range(of: " · ") else { return true }
-      let brand = String(offer.provider.name[dot.upperBound...])
-      return !offers.contains { $0.provider.name == brand }
+      guard let brand = primaryName(for: offer.provider.name) else { return true }
+      return !offers.contains { $0.provider.name.caseInsensitiveCompare(brand) == .orderedSame }
     }
   }
 
@@ -514,7 +525,7 @@ enum WhereToWatchPreferences {
   /// is gone.
   static func row(_ offers: [WatchOffer], online: [String: OnlineSearchState],
                   onlineProviders: [String] = onlineProviders) -> [WatchOffer] {
-    let kept = offers.filter { $0.kinds != [.site] && online[$0.provider.id] != .missing }
+    let kept = mergingBrands(offers).filter { $0.kinds != [.site] && online[$0.provider.id] != .missing }
     let here = kept.filter(isInApp)
     let found = onlineProviders.compactMap { id -> WatchOffer? in
       guard case .found? = online[id] else { return nil }

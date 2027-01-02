@@ -80,7 +80,7 @@ class CollectionsModel: ObservableObject {
     // all-pages loop and cut the list back to page one.
     if let firstPageTask { return await firstPageTask.value }
     guard !isLoaded else { return }
-    let task = Task { await loadFirstPage() }
+    let task = Task { _ = await loadFirstPage() }
     firstPageTask = task
     await task.value
     firstPageTask = nil
@@ -117,19 +117,20 @@ class CollectionsModel: ObservableObject {
 
   private func reload(keepingRest: Bool = false) async {
     let requested = generation
-    await loadFirstPage(keepingRest: keepingRest)
+    let answered = await loadFirstPage(keepingRest: keepingRest)
     guard requested == generation else { return }
     let shown = shownState
     shownState = nil
     // The new list didn't come and the old cards are still up: put their order and cursor
     // back, so the menu matches the cards and paging/Retry keep working.
-    if let loadError, !collections.isEmpty, let shown {
+    // A dropped request counts too, only without an error to show.
+    if !answered, !collections.isEmpty, let shown {
       filter = shown.filter
       pagination = shown.pagination
       paginationError = shown.paginationError
       loadFailed = false
-      self.loadError = nil
-      errorHandler.setError(loadError)
+      if let loadError { errorHandler.setError(loadError) }
+      loadError = nil
     }
     // Grouped: the rest of the new list, or of the drain this reload interrupted.
     if wantsAllPages, !Task.isCancelled { await loadAllPages() }
@@ -154,13 +155,15 @@ class CollectionsModel: ObservableObject {
 
   /// `keepingRest`: a grouped page shows the whole list, so a refresh keeps the cards past
   /// the first page until theirs arrive, instead of shrinking the sections and growing them back.
-  private func loadFirstPage(keepingRest: Bool = false) async {
+  /// True when the server's list came and is on screen.
+  @discardableResult
+  private func loadFirstPage(keepingRest: Bool = false) async -> Bool {
     let requested = generation
     do {
       let data = try await collectionsService.fetchCollections(page: nil, sort: filter.sortAPIValue,
                                                                perpage: Self.pageSize)
       // A newer sort or refresh started meanwhile: its answer wins, not this one.
-      guard requested == generation else { return }
+      guard requested == generation else { return false }
       pagination = data.pagination
       let found = Self.shown(data.collections)
       let fresh = Set(found.map(\.id))
@@ -171,17 +174,21 @@ class CollectionsModel: ObservableObject {
       loadError = nil
       paginationError = false
     } catch {
-      guard requested == generation else { return }
+      guard requested == generation else { return false }
       Logger.app.debug("fetch collections error: \(error)")
       // Dropped, not failed: what is on screen stays, and with nothing there the page is still loading.
       if error.isCancellation {
         if !collections.isEmpty { isLoaded = true }
-        return
+        loadError = nil
+        return false
       }
       loadFailed = true
       loadError = error
+      isLoaded = true
+      return false
     }
     isLoaded = true
+    return true
   }
 
   // MARK: - Sort
