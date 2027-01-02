@@ -205,6 +205,7 @@ struct TitleIDsForm: View {
           .buttonStyle(.bordered)
           .buttonBorderShape(.circle)
           .accessibilityLabel(Text("Info"))
+          .accessibilityIdentifier("piratic.title-ids.find-info")
       }
       decision(name: name, value: candidate.value, key: key, pair: pair, isDecided: chosen || rejected)
     }
@@ -225,6 +226,7 @@ struct TitleIDsForm: View {
           // Only a page whose search gave no picture is asked for its own.
           .task { if candidate.facts?.picture == nil { await model.pageTitles.requestPicture(candidate.url) } }
       }
+      .accessibilityIdentifier("piratic.title-ids.find-info")
       decision(name: name, value: candidate.value, key: key, pair: pair, isDecided: chosen || rejected)
     }
     // Weak, and never `self`: an opened menu outlives the form (`TitleImagePickerModel.languageMark`).

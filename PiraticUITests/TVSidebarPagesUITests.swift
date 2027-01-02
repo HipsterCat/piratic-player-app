@@ -110,6 +110,32 @@ final class TVSidebarPagesUITests: XCTestCase {
     XCTAssertLessThan(try XCTUnwrap(heights["sidebar"]), try XCTUnwrap(heights["tabBar"]))
   }
 
+  /// A page found by name tells what was searched behind its ⓘ; Menu closes only the card.
+  func testTitleFindCardOpensAndCloses() throws {
+    launch(["-PIRATICImagePickerFixture", "YES", "-PIRATICImagePickerSection", "ids"], style: "sidebar")
+    XCTAssertTrue(app.collectionViews["piratic.page.title-editor"].waitForExistence(timeout: 30), "no editor")
+    pause(3)
+    press(.right, 1.5)
+    let info = app.buttons.matching(identifier: "piratic.title-ids.find-info")
+    for find in 0..<2 {
+      let button = info.element(boundBy: find)
+      for _ in 0..<8 where !button.hasFocus {
+        press(.down, 0.8)
+        // The row's first button: Down lands on whichever is under the one above.
+        for _ in 0..<2 where !button.hasFocus && app.buttons.matching(NSPredicate(format: "hasFocus == YES")).count > 0 { press(.left, 0.6) }
+      }
+      shoot("title-find-tv-\(find)-row")
+      XCTAssertTrue(button.hasFocus, "no way to the ⓘ of find \(find): \(focused)")
+      press(.select, 3)
+      shoot("title-find-tv-\(find)-card")
+      let asked = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Запрос'")).firstMatch
+      XCTAssertTrue(asked.exists, "the query is not named")
+      press(.menu, 1.5)
+      XCTAssertTrue(app.collectionViews["piratic.page.title-editor"].exists, "Menu closed the editor")
+      XCTAssertTrue(button.hasFocus, "Menu out of the card: \(focused)")
+    }
+  }
+
   /// The admin's title editor is a page of «Моё»'s parts in a cover: Menu goes from a grid to its
   /// top row, from there to the list, and only from the list out of the editor.
   func testTitleEditorMenuGoesBackToItsList() throws {

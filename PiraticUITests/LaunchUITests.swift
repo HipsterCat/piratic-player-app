@@ -357,6 +357,30 @@ final class LaunchUITests: XCTestCase {
       try shoot(app, "title-editor-ios-\(section)")
     }
   }
+
+  /// The ⓘ of a page found by name says what was searched and what speaks against the page.
+  @MainActor
+  func testTitleFindCard() throws {
+    for scheme in ["light", "dark"] {
+      let app = XCUIApplication()
+      app.launchArguments = ["-PIRATICImagePickerFixture", "YES", "-PIRATICImagePickerSection", "ids",
+                             "-PIRATICNoWhatsNew", "YES", "-PIRATICForceColorScheme", scheme,
+                             "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+      app.launch()
+      for (index, query) in ["«Курс на Ирландию»", "«Спасатели Малибу»"].enumerated() {
+        let info = app.buttons.matching(identifier: "piratic.title-ids.find-info").element(boundBy: index)
+        XCTAssertTrue(info.waitForExistence(timeout: 60), "no find \(index)")
+        info.tap()
+        let asked = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", query)).firstMatch
+        XCTAssertTrue(asked.waitForExistence(timeout: 5), "the query is not named")
+        sleep(3)
+        try shoot(app, "title-find-ios-\(scheme)-\(index)")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
+        sleep(1)
+      }
+      app.terminate()
+    }
+  }
   #endif
 
   @MainActor
