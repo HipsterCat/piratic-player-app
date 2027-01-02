@@ -84,7 +84,9 @@ struct PagePictureHeader<Logo: View, Lines: View>: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .cardGridMargins(inset)
     .padding(.top, nameTop)
-    .background(alignment: .top) { picture.offset(y: -topInset) }
+    .background(alignment: .top) {
+      picture.modifier(PagePictureStretch(topInset: topInset)).offset(y: -topInset)
+    }
     .overlay(alignment: .top) {
       logo
         .foregroundStyle(.white)
@@ -115,6 +117,24 @@ struct PagePictureHeader<Logo: View, Lines: View>: View {
     }
     .allowsHitTesting(false)
     .accessibilityHidden(true)
+  }
+}
+
+/// Pulled down, the picture grows from its bottom edge instead of leaving the page's ground
+/// above it, as a title page's does (`HeroOverscrollStretch`; that one's page ignores the safe
+/// area, this one is measured in the page's own space).
+struct PagePictureStretch: ViewModifier {
+  /// The page's, on the same view that reads `topInset`.
+  nonisolated static let pageSpace = "picture-header-page"
+
+  let topInset: CGFloat
+
+  func body(content: Content) -> some View {
+    content.visualEffect { [topInset] effect, proxy in
+      let pull = max(0, proxy.frame(in: .named(Self.pageSpace)).minY + topInset)
+      let height = max(proxy.size.height, 1)
+      return effect.scaleEffect((height + pull) / height, anchor: .bottom)
+    }
   }
 }
 

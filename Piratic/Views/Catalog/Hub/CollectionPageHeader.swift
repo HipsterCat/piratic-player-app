@@ -166,6 +166,7 @@ struct PictureHeaderPage: ViewModifier {
       }
       .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { layout.width = $0 } }
       .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { layout.topInset = $0 }
+      .coordinateSpace(.named(PagePictureStretch.pageSpace))
       .modifier(ScrolledTitleBar(title: title, showsTitle: isNameGone || !showsHeader))
   }
 }
