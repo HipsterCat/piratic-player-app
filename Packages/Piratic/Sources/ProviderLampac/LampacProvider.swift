@@ -1,6 +1,9 @@
 import CoreModels
 import Foundation
 import PiraticMedia
+#if canImport(AVFoundation)
+import AVFoundation
+#endif
 
 /// What one Lampac source has for a film or an episode, without a stream asked for.
 public struct LampacSourceFacts: Equatable, Sendable {
@@ -34,12 +37,20 @@ public struct LampacTarget: Hashable, Sendable {
   public var season: Int?
   /// TMDB numbering. Nil for a film.
   public var episode: Int?
+  /// The film's length, which tells it from a namesake. Nil when unknown.
+  public var minutes: Int?
+  /// False: not out yet, or shown only at festivals. Then a source must prove that it has this
+  /// very title: what it finds by name is another one.
+  public var isReleased: Bool
 
-  public init(titles: [String], year: Int, season: Int? = nil, episode: Int? = nil) {
+  public init(titles: [String], year: Int, season: Int? = nil, episode: Int? = nil,
+              minutes: Int? = nil, isReleased: Bool = true) {
     self.titles = titles
     self.year = year
     self.season = season
     self.episode = episode
+    self.minutes = minutes
+    self.isReleased = isReleased
   }
 
   func has(_ file: LampacFile) -> Bool {
@@ -68,6 +79,20 @@ public struct LampacProvider: PlaybackProvider {
   struct Service: Sendable {
     let page: @Sendable (_ url: URL) async throws -> LampacPage
     let resolve: @Sendable (_ file: LampacFile) async throws -> LampacFile?
+    /// A stream's length in seconds, nil when it can't be told.
+    var length: @Sendable (_ request: PlaybackRequest) async -> TimeInterval? = { await LampacProvider.length(of: $0) }
+  }
+
+  /// How the source came to a page.
+  private enum Proof {
+    /// By the title's ids alone, or the page a person saved.
+    case ids
+    /// By the source's own search, with the ids and names it was given.
+    case source
+    /// Picked from its list by name; `sameYear` false when its year is the next one or unknown.
+    case name(sameYear: Bool)
+    /// By the name alone, the year unknown: the source could not show its list.
+    case nameAlone
   }
 
   public let balancer: LampacBalancer
@@ -100,9 +125,40 @@ public struct LampacProvider: PlaybackProvider {
     case found(page: URL, voices: [LampacLink], files: [LampacFile], seasons: [Int])
   }
 
-  /// Walks the source's pages to the film's or the season's files.
+  /// Where to begin, the surest first. Empty when nothing the source says would be a proof.
+  private func starts(for target: LampacTarget) -> [(url: URL, proof: Proof)] {
+    if balancer.hasOwnPage { return [(balancer.url, .ids)] }
+    let byIDs = balancer.urlByIDs.map { (url: $0, proof: Proof.ids) }
+    guard target.isReleased else { return balancer.answersAnyID ? [] : [byIDs].compactMap { $0 } }
+    guard balancer.opensAnyNamesake else { return [(balancer.url, .source)] }
+    // VeoVeo's list fails in Lampac of December 2026 (500: `Spider` counts what it has not made
+    // yet), so what it opens by the name comes last, and only by its length.
+    return [byIDs, (url: balancer.urlOfNamesakes, proof: .source), (url: balancer.url, proof: .nameAlone)].compactMap { $0 }
+  }
+
+  /// The entry of a source's list that is the title. Asked by ids alone, a list is no answer.
+  private func pick(_ matches: [LampacLink], for target: LampacTarget, _ proof: Proof) -> (link: LampacLink, proof: Proof)? {
+    if !target.isReleased, !balancer.hasOwnPage { return nil }
+    guard let match = LampacTitleMatch.pick(matches, titles: target.titles, year: target.year) else { return nil }
+    return (match, .name(sameYear: target.year > 0 && match.number == target.year))
+  }
+
   private func walk(to target: LampacTarget) async -> Walk {
-    var url = balancer.url
+    var last = Walk.missing(seasons: [])
+    for start in starts(for: target) {
+      // The list answered without the title: its name alone tells no more.
+      if case .nameAlone = start.proof, case .missing = last { break }
+      last = await walk(to: target, from: start.url, start.proof)
+      if case .found = last { return last }
+      if case .missing(let seasons) = last, !seasons.isEmpty { return last }
+    }
+    return last
+  }
+
+  /// Walks the source's pages to the film's or the season's files.
+  private func walk(to target: LampacTarget, from start: URL, _ startProof: Proof) async -> Walk {
+    var url = start
+    var proof = startProof
     var numbers: [Int] = []
     for _ in 0..<4 {
       guard let page = try? await service.page(url) else { return .noAnswer }
@@ -110,19 +166,126 @@ public struct LampacProvider: PlaybackProvider {
       case .empty:
         return .missing(seasons: [])
       case .similar(let matches):
-        guard let match = LampacTitleMatch.pick(matches, titles: target.titles, year: target.year)
-        else { return .missing(seasons: []) }
-        url = match.url
+        guard let match = pick(matches, for: target, proof) else { return .missing(seasons: []) }
+        (url, proof) = (match.link.url, match.proof)
       case .seasons(_, let seasons):
         numbers = seasons.compactMap(\.number).sorted()
         guard let season = target.season, let next = seasons.first(where: { $0.number == season })
         else { return .missing(seasons: numbers) }
         url = next.url
       case .movie(let voices, let files), .episodes(let voices, let files):
+        guard let isIt = await isTheFilm(files, target, proof) else { return .noAnswer }
+        guard isIt else { return .missing(seasons: []) }
         return .found(page: url, voices: voices, files: files, seasons: numbers)
       }
     }
     return .missing(seasons: [])
+  }
+
+  // MARK: Whether it is this film
+
+  /// Without opening a released film's `call` files: that costs the server a browser each, and
+  /// `open` measures what it got. Nil when it needs the length and that could not be read.
+  private func isTheFilm(_ files: [LampacFile], _ target: LampacTarget, _ proof: Proof) async -> Bool? {
+    guard Self.needsLength(target, proof) else { return true }
+    guard let file = files.first(where: { $0.method == .play }) ?? (target.isReleased ? nil : files.first)
+    else { return target.isReleased }
+    guard let request = await playback(of: file) else { return target.isReleased }
+    return await hasItsLength(request, target, proof)
+  }
+
+  private static func needsLength(_ target: LampacTarget, _ proof: Proof) -> Bool {
+    guard target.season == nil, target.episode == nil else { return false }
+    if !target.isReleased { return true }
+    return switch proof {
+    case .ids, .source: false
+    case .name: (target.minutes ?? 0) > 0
+    case .nameAlone: true
+    }
+  }
+
+  private func hasItsLength(_ request: PlaybackRequest, _ target: LampacTarget, _ proof: Proof) async -> Bool? {
+    guard let seconds = await service.length(request) else {
+      if case .nameAlone = proof { return nil }
+      return target.isReleased ? true : nil
+    }
+    return Self.isLength(seconds / 60, of: target, proof)
+  }
+
+  /// A director's cut may be a third longer; a namesake of the next year is told by less, and
+  /// one of any year by two minutes (The Surgeon of 2022 is 89, the one of 2027 is 92). A film not
+  /// out yet often has only its trailer under its ids.
+  private static func isLength(_ minutes: Double, of target: LampacTarget, _ proof: Proof) -> Bool {
+    if case .nameAlone = proof { return target.minutes.map { abs(minutes - Double($0)) <= 2 } ?? false }
+    guard let known = target.minutes, known > 0 else { return minutes >= 40 }
+    let share = if case .name(sameYear: false) = proof { 0.1 } else { 0.35 }
+    return abs(minutes - Double(known)) <= max(5, Double(known) * share)
+  }
+
+  private static func length(of request: PlaybackRequest) async -> TimeInterval? {
+#if canImport(AVFoundation)
+    let (answers, answer) = AsyncStream.makeStream(of: TimeInterval?.self)
+    let asking = Task {
+      if let seconds = await headLength(of: request) {
+        answer.yield(seconds)
+        return
+      }
+      let options = request.headers.isEmpty ? nil : ["AVURLAssetHTTPHeaderFieldsKey": request.headers]
+      let duration = try? await AVURLAsset(url: request.url, options: options).load(.duration)
+      answer.yield(duration.flatMap { $0.isNumeric && $0.seconds > 0 ? $0.seconds : nil })
+    }
+    // A connection that hangs is not worth the whole wait: one of eight did (2027-01-02).
+    let again = Task {
+      try await Task.sleep(for: .seconds(4))
+      if let seconds = await headLength(of: request) { answer.yield(seconds) }
+    }
+    let timer = Task {
+      try? await Task.sleep(for: .seconds(12))
+      answer.yield(nil)
+    }
+    defer {
+      asking.cancel()
+      again.cancel()
+      timer.cancel()
+    }
+    for await seconds in answers { return seconds }
+#endif
+    return nil
+  }
+
+#if canImport(AVFoundation)
+  /// From the file's first two kilobytes: AVFoundation reads the whole index for it, 23 MB of
+  /// one film (Canary Black, 2027-01-02). Nil for a playlist and a file with its index at the end.
+  private static func headLength(of request: PlaybackRequest) async -> TimeInterval? {
+    guard !["m3u8", "mpd"].contains(request.url.pathExtension.lowercased()) else { return nil }
+    var ask = URLRequest(url: request.url, timeoutInterval: 10)
+    for (name, value) in request.headers { ask.setValue(value, forHTTPHeaderField: name) }
+    ask.setValue("bytes=0-2047", forHTTPHeaderField: "Range")
+    // By bytes: a server that ignores the range would send the whole film.
+    guard let (bytes, response) = try? await URLSession.shared.bytes(for: ask) else { return nil }
+    defer { bytes.task.cancel() }
+    guard (response as? HTTPURLResponse)?.statusCode == 206 else { return nil }
+    var head = Data()
+    do {
+      for try await byte in bytes.prefix(2048) { head.append(byte) }
+    } catch { return nil }
+    return movieLength(inHead: head)
+  }
+#endif
+
+  /// The length an MP4's movie header (`mvhd`) states.
+  static func movieLength(inHead head: Data) -> TimeInterval? {
+    guard let name = head.range(of: Data("mvhd".utf8)) else { return nil }
+    let box = [UInt8](head[name.upperBound...])
+    func number(_ offset: Int, _ size: Int) -> UInt64? {
+      guard box.count >= offset + size else { return nil }
+      return box[offset..<offset + size].reduce(0) { $0 << 8 | UInt64($1) }
+    }
+    // Version and flags, then two dates, the scale and the length; version 1 has 64-bit ones.
+    let isLong = box.first == 1
+    guard let scale = number(isLong ? 20 : 12, 4), let length = number(isLong ? 24 : 16, isLong ? 8 : 4),
+          scale > 0, length > 0, length != (isLong ? UInt64.max : UInt64(UInt32.max)) else { return nil }
+    return Double(length) / Double(scale)
   }
 
   public func facts(for target: LampacTarget) async -> LampacSourceFacts {
@@ -224,19 +387,27 @@ public struct LampacProvider: PlaybackProvider {
     guard stream.provider == id, let pick = try? JSONDecoder().decode(Pick.self, from: Data(stream.key.utf8))
     else { throw Failure.notFound }
     let part = LampacTarget(titles: [], year: 0, season: pick.season, episode: pick.episode)
-    return try await open(part, from: pick.page, voice: pick.voice, onlyThatVoice: true)
+    return try await open(part, from: pick.page, .source, voice: pick.voice, onlyThatVoice: true)
   }
 
   /// Walks to a stream: the closest match when the source isn't sure, the season, the
   /// remembered voice when offered, then the film's or the episode's file. `lines`: the
   /// picture wanted, for a download.
   public func playback(of target: LampacTarget, lines: Int? = nil) async throws -> PlaybackRequest {
-    try await open(target, from: balancer.url, voice: voice, lines: lines)
+    var failure = Failure.notFound
+    for start in starts(for: target) {
+      if case .nameAlone = start.proof, failure == .notFound { break }
+      do {
+        return try await open(target, from: start.url, start.proof, voice: voice, lines: lines)
+      } catch let error as Failure { failure = error }
+    }
+    throw failure
   }
 
-  private func open(_ target: LampacTarget, from start: URL, voice wanted: String?,
+  private func open(_ target: LampacTarget, from start: URL, _ startProof: Proof, voice wanted: String?,
                     onlyThatVoice: Bool = false, lines: Int? = nil) async throws -> PlaybackRequest {
     var url = start
+    var proof = startProof
     var switchedVoice = false
     for _ in 0..<5 {
       guard !Task.isCancelled, let page = try? await service.page(url) else { throw Failure.noAnswer }
@@ -244,9 +415,8 @@ public struct LampacProvider: PlaybackProvider {
       case .empty:
         throw Failure.notFound
       case .similar(let matches):
-        guard let match = LampacTitleMatch.pick(matches, titles: target.titles, year: target.year)
-        else { throw Failure.notFound }
-        url = match.url
+        guard let match = pick(matches, for: target, proof) else { throw Failure.notFound }
+        (url, proof) = (match.link.url, match.proof)
       case .seasons(_, let seasons):
         guard let season = target.season, let next = seasons.first(where: { $0.number == season })
         else { throw Failure.notFound }
@@ -272,6 +442,7 @@ public struct LampacProvider: PlaybackProvider {
           let stream = stream(Pick(page: url, season: target.season, episode: target.episode, voice: voice),
                               quality: Self.qualityLabel(file))
           guard let request = await playback(of: file, as: stream, lines: lines) else { continue }
+          if Self.needsLength(target, proof), await hasItsLength(request, target, proof) != true { continue }
           if request.url.pathExtension.lowercased() != "mpd" { return request }
           dash = dash ?? request
         }

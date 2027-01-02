@@ -1395,7 +1395,9 @@ struct MediaItemView: View {
                             connectedOpening: connected.map(opening(of:)),
                             openKinoPub: openKinoPub,
                             kinoPubCopy: { kinoPubCopyPlay },
-                            isUnreleasedTitle: itemModel.hero.isUnreleased,
+                            // A film on the viewer's own server plays, whatever its dates say.
+                            isUnreleasedTitle: itemModel.hero.isUnreleased
+                              && (connected == nil || itemModel.hero.mediaItem.isEpisodic || itemModel.resolver.serverTitles.isEmpty),
                             upcomingReleaseText: itemModel.upcomingReleaseText,
                             waiting: itemModel.hero.waiting,
                             isRatedBeforeRelease: itemModel.isRatedBeforeRelease,

@@ -4903,6 +4903,21 @@ struct MediaItemHeroView: View {
 #endif
   }
 
+  /// Кинопаб's views, named on hover by the scores' own capsule instead of the system
+  /// tooltip (Sasha, 2027-01-02: «почему только она такая обычная»). They open no page.
+  @ViewBuilder
+  private func viewsMark(linked: Bool, @ViewBuilder mark: () -> some View) -> some View {
+#if os(tvOS)
+    mark()
+#else
+    if linked {
+      ScoreMarkLink(name: "Scores.viewsTooltip".localized, url: nil) { mark() }
+    } else {
+      mark()
+    }
+#endif
+  }
+
   private func scoresLines(_ scores: MediaScores, views: Int, badge: Bool, othersCounted: Bool, probes: Bool,
                            lineCount: Int = 2) -> some View {
     let order = scoresPreference.sourceOrder
@@ -4934,18 +4949,19 @@ struct MediaItemHeroView: View {
           .heroScorePlace(value: item)
       }
       if views > 0 {
-        // The marks' own gap to their number (`MediaScoresView`): 6 read wider than the
-        // scores beside it (Sasha, 2026-12-01).
-        HStack(spacing: Self.scoreMarkSpacing) {
-          Image(systemName: Self.viewsSymbol)
-          Text(verbatim: formattedViewCount(views))
-            .contentTransition(.numericText(value: Double(views)))
+        viewsMark(linked: !probes) {
+          // The marks' own gap to their number (`MediaScoresView`): 6 read wider than the
+          // scores beside it (Sasha, 2026-12-01).
+          HStack(spacing: Self.scoreMarkSpacing) {
+            Image(systemName: Self.viewsSymbol)
+            Text(verbatim: formattedViewCount(views))
+              .contentTransition(.numericText(value: Double(views)))
+          }
+          .fixedSize()
+          .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
         }
-        .fixedSize()
-        .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("\(Text("MediaItem_Views")) \(views.formatted())"))
-        .help("Scores.viewsTooltip".localized)
         .heroScorePlace(value: views)
       }
       // The others after them on the first line while they fit, then on the second, in
@@ -4995,8 +5011,9 @@ struct MediaItemHeroView: View {
   /// VoiceOver keeps the whole count, «323 456 оценок» (Sasha, 2026-12-01).
   private static func scoreAccessibilityLabel(_ item: MediaScoreItem) -> String {
     let name = TitleScoreFamily.family(of: item.source)?.title ?? item.source.rawValue
-    guard let votes = item.votes, votes > 0 else { return "\(name) \(item.displayScore)" }
-    return "\(name) \(item.displayScore), \(votes.formatted())\(item.source.countsInBands ? "+" : "") \(votesUnit(votes, compact: false))"
+    let score = item.displayScore + (item.scale ?? "")
+    guard let votes = item.votes, votes > 0 else { return "\(name) \(score)" }
+    return "\(name) \(score), \(votes.formatted())\(item.source.countsInBands ? "+" : "") \(votesUnit(votes, compact: false))"
   }
 
   /// «63 оценки», «1 оценка», «262K оценок»: the word agrees with the number written, and
@@ -7054,6 +7071,8 @@ struct WhereToWatchTVSheet: View {
   private func offerRow(_ offer: WatchOffer) -> some View {
     let link = notOpened.contains(offer.id) ? nil : MediaItemHeroView.link(for: offer)
     let plays = playsHere(offer)
+    var provider = offer.provider
+    provider.viaLampac = provider.viaLampac || PlaybackResolver.playsThroughLampac(offer)
     return Button {
       if let service = signIn?(offer) {
         signingIn = service
@@ -7073,7 +7092,7 @@ struct WhereToWatchTVSheet: View {
       row(title: offer.provider.name,
           caption: caption(offer, hasLink: link != nil),
           quality: needsSignIn(offer) ? nil : offer.quality) {
-        WatchProviderLogo(provider: offer.provider, size: TVMenuRowMark.side)
+        WatchProviderLogo(provider: provider, size: TVMenuRowMark.side)
       }
       .modifier(TVMenuRowDimming(isDimmed: link == nil && !plays && !needsSignIn(offer)))
     }

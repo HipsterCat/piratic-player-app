@@ -38,6 +38,8 @@ public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
   public var isSearchLink = false
   /// The title's own page on the service, not a search for it.
   public var hasPage: Bool { url != nil && !isSearchLink && !kinds.contains(.search) }
+  /// A service has the title itself: not a search for it, nor its own site.
+  public var isOnService: Bool { hasPage && kinds.contains { $0 != .site && $0 != .search } }
   /// The picture's lines our player will open it in for this viewer (Filmix: 480 without an
   /// account), where that is known before playing.
   public var quality: Int? = nil
@@ -86,11 +88,14 @@ public struct WatchProvider: Hashable, Sendable, Identifiable, Decodable {
   public let id: String
   public let name: String
   public let logo: URL?
+  /// This playback route comes from the viewer’s Lampac server.
+  public var viaLampac = false
 
-  public init(id: String, name: String, logo: URL? = nil) {
+  public init(id: String, name: String, logo: URL? = nil, viaLampac: Bool = false) {
     self.id = id
     self.name = name
     self.logo = logo
+    self.viaLampac = viaLampac
   }
 
   enum CodingKeys: String, CodingKey { case id, name, logo }

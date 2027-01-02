@@ -78,29 +78,50 @@ extension PlaybackResolver {
     lampacAnswers = [:]
     lampacFactsServer = nil
     lampacPickerOpen = false
+    lampacProving = []
     guard let server = LampacAccount.shared.server, let identity, identity.year > 0 else { return }
     let key = identity.lampacKey
     let pages = ServiceCatalog.shared.lampacPages(catalogIDs)
     let query = Self.lampacQuery(identity, pages: pages)
     lampacPages = pages
+    let released = isReleased
     lampacSearching = true
     track { [weak self] in
       // Sources come in as Lampac's check finds them, each with its checked quality.
       try? await LampacClient.liveBalancers(for: query, server: server) { [weak self] found in
-        guard let self, self.identity?.lampacKey == key, self.lampacPages == pages else { return }
+        guard let self, self.identity?.lampacKey == key, self.lampacPages == pages, self.isReleased == released else { return }
         // A concert: only Lampac's VK Видео and Rutube searches.
-        self.lampacBalancers = Self.lampacOrdered(found.filter {
+        let found = found.filter {
           !Self.lampacSkipped.contains($0.id) && (!self.isConcert || Self.lampacOfferIDs[$0.id] != nil)
-        })
+        }
+        guard released else { return self.proveLampac(found, server: server) }
+        self.lampacBalancers = Self.lampacOrdered(found)
         if self.lampacPickerOpen { self.probeLampac(season: self.lampacProbeEpisode?.season,
                                                     episode: self.lampacProbeEpisode?.episode) }
         // A film's «Где смотреть» names the sources that really have it: each one's page is
         // walked as they come in (Sasha 2026-12-23: «Смотреть» found nothing, HDVB had it).
         else if !identity.isSeries { self.probeLampacFilm() }
       }
-      guard let self, self.identity?.lampacKey == key, self.lampacPages == pages else { return }
+      guard let self, self.identity?.lampacKey == key, self.lampacPages == pages, self.isReleased == released else { return }
       self.lampacSearching = false
       await self.checkLampacOffers(server: server, key: key)
+    }
+  }
+
+  /// A title not out yet, or shown only at festivals: a source is listed once it has shown that
+  /// it has this very title, so Play, Download and «Где смотреть» never see the others (Sasha
+  /// 2027-01-01, The Surgeon: «некорректные видео нашлись по фильму который еще не вышел»).
+  private func proveLampac(_ found: [LampacBalancer], server: LampacServer) {
+    let (id, key, target) = (titleID, identity?.lampacKey, lampacTarget())
+    for balancer in found where lampacProving.insert(balancer.id).inserted {
+      track { [weak self] in
+        let facts = await LampacProvider(balancer, server: server).facts(for: target)
+        guard let self, self.identity?.lampacKey == key, !self.isReleased,
+              facts.state == .found || !facts.seasons.isEmpty else { return }
+        if self.identity?.isSeries == false { self.lampacFacts[balancer.playbackKey(id)] = facts }
+        self.lampacFactsServer = server
+        self.lampacBalancers = Self.lampacOrdered(self.lampacBalancers + [balancer])
+      }
     }
   }
 
@@ -123,7 +144,8 @@ extension PlaybackResolver {
   static let lampacOfferIDs = ["rutubemovie": "rutube", "vkmovie": "vkvideo", "aniliberty": "anilibria"]
 
   func checkLampacOffers(server: LampacServer, key: String) async {
-    guard let identity, !identity.isSeries else { return }
+    // Found by name alone, which proves nothing of a film not out yet.
+    guard let identity, !identity.isSeries, isReleased else { return }
     let target = lampacTarget()
     await withTaskGroup(of: (String, LampacOffer)?.self) { group in
       for balancer in lampacBalancers {
@@ -194,7 +216,9 @@ extension PlaybackResolver {
 
   private func lampacTarget(season: Int? = nil, episode: Int? = nil) -> LampacTarget {
     LampacTarget(titles: [identity?.title, identity?.originalTitle].compactMap { $0 }.filter { !$0.isEmpty },
-                 year: identity?.year ?? 0, season: season, episode: episode)
+                 year: identity?.year ?? 0, season: season, episode: episode,
+                 minutes: episode == nil ? externalMetadata.runtime ?? identity?.runtimeMinutes : nil,
+                 isReleased: isReleased)
   }
 
   /// `probeLampac` for the film itself, without opening the version picker's state.
@@ -462,6 +486,7 @@ struct LampacPlaybackSource: PlaybackSource {
                                      in resolver: PlaybackResolver) -> VersionSource {
     let failure = String(localized: "MediaItem_LampacPlayFailed")
     var row = VersionSource(id: id(ofModule: balancer.id), name: rowName(balancer), voices: found?.voices ?? 0)
+    row.viaLampac = true
     let play = { @MainActor (resolver: PlaybackResolver, announces: Bool) async -> PlaybackAlternatives.Outcome in
       .init(await resolver.lampacPlay(balancer: balancer, season: query.season, episode: query.episode,
                                       announces: announces), orFailed: failure)

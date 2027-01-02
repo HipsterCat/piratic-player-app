@@ -175,6 +175,118 @@ final class LampacProviderTests: XCTestCase {
     XCTAssertEqual(request?.url.absoluteString, "http://lampac.example/dune?uid=me")
   }
 
+  // MARK: Whether it is this film
+
+  /// A source of the given id, its pages told apart by what they are asked with.
+  private func source(_ id: String, query: String = "imdb_id=tt1&title=T", ownPage: Bool = false, minutes: Double? = nil,
+                      page: @escaping @Sendable (_ names: Set<String>) -> LampacPage?) throws -> LampacProvider {
+    var balancer = LampacBalancer(name: id, id: id, url: try XCTUnwrap(URL(string: "http://lampac.example/lite/\(id)?\(query)")))
+    balancer.hasOwnPage = ownPage
+    return LampacProvider(balancer, server: LampacServer(baseURL: Self.url("")), voice: nil, service: .init(
+      page: { url in
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        guard let page = page(Set(items.map(\.name))) else { throw URLError(.badServerResponse) }
+        return page
+      },
+      resolve: { _ in Self.file("called.m3u8") },
+      length: { _ in minutes.map { $0 * 60 } }))
+  }
+
+  private static let anyFilm = LampacPage.movie(voices: [], files: [file("a.m3u8", label: "1080p")])
+  private static let calledFilm = LampacPage.movie(voices: [], files: [file("video", label: "English", method: .call)])
+
+  /// The Surgeon (2027): VeoVeo opened its namesake of 2022, found by the name alone.
+  private static func veoVeo(hasID: Bool) -> @Sendable (Set<String>) -> LampacPage? {
+    { names in
+      if names.contains("movieid") { return anyFilm }
+      if names.contains("similar") {
+        return .similar([link("Хирург", "lite/veoveo?movieid=1", number: 2022), link("Хирург", "lite/veoveo?movieid=2", number: 2026)])
+      }
+      return hasID || names.contains("title") ? anyFilm : nil
+    }
+  }
+
+  func testVeoVeosNamesakeOfAnotherYearIsNotTheFilm() async throws {
+    let lampac = try source("veoveo", minutes: 92, page: Self.veoVeo(hasID: false))
+    var target = LampacTarget(titles: ["Хирург", "The Surgeon"], year: 2024, minutes: 92)
+    var facts = await lampac.facts(for: target)
+    XCTAssertEqual(facts.state, .missing)
+    let failed = await failure(lampac, target)
+    XCTAssertEqual(failed, .notFound)
+    target.year = 2022
+    facts = await lampac.facts(for: target)
+    XCTAssertEqual(facts.state, .found, "the film of 2022 itself is still found by name")
+    let request = try await lampac.playback(of: target)
+    XCTAssertEqual(request.url.lastPathComponent, "a.m3u8")
+  }
+
+  func testVeoVeoIsBelievedByID() async throws {
+    let facts = await (try source("veoveo", page: Self.veoVeo(hasID: true)))
+      .facts(for: .init(titles: ["Другое имя"], year: 1990, minutes: 92))
+    XCTAssertEqual(facts.state, .found, "its name and year there do not matter")
+  }
+
+  func testANameMatchIsCheckedByLength() async throws {
+    // (year asked for, the video's minutes, whether it is the film), the entry being of 2022 or 2026.
+    for (year, minutes, expected) in [(2022, 92, true), (2022, 118, true), (2022, 20, false), (2023, 95, true),
+                                      (2023, 110, false), (2022, nil, true)] as [(Int, Double?, Bool)] {
+      let lampac = try source("veoveo", minutes: minutes, page: Self.veoVeo(hasID: false))
+      let target = LampacTarget(titles: ["Хирург"], year: year, minutes: 92)
+      let facts = await lampac.facts(for: target)
+      XCTAssertEqual(facts.state == .found, expected, "\(year) \(minutes ?? -1)")
+      let failed = await failure(lampac, target)
+      XCTAssertEqual(failed == nil, expected, "\(year) \(minutes ?? -1)")
+    }
+  }
+
+  /// VeoVeo's list answers 500, so its namesake is told by the length alone.
+  func testWithoutAListTheNameNeedsTheExactLength() async throws {
+    for (known, minutes, expected) in [(133, 134, true), (92, 89, false), (92, nil, false), (nil, 92, false)] as [(Int?, Double?, Bool)] {
+      let lampac = try source("veoveo", minutes: minutes) { $0.contains("title") && !$0.contains("similar") ? Self.anyFilm : nil }
+      let target = LampacTarget(titles: ["T"], year: 2025, minutes: known)
+      let facts = await lampac.facts(for: target)
+      XCTAssertEqual(facts.state == .found, expected, "\(minutes ?? -1) for \(known ?? -1)")
+      let failed = await failure(lampac, target)
+      XCTAssertEqual(failed == nil, expected, "\(minutes ?? -1) for \(known ?? -1)")
+    }
+  }
+
+  func testAFilesLengthIsReadFromItsHead() {
+    func bytes(_ value: UInt64, _ size: Int) -> [UInt8] { (0..<size).reversed().map { UInt8(truncatingIfNeeded: value >> (8 * UInt64($0))) } }
+    let lead = Array("....ftypisom....moov....mvhd".utf8)
+    let short = lead + [0, 0, 0, 0] + bytes(1, 4) + bytes(1, 4) + bytes(1_000, 4) + bytes(6_204_000, 4)
+    let long = lead + [1, 0, 0, 0] + bytes(1, 8) + bytes(1, 8) + bytes(600, 4) + bytes(3_722_400, 8)
+    XCTAssertEqual(LampacProvider.movieLength(inHead: Data(short)), 6_204)
+    XCTAssertEqual(LampacProvider.movieLength(inHead: Data(long)), 6_204)
+    XCTAssertNil(LampacProvider.movieLength(inHead: Data(short.dropLast(2))), "cut short")
+    XCTAssertNil(LampacProvider.movieLength(inHead: Data("ftypisom....mdat".utf8)), "the index is at the end")
+  }
+
+  func testAFilmNotOutYetNeedsProof() async throws {
+    let target = LampacTarget(titles: ["Хирург", "The Surgeon"], year: 2026, minutes: 92, isReleased: false)
+    func state(_ lampac: LampacProvider, _ target: LampacTarget) async -> LampacSourceFacts.State {
+      await lampac.facts(for: target).state
+    }
+    for id in ["vidsrc", "vidlink", "videasy", "movpi"] {
+      let player = try source(id, minutes: 92) { _ in Self.calledFilm }
+      XCTAssertTrue(player.balancer.answersAnyID)
+      var found = await state(player, target)
+      XCTAssertEqual(found, .missing, "\(id) links to any id")
+      found = await state(player, .init(titles: ["Дюна"], year: 2021, minutes: 155))
+      XCTAssertEqual(found, .found, "\(id) stays for a film that is out")
+    }
+    var found = await state(try source("veoveo", minutes: 92, page: Self.veoVeo(hasID: false)), target)
+    XCTAssertEqual(found, .noAnswer, "asked by its ids alone it answers 503; its namesake of the same year is no proof")
+    found = await state(try source("veoveo", query: "title=T", minutes: 92, page: Self.veoVeo(hasID: true)), target)
+    XCTAssertEqual(found, .missing, "no id to ask by")
+    for (minutes, expected) in [(92, .found), (2, .missing), (nil, .noAnswer)] as [(Double?, LampacSourceFacts.State)] {
+      found = await state(try source("collaps", minutes: minutes) { $0.contains("title") ? nil : Self.calledFilm }, target)
+      XCTAssertEqual(found, expected, "found by id, \(minutes ?? -1) minutes")
+    }
+    found = await state(try source("kinogo", query: "title=T&href=x", ownPage: true, minutes: 92) { _ in Self.anyFilm }, target)
+    XCTAssertEqual(found, .found, "the page a person saved")
+  }
+
   func testCaptionsComeAfterDialogueAndSignsAreSkipped() {
     let files = [("Русские форсированные", "f"), ("English SDH", "s"), ("English", "e"), ("Русские", "r"), ("English", "e")]
       .map { LampacSubtitle(label: $0.0, url: URL(string: "https://x/\($0.1).srt")!) }

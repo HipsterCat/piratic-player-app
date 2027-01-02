@@ -450,22 +450,25 @@ final class TVSettingsCatalog {
   }
 
   /// The app's square mark for a source (`SourceProvider.markName`), or its symbol on a
-  /// tile when there is none (Lampac), with the system's app-icon rounding.
+  /// tile when there is none, with the system’s app-icon rounding.
   private static func sourceMark(_ provider: SourceProvider, side: CGFloat) -> UIImage? {
-    let mark = provider.squareMarkName.flatMap(ProviderMark.uiImage(named:))
+    let asset = provider.squareMarkName
+    let mark = asset.flatMap(ProviderMark.uiImage(named:))
     let size = CGSize(width: side, height: side)
     return UIGraphicsImageRenderer(size: size).image { _ in
       let rect = CGRect(origin: .zero, size: size)
       UIBezierPath(roundedRect: rect, cornerRadius: side * 0.22).addClip()
       if let mark {
+        if asset.map(WatchServiceMark.isAppArtwork) == true {
+          mark.draw(in: rect)
+          return
+        }
         // Aspect-fit on white: the marks are drawn for a light plate. Kinopub's mark is a
         // dark disc with a grey rim: its plate is the disc's own black and the rim is
-        // clipped off, or the rounded square shows white corners and a ring. Plex's is a
-        // dark rounded square of its own: the plate takes its colour (#282A2D).
+        // clipped off, or the rounded square shows white corners and a ring.
         let isDisc = provider == .kinopub
         let plate: UIColor = switch provider {
         case .kinopub: UIColor(white: 0.07, alpha: 1)
-        case .plex: UIColor(red: 0x28 / 255, green: 0x2A / 255, blue: 0x2D / 255, alpha: 1)
         default: .white
         }
         plate.setFill()
@@ -477,7 +480,7 @@ final class TVSettingsCatalog {
         let fit = mark.renderingMode == .alwaysTemplate ? side * 0.66 : side
         let scale = min(fit / mark.size.width, fit / mark.size.height)
         let fitted = CGSize(width: mark.size.width * scale, height: mark.size.height * scale)
-        // It also drew in the label colour: white on the white plate (Jellyfin).
+        // Template marks need dark ink against the white plate.
         let drawn = mark.renderingMode == .alwaysTemplate
           ? mark.withTintColor(.black, renderingMode: .alwaysOriginal) : mark
         drawn.draw(in: CGRect(x: (side - fitted.width) / 2, y: (side - fitted.height) / 2,
@@ -1964,15 +1967,25 @@ final class TVSettingsCatalog {
   private func integrationPreview(_ integration: Integration, description: String?) -> UIViewController {
     let side: CGFloat = 240
     var plate: UIView?
-    if let logo = integration.icon.mark.flatMap(ProviderMark.uiImage(named:)) {
-      let image = UIImageView(image: logo)
-      image.contentMode = .scaleAspectFit
-      image.translatesAutoresizingMaskIntoConstraints = false
-      NSLayoutConstraint.activate([
-        image.widthAnchor.constraint(equalToConstant: side),
-        image.heightAnchor.constraint(equalToConstant: side),
-      ])
-      plate = image
+    if let mark = integration.icon.mark {
+      let artwork = ProviderMark.integrationArtwork(named: mark)
+      if let logo = ProviderMark.uiImage(named: artwork) {
+        let image = UIImageView(image: logo)
+        image.contentMode = .scaleAspectFit
+        image.translatesAutoresizingMaskIntoConstraints = false
+        let isWide = WatchServiceMark.isWideAppArtwork(artwork)
+        let height = isWide ? side * logo.size.height / logo.size.width : side
+        if isWide {
+          image.layer.cornerCurve = .continuous
+          image.layer.cornerRadius = height * 0.14
+          image.clipsToBounds = true
+        }
+        NSLayoutConstraint.activate([
+          image.widthAnchor.constraint(equalToConstant: side),
+          image.heightAnchor.constraint(equalToConstant: height),
+        ])
+        plate = image
+      }
     }
     return TSKPreview.make(contentView: plate, description: TSKPreview.description(description))
       ?? UIViewController()

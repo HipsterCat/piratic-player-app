@@ -47,6 +47,24 @@ final class MediaItemHeroActionAvailabilityTests: XCTestCase {
     }
   }
 
+  func testWatchArtworkUsesPlatformAppIconsAndKeepsFallbacks() {
+#if os(tvOS)
+    let prefix = "app-tvos-"
+    let extra = ("Kanopy", "kanopy")
+#else
+    let prefix = "app-ios-"
+    let extra = ("Odysee", "odysee")
+#endif
+    XCTAssertEqual(WatchServiceMark.artworkName(id: "8", name: "Netflix Kids"), prefix + "netflix")
+    XCTAssertEqual(WatchServiceMark.artworkName(id: "1955", name: "YouTube TV"), prefix + "youtubetv")
+    XCTAssertEqual(WatchServiceMark.artworkName(id: "491", name: extra.0), prefix + extra.1)
+    XCTAssertEqual(WatchServiceMark.artworkName(id: "570", name: "Premier"), "premier")
+    XCTAssertEqual(WatchServiceMark.artworkName(id: "491", name: "Disney Channel"), "watch-disneychannel")
+    XCTAssertEqual(WatchServiceMark.artworkName(id: "8", name: "Netflix", viaLampac: true),
+                   WatchServiceMark.lampacArtwork)
+    XCTAssertTrue(ServiceIDIcon.hasAsset(WatchServiceMark.lampacArtwork))
+  }
+
   func testAnotherServiceKeepsItsOwnLogo() {
     for name in ["Premiere Max", "Starzplay", "Кино Старт", "DisneyNOW", "Официальный сайт"] {
       XCTAssertNil(WatchServiceMark.assetName(id: "1", name: name), name)

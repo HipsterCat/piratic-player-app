@@ -1243,6 +1243,29 @@ final class HeroTopShade {
 
 extension EnvironmentValues {
   @Entry var heroTopShade: HeroTopShade?
+  /// The page's name stands in the bar over the banner (a service's page opened from Home):
+  /// the picture is darkened under it, so white letters read on any.
+  @Entry public var heroCarriesBarTitle = false
+}
+
+/// The shade under the bar's title. No one colour of the letters read on a motley picture
+/// (white on «Дедмобиль»'s car, black on «My Hero Academia»'s hair, 2027-01-01).
+private struct HeroBarTitleShade: View {
+  let topBleed: CGFloat
+  @Environment(\.heroCarriesBarTitle) private var isOn
+
+  var body: some View {
+    if isOn {
+      LinearGradient(stops: [.init(color: .black.opacity(0.55), location: 0),
+                             .init(color: .black.opacity(0.5), location: 0.5),
+                             .init(color: .black.opacity(0.2), location: 0.78),
+                             .init(color: .clear, location: 1)],
+                     startPoint: .top, endPoint: .bottom)
+        .frame(height: topBleed * 1.7)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+  }
 }
 #endif
 
@@ -1401,6 +1424,10 @@ private struct HeroArtworkTransition: View {
       .frame(width: width, height: height, alignment: .top)
       .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: video?.cardID)
       HeroScrim(isCompact: isCompact)
+#if os(iOS)
+      HeroBarTitleShade(topBleed: topBleed)
+        .frame(width: width, height: height, alignment: .top)
+#endif
     }
     .clipped()
     .onAppear {

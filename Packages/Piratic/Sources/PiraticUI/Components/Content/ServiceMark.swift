@@ -23,17 +23,26 @@ public struct ServiceMark: Hashable, Sendable {
   }
 }
 
-struct ServiceMarkDisc: View {
+public struct ServiceMarkDisc: View {
   let mark: ServiceMark
+  /// Nil: beside a row's title.
+  let fixedSide: CGFloat?
 #if os(macOS)
-  @ScaledMetric(relativeTo: .title2) private var side: CGFloat = 30
+  @ScaledMetric(relativeTo: .title2) private var rowSide: CGFloat = 30
 #elseif os(tvOS)
-  @ScaledMetric(relativeTo: .headline) private var side: CGFloat = 48
+  @ScaledMetric(relativeTo: .headline) private var rowSide: CGFloat = 48
 #else
-  @ScaledMetric(relativeTo: .title3) private var side: CGFloat = 34
+  @ScaledMetric(relativeTo: .title3) private var rowSide: CGFloat = 34
 #endif
 
-  var body: some View {
+  public init(mark: ServiceMark, side: CGFloat? = nil) {
+    self.mark = mark
+    fixedSide = side
+  }
+
+  private var side: CGFloat { fixedSide ?? rowSide }
+
+  public var body: some View {
     Image.piraticUI(mark.artwork)
       .resizable()
       .scaledToFit()
