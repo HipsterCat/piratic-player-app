@@ -8,6 +8,8 @@ public struct TitleIDFacts: Sendable, Hashable {
   /// Why it may be the title, or may not, as the worker saw it (src/findfacts.js). A code this
   /// build does not know is left out.
   public enum Reason: String, Sendable, Hashable {
+    /// VK's own card of the title leads to the upload.
+    case card
     case originalName = "original_name"
     case name
     case year

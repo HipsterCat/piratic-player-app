@@ -44241,6 +44241,23 @@
         }
       }
     },
+    "TitleFind_Card" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The service itself ties it to this title"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сам сервис относит это сюда"
+          }
+        }
+      }
+    },
     "TitleFind_Created" : {
       "extractionState" : "manual",
       "localizations" : {

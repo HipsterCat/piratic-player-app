@@ -140,6 +140,7 @@ struct TitleFindCard: View {
 
   static func text(_ reason: TitleIDFacts.Reason, of facts: TitleIDFacts) -> String {
     switch reason {
+    case .card: String(localized: "TitleFind_Card")
     case .originalName: String(localized: "TitleFind_OriginalName")
     case .name: String(localized: "TitleFind_Name")
     case .year: String(localized: "TitleFind_Year")
