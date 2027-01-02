@@ -42,6 +42,8 @@
 		1F0B22D4E6F8CAB3D5F70601 /* TopicFollowStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F70602 /* TopicFollowStore.swift */; };
 		1F0B22D4E6F8CAB3D5F70501 /* MergedTitleLists.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F70502 /* MergedTitleLists.swift */; };
 		1F0B22D4E6F8CAB3D5F70401 /* FollowTopicButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F70402 /* FollowTopicButton.swift */; };
+		1F0B22D4E6F8CAB3D5F7B101 /* PageArtEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F7B102 /* PageArtEditor.swift */; };
+		1F0B22D4E6F8CAB3D5F7B201 /* PageArtStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F7B202 /* PageArtStore.swift */; };
 		1F0B22D4E6F8CAB3D5F70301 /* CompanyTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F70302 /* CompanyTile.swift */; };
 		1F0B22D4E6F8CAB3D5F7A201 /* CollectionPageHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F7A202 /* CollectionPageHeader.swift */; };
 		1F0B22D4E6F8CAB3D5F7A101 /* PagePictureHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F7A102 /* PagePictureHeader.swift */; };
@@ -271,6 +273,7 @@
 		CB24DA15AE0D420DA4726208 /* TitleIDsForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFB29E062466C96D6C95318 /* TitleIDsForm.swift */; };
 		A10B483206DFC12A6DDD6D75 /* TitleEditorTVPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCF0745F9B71331497AFB36B /* TitleEditorTVPage.swift */; };
 		6C053368D546E4E4A643427B /* TitleEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9928ADEA083E6951BEC0F7C5 /* TitleEditorSheet.swift */; };
+		A7F1BD0CA2D000000000B11D /* TitleFindCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F1BD0CA2D000000000C0DE /* TitleFindCard.swift */; };
 		254CE3AA09774AA9688A996B /* TitleDetailsForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = C61E800F7BC98A945DA1E0A6 /* TitleDetailsForm.swift */; };
 		CB26B95C03504FF8A2039D94 /* AppChangelog.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0D6EFC2F8C47BD1BFF3763 /* AppChangelog.swift */; };
 		CB2D8CF4E9DACB76EDD9698A /* WatchingListCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9AED142B9213D0EAB9010C4 /* WatchingListCache.swift */; };
@@ -389,6 +392,7 @@
 		A1C5E5B00000000000005E01 /* SearchSuggestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C5E5B00000000000005E02 /* SearchSuggestions.swift */; };
 		A1C5E5B00000000000005F11 /* ActiveFilterChips.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C5E5B00000000000005F12 /* ActiveFilterChips.swift */; };
 		A1C5E5B00000000000005F01 /* SimilarTitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C5E5B00000000000005F02 /* SimilarTitles.swift */; };
+		A1C5E5B00000000000005F21 /* KnownTitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C5E5B00000000000005F22 /* KnownTitles.swift */; };
 		A1C5E5B00000000000005E11 /* MacSearchDropDown.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C5E5B00000000000005E12 /* MacSearchDropDown.swift */; };
 		A1CDA1E00000000000005E11 /* MacCommandPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1CDA1E00000000000005E12 /* MacCommandPalette.swift */; };
 		A1CDA1E10000000000005E11 /* MacCommandPaletteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1CDA1E10000000000005E12 /* MacCommandPaletteView.swift */; };
@@ -681,6 +685,8 @@
 		1F0B22D4E6F8CAB3D5F70602 /* TopicFollowStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopicFollowStore.swift; sourceTree = "<group>"; };
 		1F0B22D4E6F8CAB3D5F70502 /* MergedTitleLists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MergedTitleLists.swift; sourceTree = "<group>"; };
 		1F0B22D4E6F8CAB3D5F70402 /* FollowTopicButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FollowTopicButton.swift; sourceTree = "<group>"; };
+		1F0B22D4E6F8CAB3D5F7B102 /* PageArtEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageArtEditor.swift; sourceTree = "<group>"; };
+		1F0B22D4E6F8CAB3D5F7B202 /* PageArtStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageArtStore.swift; sourceTree = "<group>"; };
 		1F0B22D4E6F8CAB3D5F70302 /* CompanyTile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanyTile.swift; sourceTree = "<group>"; };
 		1F0B22D4E6F8CAB3D5F7A202 /* CollectionPageHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionPageHeader.swift; sourceTree = "<group>"; };
 		1F0B22D4E6F8CAB3D5F7A102 /* PagePictureHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PagePictureHeader.swift; sourceTree = "<group>"; };
@@ -906,6 +912,7 @@
 		CAFB29E062466C96D6C95318 /* TitleIDsForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleIDsForm.swift; sourceTree = "<group>"; };
 		BCF0745F9B71331497AFB36B /* TitleEditorTVPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleEditorTVPage.swift; sourceTree = "<group>"; };
 		9928ADEA083E6951BEC0F7C5 /* TitleEditorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleEditorSheet.swift; sourceTree = "<group>"; };
+		A7F1BD0CA2D000000000C0DE /* TitleFindCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleFindCard.swift; sourceTree = "<group>"; };
 		C61E800F7BC98A945DA1E0A6 /* TitleDetailsForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleDetailsForm.swift; sourceTree = "<group>"; };
 		CAFD49D2FCC03369D51EC7A4 /* TVSidebarSandbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVSidebarSandbox.swift; sourceTree = "<group>"; };
 		CB52DC2F282D86C56B507221 /* AppChangelogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppChangelogTests.swift; sourceTree = "<group>"; };
@@ -933,6 +940,7 @@
 		A1C5E5B00000000000005E02 /* SearchSuggestions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchSuggestions.swift; sourceTree = "<group>"; };
 		A1C5E5B00000000000005F12 /* ActiveFilterChips.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActiveFilterChips.swift; sourceTree = "<group>"; };
 		A1C5E5B00000000000005F02 /* SimilarTitles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimilarTitles.swift; sourceTree = "<group>"; };
+		A1C5E5B00000000000005F22 /* KnownTitles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnownTitles.swift; sourceTree = "<group>"; };
 		A1C5E5B00000000000005E12 /* MacSearchDropDown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSearchDropDown.swift; sourceTree = "<group>"; };
 		A1CDA1E00000000000005E12 /* MacCommandPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacCommandPalette.swift; sourceTree = "<group>"; };
 		A1CDA1E10000000000005E12 /* MacCommandPaletteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacCommandPaletteView.swift; sourceTree = "<group>"; };
@@ -1184,6 +1192,7 @@
 				1F0B22D4E6F8CAB3D5F70102 /* CatalogHubModel.swift */,
 				1F0B22D4E6F8CAB3D5F70202 /* CatalogHubView.swift */,
 				1F0B22D4E6F8CAB3D5F70302 /* CompanyTile.swift */,
+				1F0B22D4E6F8CAB3D5F7B102 /* PageArtEditor.swift */,
 				1F0B22D4E6F8CAB3D5F7A202 /* CollectionPageHeader.swift */,
 				1F0B22D4E6F8CAB3D5F7A102 /* PagePictureHeader.swift */,
 				1F0B22D4E6F8CAB3D5F70402 /* FollowTopicButton.swift */,
@@ -1412,6 +1421,7 @@
 				C7341EAD2B2D979428CB4CDB /* WhatsNew */,
 				E1305F4E5537D4A5F3053727 /* Download */,
 				D5A9C1E2F3B4A5968778696C /* Notifications */,
+				1F0B22D4E6F8CAB3D5F7B300 /* PageArt */,
 				45AFAEBDCEECA3BB8B2FB19E /* Ratings */,
 				D3CC6F41E6DD828E95A7B295 /* Filtering */,
 				C7C764F5EC3DD3E90CDB58C0 /* KeychainStorage */,
@@ -1442,6 +1452,14 @@
 				4666AB4931C30006FA0E7010 /* UserRatingStore.swift */,
 			);
 			path = Ratings;
+			sourceTree = "<group>";
+		};
+		1F0B22D4E6F8CAB3D5F7B300 /* PageArt */ = {
+			isa = PBXGroup;
+			children = (
+				1F0B22D4E6F8CAB3D5F7B202 /* PageArtStore.swift */,
+			);
+			path = PageArt;
 			sourceTree = "<group>";
 		};
 		D5A9C1E2F3B4A5968778696C /* Notifications */ = {
@@ -1751,6 +1769,7 @@
 				CAFB29E062466C96D6C95318 /* TitleIDsForm.swift */,
 				BCF0745F9B71331497AFB36B /* TitleEditorTVPage.swift */,
 				9928ADEA083E6951BEC0F7C5 /* TitleEditorSheet.swift */,
+				A7F1BD0CA2D000000000C0DE /* TitleFindCard.swift */,
 				C61E800F7BC98A945DA1E0A6 /* TitleDetailsForm.swift */,
 			);
 			path = Subviews;
@@ -2252,6 +2271,7 @@
 				A1C5E5B00000000000005E02 /* SearchSuggestions.swift */,
 				A1C5E5B00000000000005F12 /* ActiveFilterChips.swift */,
 				A1C5E5B00000000000005F02 /* SimilarTitles.swift */,
+				A1C5E5B00000000000005F22 /* KnownTitles.swift */,
 				A1C5E5B00000000000005E12 /* MacSearchDropDown.swift */,
 				A1CDA1E00000000000005E12 /* MacCommandPalette.swift */,
 				A1CDA1E10000000000005E12 /* MacCommandPaletteView.swift */,
@@ -2721,6 +2741,8 @@
 				1F0B22D4E6F8CAB3D5F70601 /* TopicFollowStore.swift in Sources */,
 				1F0B22D4E6F8CAB3D5F70501 /* MergedTitleLists.swift in Sources */,
 				1F0B22D4E6F8CAB3D5F70401 /* FollowTopicButton.swift in Sources */,
+				1F0B22D4E6F8CAB3D5F7B101 /* PageArtEditor.swift in Sources */,
+				1F0B22D4E6F8CAB3D5F7B201 /* PageArtStore.swift in Sources */,
 				1F0B22D4E6F8CAB3D5F70301 /* CompanyTile.swift in Sources */,
 				1F0B22D4E6F8CAB3D5F7A201 /* CollectionPageHeader.swift in Sources */,
 				1F0B22D4E6F8CAB3D5F7A101 /* PagePictureHeader.swift in Sources */,
@@ -2964,6 +2986,7 @@
 				CB24DA15AE0D420DA4726208 /* TitleIDsForm.swift in Sources */,
 				A10B483206DFC12A6DDD6D75 /* TitleEditorTVPage.swift in Sources */,
 				6C053368D546E4E4A643427B /* TitleEditorSheet.swift in Sources */,
+				A7F1BD0CA2D000000000B11D /* TitleFindCard.swift in Sources */,
 				254CE3AA09774AA9688A996B /* TitleDetailsForm.swift in Sources */,
 				C365FB1E089BD4668D52485A /* MediaItemView.swift in Sources */,
 				C6F8861237F0C03B14FB7FC8 /* MediaItemModel.swift in Sources */,
@@ -3013,6 +3036,7 @@
 				A1C5E5B00000000000005E01 /* SearchSuggestions.swift in Sources */,
 				A1C5E5B00000000000005F11 /* ActiveFilterChips.swift in Sources */,
 				A1C5E5B00000000000005F01 /* SimilarTitles.swift in Sources */,
+				A1C5E5B00000000000005F21 /* KnownTitles.swift in Sources */,
 				A1C5E5B00000000000005E11 /* MacSearchDropDown.swift in Sources */,
 				A1CDA1E00000000000005E11 /* MacCommandPalette.swift in Sources */,
 				A1CDA1E10000000000005E11 /* MacCommandPaletteView.swift in Sources */,

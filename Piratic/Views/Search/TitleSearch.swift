@@ -64,6 +64,8 @@ final class TitleSearch {
   /// Кинопаб's own rows were in when this answer was shown, so the exact match among them can
   /// lead it. Later ones would push down what is already being read (`UnifiedSearch.merge`).
   private(set) var kinopubWasIn = false
+  /// The viewer's own titles as they were when this answer was shown (`KnownTitles`).
+  private(set) var known = KnownTitles()
   /// Waits for Кинопаб's rows for a query; true once they are in. Nil where nothing is mixed in.
   @ObservationIgnored private var awaitKinopub: (@MainActor (String) async -> Bool)?
 
@@ -202,6 +204,7 @@ final class TitleSearch {
       if let awaitKinopub, !ServiceCatalog.namesOneTitle(asked) { wasIn = await awaitKinopub(asked) }
       guard !Task.isCancelled, asked == query else { return }
       kinopubWasIn = wasIn
+      known = source == nil ? KnownTitles.current() : KnownTitles()
     }
     isLoading = false
     loadFailed = false
@@ -235,6 +238,14 @@ final class TitleSearch {
       pages[entry.card.id] = page
       genres[entry.card.id] = title.genreIDs
       names[entry.card.id] = [title.title, title.originalTitle].compactMap { $0 }
+    }
+    if page == 1, source == nil {
+      // What links came while Кинопаб was waited for count; later ones would move the rows.
+      var own = known
+      for (id, key) in keys where links[key]?.kinopubIDs.contains(where: { own.contains($0) }) == true { own.add(id) }
+      known = own
+      cards = UnifiedSearch.knownFirst(cards, query: asked, names: { names[$0.id] ?? [$0.title] },
+                                       isKnown: { own.contains($0.id, names: names[$0.id] ?? [$0.title], year: $0.year) })
     }
     if ServiceCatalog.namesOneTitle(asked), openedLink != asked {
       // A title added to Кинопаб today is not in the worker's catalogue yet: its page knows it.
@@ -386,6 +397,8 @@ struct OpensLinkedTitle: ViewModifier {
 /// under everything that shares a word («Музыкальный ринг» was the seventh of seven, Sasha
 /// 2027-01-01). The worker already puts TMDB's exact names first (`exactFirst`).
 ///
+/// On the first page the viewer's own titles go over strangers that match as well (`KnownTitles`).
+///
 /// Matched by TMDB id through the worker's catalogue; by name and year when the worker
 /// holds no link (a kino.pub card it has not matched yet).
 enum UnifiedSearch {
@@ -415,6 +428,7 @@ enum UnifiedSearch {
                     kinopub: [KinopubEntry],
                     kinopubPageSize: Int = 20,  // `LibraryCatalog.searchPageSize`
                     tmdbFinished: Bool = true,
+                    known: KnownTitles = KnownTitles(),
                     images: TitleImageRoute = TitleImageRoute(baseURL: nil)) -> [MediaCard] {
     let byID = Dictionary(kinopub.map { ($0.card.id, $0) }, uniquingKeysWith: { first, _ in first })
     var placed = Set<Int>()
@@ -427,27 +441,43 @@ enum UnifiedSearch {
     let isExact = { (names: [String]) in !wanted.isEmpty && names.contains { normalize($0) == wanted } }
     /// Where the first page's exact matches end.
     var exactEnd = 0
+    /// The first page's cards by id: every name of theirs, and which are the viewer's own.
+    var names: [Int: [String]] = [:]
+    var own = Set<Int>()
+    /// A row that came late says nothing: the page is being read.
+    let isOwn = { (entry: KinopubEntry) in
+      !entry.isLate && known.contains(entry.card.id, names: entry.names, year: entry.year)
+    }
     for page in 1...lastPage {
       for hit in hits where hit.page == page {
         if let title = links[hit.key], let first = title.kinopubIDs.first {
           // Any of its kino.pub cards (a film's 3D copy) already up: one card for the title.
           guard !title.kinopubIDs.contains(where: placed.contains) else { continue }
+          if title.kinopubIDs.contains(where: { byID[$0].map(isOwn) ?? false }) { own.insert(hit.card.id) }
           placed.formUnion(title.kinopubIDs)
           let id = title.kinopubIDs.first(where: { byID[$0] != nil }) ?? first
           out.append(byID[id]?.card ?? linkedCard(hit.card, title: title, kinopubID: id, images: images))
         } else if let entry = nameMatch(hit, in: kinopub, placed: placed) {
+          if isOwn(entry) { own.insert(hit.card.id) }
           placed.insert(entry.card.id)
           out.append(entry.card)
         } else {
           out.append(hit.card)
         }
-        if page == 1, isExact(hit.names) { exactEnd = out.count }
+        guard page == 1, let shown = out.last?.id else { continue }
+        names[shown] = hit.names
+        if own.contains(hit.card.id) || known.contains(hit.card.id, names: hit.names, year: hit.card.year) { own.insert(shown) }
+        if isExact(hit.names) { exactEnd = out.count }
       }
       let pageEntries = kinopub.enumerated()
         .filter { $0.offset / kinopubPageSize + 1 == page }
         .map(\.element)
       for entry in pageEntries where !placed.contains(entry.card.id) {
         placed.insert(entry.card.id)
+        if page == 1 {
+          names[entry.card.id] = entry.names
+          if isOwn(entry) { own.insert(entry.card.id) }
+        }
         if page == 1, !entry.isLate, isExact(entry.names) {
           out.insert(entry.card, at: exactEnd)
           exactEnd += 1
@@ -455,8 +485,21 @@ enum UnifiedSearch {
           out.append(entry.card)
         }
       }
+      if page == 1, !own.isEmpty {
+        out = knownFirst(out, query: query, names: { names[$0.id] ?? [] }, isKnown: { own.contains($0.id) })
+      }
     }
     return out
+  }
+
+  /// `KnownTitles.first` for cards, `names` being every name a card's title has.
+  static func knownFirst(_ cards: [MediaCard], query: String, names: (MediaCard) -> [String],
+                         isKnown: (MediaCard) -> Bool) -> [MediaCard] {
+    let wanted = normalize(query)
+    guard !wanted.isEmpty else { return cards }
+    return KnownTitles.first(cards, isKnown: isKnown,
+                             isExact: { names($0).contains { normalize($0) == wanted } },
+                             matches: { SearchSuggestion.matches(query, in: names($0)) })
   }
 
   /// A kino.pub card of the same name within a year (kino.pub dates a series by its first

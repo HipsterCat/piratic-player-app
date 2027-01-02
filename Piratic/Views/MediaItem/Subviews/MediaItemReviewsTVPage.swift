@@ -30,6 +30,9 @@ struct MediaItemReviewsTVPage: View {
   /// A MyShows film's comments, which the title page only counts.
   @State private var lateReviews: [Review] = []
   @State private var criticReviews: [Review] = []
+
+  /// Kinopoisk's first page, asked here for a title whose page did not load it (TMDB only).
+  @State private var kinopoiskPart: TitleMetadata?
   @Environment(\.appContext) private var appContext
 
   init(payload: RatingsAndReviews) {
@@ -48,12 +51,20 @@ struct MediaItemReviewsTVPage: View {
                                        onVote: { titleModel?.vote(up: $0) }))
       .hudToast(Binding(get: { titleModel?.hero.hudToast }, set: { titleModel?.hero.hudToast = $0 }))
       .onChange(of: payload.reviews, initial: true) { _, reviews in
-        let shown = Set((opened.reviews + joinedReviews).map(\.id))
+        let shown = Set((opened.reviews + (kinopoiskPart?.reviews ?? []) + joinedReviews).map(\.id))
         joinedReviews += reviews.filter { !shown.contains($0.id) }.interleaved(by: ReviewSourceKey.init)
       }
       .task(id: payload.unreadFeeds.map(\.feed)) {
         guard lateReviews.isEmpty, let pager = appContext.reviewPager else { return }
         for await (_, late) in payload.unreadReviews(from: pager) { lateReviews += late ?? [] }
+      }
+      .task(id: payload.feed(for: ReviewSourceKey(id: nil))) {
+        guard kinopoiskPart == nil, !payload.hasKinopoiskReviews, let pager = appContext.reviewPager,
+              case .kinopoisk(let filmID)? = payload.feed(for: ReviewSourceKey(id: nil)) else { return }
+        let part = await pager.kinopoiskFirstPage(filmID: filmID)
+        // The title page may have brought them meanwhile.
+        guard !part.reviews.isEmpty, !payload.hasKinopoiskReviews else { return }
+        kinopoiskPart = part
       }
       .task(id: payload.criticsIMDb) {
         guard criticReviews.isEmpty, let pager = appContext.reviewPager else { return }
@@ -65,7 +76,8 @@ struct MediaItemReviewsTVPage: View {
   /// here names first (Sasha, 2026-11-09).
   private var tabbedSections: [TVPageSection] {
     let summaries = RatingSources.summaries(for: payload.item, metadata: payload.metadata,
-                                            likeCount: payload.likeCount, dislikeCount: payload.dislikeCount)
+                                            likeCount: payload.likeCount, dislikeCount: payload.dislikeCount,
+                                            reviewCount: total(of: numbered.map(\.review).filter { !$0.isByCritic }))
     func strip(_ id: String, _ summary: ScoreSummary?, critics: Bool) -> [TVPageSection] {
       let tiles = Self.tiles(payload, myVote: titleModel?.hero.myVote ?? .none, critics: critics)
         .map { TVPageItem.info(.rating($0)) }
@@ -111,17 +123,30 @@ struct MediaItemReviewsTVPage: View {
   /// Two, as an iPad and a wide Mac window (Sasha, 2026-12-23: «как и на твос»).
   private static let columns = 2
 
-  /// Every site's reviews in one grid, a card from each in turn; the card carries its mark.
-  private var sections: [TVPageSection] {
-    // Each list numbers its own, so a card keeps its id, and the focus on it, when the rest
-    // come in between.
-    let numbered = [(criticReviews, 20_000), (opened.reviews, 0), (lateReviews, 10_000)].flatMap { list, base in
+  /// Every review the page holds. Each list numbers its own, so a card keeps its id, and the
+  /// focus on it, when the rest come in between.
+  private var numbered: [(review: Review, index: Int)] {
+    let lists = [(criticReviews, 20_000), (kinopoiskPart?.reviews ?? [], 40_000),
+                 (opened.reviews, 0), (lateReviews, 10_000)]
+    let mixed = lists.flatMap { list, base in
       list.enumerated().map { (review: $0.element, index: base + $0.offset) }
     }
-    let mixed = numbered.interleaved { ReviewSourceKey($0.review) }
+    return mixed.interleaved { ReviewSourceKey($0.review) }
       + joinedReviews.enumerated().map { (review: $0.element, index: 30_000 + $0.offset) }
+  }
+
+  /// Counted as the other platforms' page counts them (`ReviewFeed.total`).
+  private func total(of reviews: [Review]) -> Int {
+    var totals = payload.reviewTotals
+    if let late = kinopoiskPart?.reviewTotals[.kinopoisk] { totals[.kinopoisk] = late }
+    return TitleMetadata.reviewCount(of: reviews, totals: totals)
+  }
+
+  /// Every site's reviews in one grid, a card from each in turn; the card carries its mark.
+  private var sections: [TVPageSection] {
+    let mixed = numbered
     guard !mixed.isEmpty else { return [] }
-    let total = max(payload.metadata.reviewCount + criticReviews.count, mixed.count)
+    let total = self.total(of: mixed.map(\.review))
     return [TVPageSection(id: "reviews",
                           title: "Reviews".localized,
                           count: total.formatted(.number.grouping(.automatic)),

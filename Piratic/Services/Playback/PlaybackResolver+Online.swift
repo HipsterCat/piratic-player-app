@@ -121,7 +121,7 @@ extension PlaybackResolver {
     if let season, let episode {
       video = onlineEpisodes?.video(on: .vk, season: season, episode: episode)
     } else {
-      video = (watchOffers ?? []).first { $0.provider.id == "vkvideo" }?.url.flatMap(OnlineVideo.init(page:))
+      video = (watchOffers ?? []).first { $0.provider.id == "vkvideo" && !$0.isComing }?.url.flatMap(OnlineVideo.init(page:))
       if video == nil, let identity {
         video = await OnlineVideoClient.film(
           base: base, title: identity.title,
@@ -237,7 +237,7 @@ struct OnlinePlaybackSource: PlaybackSource {
 
   @MainActor func hasDownloads(in resolver: PlaybackResolver) -> Bool {
     if resolver.isSeriesTitle { return resolver.onlineEpisodes?.videos(on: service).isEmpty == false }
-    return (resolver.watchOffers ?? []).contains { $0.provider.id == id && $0.url.flatMap(OnlineVideo.init(page:)) != nil }
+    return (resolver.watchOffers ?? []).contains { $0.provider.id == id && !$0.isComing && $0.url.flatMap(OnlineVideo.init(page:)) != nil }
   }
 
   @MainActor func download(season: Int?, episode: Int?, maxLines: Int?, withSubtitles: Bool,

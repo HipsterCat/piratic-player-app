@@ -7,7 +7,8 @@ Each one is a mistake that used to cost a full Xcode run (1–2 h) to find:
    hand; the project has no synchronized folders) — compiles locally in nothing, fails
    nowhere, and the feature silently does not exist.
 2. A String Catalog (.xcstrings) that is not valid JSON or repeats a key — a merge of
-   Localizable.xcstrings (Xcode re-sorts the whole file) does this.
+   Localizable.xcstrings (Xcode re-sorts the whole file) does this. Neither may its words
+   spell the brand «KinoPub» or «kino.pub».
 3. A test that never runs: `func testX()` declared inside another function (a helper,
    a closure, a test) compiles and reads like a test, but XCTest only finds methods of
    the case class (Plozz's test-hygiene guard found three such dead tests there).
@@ -37,6 +38,8 @@ TARGET_DIRS = ["Piratic", "PiraticTests", "PiraticUITests", "PiraticTopShelf",
                "PiraticNotificationContent", "PiraticWidgets"]
 ENTRIES = ROOT / "Piratic" / "Resources" / "WhatsNew" / "entries"
 CHANGELOG_SWIFT = ROOT / "Piratic" / "Services" / "WhatsNew" / "AppChangelog.swift"
+# The brand on screen is «Кинопаб» / «Kinopub» (Sasha, 2026-12-06).
+WRONG_BRAND = re.compile(r"KinoPub|[Kk]ino\.pub")
 KINDS = {"new", "improved", "fixed"}
 PLATFORMS = {"iphone", "ipad", "mac", "tv", "vision"}
 # Versions come from date + versions.json since this day (PR #423).
@@ -158,6 +161,8 @@ def check_string_catalogs() -> None:
                 value = ((unit.get("stringUnit") or {}).get("value") or "")
                 if "тайтл" in value.lower():
                     problem(catalog, f"{key!r} ({language}) says «тайтл»")
+                if WRONG_BRAND.search(value):
+                    problem(catalog, f"{key!r} ({language}): brand is «Кинопаб»/«Kinopub»")
 
 
 # Apple Style Guide, «capitalization»: articles, coordinating conjunctions, «to», «as» and
@@ -294,8 +299,8 @@ def check_whats_new() -> None:
                 problem(file, f"\"kind\" must be new, improved or fixed: {text[:40]!r}")
             if len(text) > limit:
                 problem(file, f"{len(text)} > {limit} characters: {text[:40]!r}…")
-            if "kino.pub" in text.lower():
-                problem(file, f"brand is «Кинопаб»/«Kinopub», never kino.pub: {text[:40]!r}")
+            if WRONG_BRAND.search(text):
+                problem(file, f"brand is «Кинопаб»/«Kinopub»: {text[:40]!r}")
             if "тайтл" in text.lower():
                 problem(file, f"«тайтл»: {text[:40]!r}")
 
@@ -327,6 +332,7 @@ PAGE_STATE_EXEMPT = (
     "Piratic/Views/MediaItem/",
     "Piratic/Views/Bookmarks/List/LibraryView.swift",
     "Piratic/Views/Catalog/Hub/CatalogHubView.swift",
+    "Piratic/Views/Catalog/Hub/PageArtEditor.swift",
 )
 
 

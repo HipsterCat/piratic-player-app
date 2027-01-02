@@ -76,7 +76,7 @@ public struct MediaCardListText: Sendable {
   public let title: String
   /// The other name: the original, or the translation for who prefers originals.
   public let otherTitle: String?
-  /// «2013–2020 · Канада, Ирландия · Сериал · Боевик, Драма · 6 сезонов, 89 серий · 18+».
+  /// «2013–2020 · Канада, Ирландия · Сериал · Боевик, драма · 6 сезонов, 89 серий · 18+».
   public let facts: String?
   /// What the copy is: «4K · AC3 · 5 аудиодорожек · Многоголосый». Кинопаб only.
   public let quality: String?
@@ -143,7 +143,7 @@ public struct MediaCardListText: Sendable {
   /// «Сериал» unless a genre says it already («Мультсериал»), then up to three genres.
   private static func genres(_ card: MediaCard, language: MediaLanguage) -> String? {
     let shown = card.genres.prefix(3)
-    let words = shown.map { card.genreWord($0, language: language) }.joined(separator: ", ").listTrimmed
+    let words = MediaCard.genreList(shown.map { card.genreWord($0, language: language) }).listTrimmed
     let saysSeries = shown.contains { card.kindKey(forGenreID: $0.id) != nil }
     guard card.isSeries, !saysSeries else { return words }
     let series = NSLocalizedString("Kind_series_One", comment: "What the title is, in a list row")

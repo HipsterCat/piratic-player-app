@@ -303,7 +303,7 @@ enum WhereToWatchPreferences {
   /// Filmix with a link is only its page, saved in Title IDs: nothing there plays here (the
   /// row that plays has none), so it stands among the sites.
   static func isInApp(_ offer: WatchOffer) -> Bool {
-    inAppProviders.contains(offer.provider.id) && !isFilmixPage(offer)
+    inAppProviders.contains(offer.provider.id) && !isFilmixPage(offer) && !offer.isComing
   }
 
   static func isFilmixPage(_ offer: WatchOffer) -> Bool {
@@ -319,7 +319,9 @@ enum WhereToWatchPreferences {
     let offers = mergingBrands(offers)
     func rank(_ offer: WatchOffer) -> Int {
       if isInApp(offer) { return 0 }
-      if offer.kinds == [.search] || offer.kinds == [.site] { return 5 }
+      if offer.kinds == [.search] || offer.kinds == [.site] { return 6 }
+      // Nothing to watch there yet: after every service that has it.
+      if offer.isComing { return 5 }
       let isFree = offer.kinds.first == .free || offer.kinds.first == .ads
       return (offer.hasPage ? 1 : 3) + (isFree ? 0 : 1)
     }
@@ -381,6 +383,9 @@ enum WhereToWatchPreferences {
                             url: linked.url, tvos: base.tvos ?? offer.tvos)
     merged.isSearchLink = linked.isSearchLink
     merged.credit = base.credit ?? offer.credit
+    // Out in one of them is out.
+    merged.isComing = base.isComing && offer.isComing
+    merged.comingDay = merged.isComing ? [base.comingDay, offer.comingDay].compactMap { $0 }.min() : nil
     merged.quality = base.quality ?? offer.quality
     merged.soap4meMovieID = base.soap4meMovieID ?? offer.soap4meMovieID
     merged.soap4meSeriesID = base.soap4meSeriesID ?? offer.soap4meSeriesID

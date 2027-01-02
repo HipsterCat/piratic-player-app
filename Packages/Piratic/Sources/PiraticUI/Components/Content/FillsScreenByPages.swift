@@ -67,11 +67,13 @@ private struct FillsScreenByPages: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .onScrollReading(for: Bool.self) { [axis] geometry in
+      // Settled: in search the grid is laid out several times a frame, the end on screen and off
+      // (true → false → true → false on an iPhone, 2027-01-02).
+      .onSettledScroll(for: Bool.self) { [axis] geometry in
         axis == .vertical
           ? PageFill.showsEnd(contentEnd: geometry.contentSize.height, visibleEnd: geometry.visibleRect.maxY)
           : PageFill.showsEnd(contentEnd: geometry.contentSize.width, visibleEnd: geometry.visibleRect.maxX)
-      } action: { _, shows in
+      } action: { shows in
         showsEnd = shows
         // The skeletons of the page on its way push the end off too: that is not a new start.
         if !shows, phase != .loading { fill.reset() }

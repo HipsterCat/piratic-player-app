@@ -783,10 +783,6 @@ final class ReviewFeed {
   }
 }
 
-private extension Review {
-  var isByCritic: Bool { source == .criticsLive || source == .rottenTomatoes || source == .plex }
-}
-
 #Preview("Ratings and reviews page") {
   var metadata = TitleMetadata()
   metadata.reviews = [
@@ -816,6 +812,7 @@ private extension Review {
            replyCount: 1,
            authorRating: 8)
   ]
+  metadata.reviewTotals = [.kinopoisk: 11]
   metadata.reviewsSummary = ReviewsSummary(total: 11, positive: 7, negative: 1, neutral: 3)
   metadata.tmdbRating = 6.3
   metadata.tmdbVotes = 1536
@@ -843,6 +840,10 @@ enum TitleReviewRail {
     var seen: Set<String> = []
     return Array((marked + viewers + named).filter { seen.insert($0.id).inserted }.prefix(limit))
   }
+}
+
+extension Review {
+  var isByCritic: Bool { source == .criticsLive || source == .rottenTomatoes || source == .plex }
 }
 
 extension RatingsAndReviews {
@@ -995,6 +996,8 @@ private struct FittedReviewSheet: ViewModifier {
 
   func body(content: Content) -> some View {
     content
+      // On iPhone the sheet is the page one either way.
+      .environment(\.infoPopupReportsHeight, UIDevice.current.userInterfaceIdiom != .phone)
       .onPreferenceChange(InfoPopupContentHeightKey.self) { height = $0 }
       .presentationSizing(FittedPageSizing(contentHeight: height))
   }

@@ -84,6 +84,10 @@ final class TVPageMastheadCell: UICollectionViewCell {
     clipsToBounds = false
     contentView.clipsToBounds = false
     picture.isHidden = true
+    // The corner's buttons lie on the picture: a light page's dark words are lost there.
+    picture.onShown = { [weak self] isShown in
+      self?.actions.overrideUserInterfaceStyle = isShown ? .dark : .unspecified
+    }
     insertSubview(picture, belowSubview: contentView)
 
     photo.contentMode = .scaleAspectFill
@@ -468,6 +472,8 @@ final class TVPageMastheadPictureView: UIView {
   private let downMask = CAGradientLayer()
   private var url: URL?
   private var task: Task<Void, Never>?
+  /// Whether there is a picture on screen now.
+  var onShown: ((Bool) -> Void)?
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -519,7 +525,10 @@ final class TVPageMastheadPictureView: UIView {
     task?.cancel()
     task = nil
     url = next
-    if next == nil { imageView.image = nil }
+    if next == nil {
+      imageView.image = nil
+      onShown?(false)
+    }
     load()
   }
 
@@ -529,15 +538,23 @@ final class TVPageMastheadPictureView: UIView {
     let size = bounds.size
     if let ready = TVUIKitRemoteImage.cached(url: url, size: size) {
       imageView.image = ready
+      onShown?(true)
       task = Task {}
       return
     }
     task = Task { [weak self] in
-      let image = await TVUIKitRemoteImage.load(url: url, size: size)
+      var image = await TVUIKitRemoteImage.load(url: url, size: size)
+      // A slow network drops a picture this wide now and then, and nothing else asks for it again.
+      for pause in [2, 6, 20] where image == nil {
+        try? await Task.sleep(for: .seconds(pause))
+        guard !Task.isCancelled else { return }
+        image = await TVUIKitRemoteImage.load(url: url, size: size)
+      }
       guard let self, !Task.isCancelled, self.url == url, let image else { return }
       UIView.transition(with: self.imageView, duration: 0.3, options: .transitionCrossDissolve) {
         self.imageView.image = image
       }
+      self.onShown?(true)
     }
   }
 }

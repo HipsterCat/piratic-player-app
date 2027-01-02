@@ -265,14 +265,35 @@ public struct WorkerFoundID: Sendable, Hashable {
   public let via: String
   /// The worker filed it under the title already.
   public let saved: Bool
+  /// What the search told of it; nil when the site gave nothing but the id.
+  public let facts: TitleIDFacts?
 
-  public init(source: String, value: String, url: URL?, byName: Bool, via: String, saved: Bool) {
+  public init(source: String, value: String, url: URL?, byName: Bool, via: String, saved: Bool, facts: TitleIDFacts? = nil) {
     self.source = source
     self.value = value
     self.url = url
     self.byName = byName
     self.via = via
     self.saved = saved
+    self.facts = facts
+  }
+
+  /// The answer of `/find`. Exported for tests.
+  static func list(_ data: Data) throws -> [WorkerFoundID] {
+    let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+    let title = object["title"] as? [String: Any] ?? [:]
+    return (object["found"] as? [[String: Any]] ?? []).compactMap { row in
+      guard let source = row["source"] as? String, !source.isEmpty else { return nil }
+      let value: String
+      switch row["value"] {
+      case let string as String where !string.isEmpty: value = string
+      case let number as NSNumber: value = number.stringValue
+      default: return nil
+      }
+      return WorkerFoundID(source: source, value: value, url: (row["url"] as? String).flatMap(URL.init(string:)),
+                           byName: row["by"] as? String == "name", via: row["via"] as? String ?? "",
+                           saved: row["saved"] as? Bool ?? false, facts: TitleIDFacts(row: row, title: title))
+    }
   }
 }
 
@@ -653,19 +674,7 @@ public struct WorkerImageAdminClient: Sendable {
   /// name is for a person to confirm.
   public func findIDs(kinopubID: Int) async throws -> [WorkerFoundID] {
     let data = try await postData(path: "admin/kinopub/\(kinopubID)/find")
-    let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
-    return (object["found"] as? [[String: Any]] ?? []).compactMap { row in
-      guard let source = row["source"] as? String, !source.isEmpty else { return nil }
-      let value: String
-      switch row["value"] {
-      case let string as String where !string.isEmpty: value = string
-      case let number as NSNumber: value = number.stringValue
-      default: return nil
-      }
-      return WorkerFoundID(source: source, value: value, url: (row["url"] as? String).flatMap(URL.init(string:)),
-                           byName: row["by"] as? String == "name", via: row["via"] as? String ?? "",
-                           saved: row["saved"] as? Bool ?? false)
-    }
+    return try WorkerFoundID.list(data)
   }
 
   /// The title's texts, the sources' and the hand-written ones.
@@ -766,6 +775,39 @@ private struct WorkerImageAdminStatsEnvelope: Decodable {
   let timeout: Int?
   let missing: Int?
   let waited: Int?
+}
+
+// MARK: - Pages that are not a title's
+
+extension WorkerImageAdminClient {
+  public func pageArtCatalog(_ subject: PageArtSubject) async throws -> PageArtCatalog {
+    try JSONDecoder().decode(PageArtCatalog.self, from: try await postData(path: "admin/page/\(subject.key)/images"))
+  }
+
+  /// Makes `file` the page's own in `slot`; nil gives back what the page has without a choice.
+  /// A picture from anywhere but TMDB is copied by the worker: the answer has the copy's address.
+  /// `also`: the other numbers TMDB has the same company under.
+  public func pickPageArt(_ subject: PageArtSubject, slot: PageArtSlot, file: PageArtFile?,
+                          also: [PageArtSubject] = []) async throws -> PageArtFile? {
+    var body: [String: Any] = ["slot": slot.rawValue, "url": file.map { $0.url as Any } ?? NSNull(), "also": also.map(\.key)]
+    if let width = file?.width { body["width"] = width }
+    if let height = file?.height { body["height"] = height }
+    let data = try await postData(path: "admin/page/\(subject.key)/pick",
+                                  body: try JSONSerialization.data(withJSONObject: body))
+    return file == nil ? nil : try JSONDecoder().decode(PageArtFile.self, from: data)
+  }
+
+  /// PNG, JPEG or WebP, up to 20 MB.
+  public func uploadPageArt(_ subject: PageArtSubject, slot: PageArtSlot, data: Data, contentType: String,
+                            width: Int?, height: Int?, also: [PageArtSubject] = []) async throws -> PageArtFile {
+    var query = [URLQueryItem(name: "slot", value: slot.rawValue)]
+    if let width { query.append(URLQueryItem(name: "width", value: String(width))) }
+    if let height { query.append(URLQueryItem(name: "height", value: String(height))) }
+    query += also.map { URLQueryItem(name: "also", value: $0.key) }
+    let answer = try await postData(path: "admin/page/\(subject.key)/upload", query: query, body: data,
+                                    contentType: contentType)
+    return try JSONDecoder().decode(PageArtFile.self, from: answer)
+  }
 }
 
 public enum WorkerImageAdminError: Error, LocalizedError {

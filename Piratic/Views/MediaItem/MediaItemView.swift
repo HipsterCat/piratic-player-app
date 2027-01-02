@@ -769,6 +769,7 @@ struct MediaItemView: View {
       // from what the player just wrote locally. No-op until the payload has loaded.
       .onAppear {
         itemModel.repaintFromLocalProgress()
+        itemModel.noteOpened()
         // Navigation already began `page.title`. End on first paint. A
         // re-appear (back from the player) with no open interval is a no-op —
         // it must not stash a leftover that would swallow the next push.
@@ -787,10 +788,13 @@ struct MediaItemView: View {
 #endif
       .onChange(of: itemModel.hasPaintedItem) { _, painted in
         if painted {
+          itemModel.noteOpened()
           PerfSignpost.endTitleOpen(reason: "painted", id: "\(itemModel.mediaItemId)")
         }
       }
       .onDisappear {
+        // Its TMDB id is known by now.
+        itemModel.noteOpened()
         PerfSignpost.cancelTitleOpen(id: "\(itemModel.mediaItemId)")
       }
 #if DEBUG && !os(tvOS)
@@ -1813,7 +1817,7 @@ struct MediaItemView: View {
     var rows = episodeSources(numbers)
     let resolver = itemModel.resolver
     var listed = Set(rows.map(\.id))
-    for offer in itemModel.tvWatchOffers ?? [] where !listed.contains(offer.provider.id) {
+    for offer in itemModel.tvWatchOffers ?? [] where !listed.contains(offer.provider.id) && !offer.isComing {
       let id = offer.provider.id
       if let service = resolver.watchSignIn(for: offer) {
         // As in the popup elsewhere: a page opened without Кинопаб offers the accounts too.
@@ -2537,7 +2541,7 @@ struct MediaItemView: View {
       guard families.insert(family.isEmpty ? id : family).inserted else { continue }
       guard !listed.contains(id), id != VersionSourceMemory.kinoPub, !playedHere.contains(id),
             !offer.kinds.contains(.search) || offer.kinds.count > 1,
-            !offer.isSearchLink, let url = offer.url else { continue }
+            !offer.isSearchLink, !offer.isComing, let url = offer.url else { continue }
       sources.append(VersionSource(
         id: id, name: offer.provider.name,
         detail: WatchOfferText.line(offer),
@@ -2931,6 +2935,8 @@ struct MediaItemView: View {
   /// «Где смотреть»'s sources, the page's cards and the popup's rows alike: what each has of
   /// what Play opens.
   private var whereToWatchRowSources: [VersionSource] {
+    // Not out yet: what a source lists under its name is another title.
+    guard !itemModel.hero.isUnreleased else { return [] }
     guard itemModel.hero.mediaItem.isSeriesTitle else { return versionSources(for: nil, onExternalPage: true) }
     guard let next = whereToWatchRowEpisode else { return [] }
     return versionSources(for: (next.season, next.episode), onExternalPage: true)
@@ -2947,7 +2953,8 @@ struct MediaItemView: View {
   /// Whom to ask for those cards; again as another source or episode comes in. Not before the
   /// services answered: the row is not there yet.
   private var whereToWatchRowProbe: WhereToWatchRowProbe? {
-    guard itemModel.playback.watchOffers != nil || !itemModel.resolver.serverTitles.isEmpty else { return nil }
+    guard !itemModel.hero.isUnreleased,
+          itemModel.playback.watchOffers != nil || !itemModel.resolver.serverTitles.isEmpty else { return nil }
     let episode = whereToWatchRowEpisode
     if itemModel.hero.mediaItem.isSeriesTitle, episode == nil { return nil }
     return WhereToWatchRowProbe(episode: episode, kinoPubID: itemModel.playback.kinoPubCatalogID,

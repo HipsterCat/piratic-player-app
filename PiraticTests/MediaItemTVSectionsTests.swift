@@ -268,6 +268,7 @@ final class MediaItemTVSectionsTests: XCTestCase {
     }
     XCTAssertEqual(scores.map(\.id), ["IMDb", "Кинопоиск", "TMDB", "KinoPub"])
     let kinoPub = scores.first { $0.id == "KinoPub" }!
+    XCTAssertTrue(["Кинопаб", "Kinopub"].contains(kinoPub.title), "the brand as people see it, not the key")
     XCTAssertEqual(kinoPub.thumbs?.up, 145.formatted(.number.grouping(.automatic)))
     XCTAssertEqual(kinoPub.thumbs?.down, 19.formatted(.number.grouping(.automatic)))
     XCTAssertEqual(kinoPub.thumbs?.mark, .some(.none), "outline until the viewer has voted")
@@ -356,7 +357,10 @@ final class MediaItemTVSectionsTests: XCTestCase {
   }
 
   func testWithNoSummaryTheCountIsWhatWeHold() throws {
-    let card = try XCTUnwrap(MediaItemTVSections.reviewsCard(input { $0.metadata.reviewsSummary = nil }))
+    let card = try XCTUnwrap(MediaItemTVSections.reviewsCard(input {
+      $0.metadata.reviewsSummary = nil
+      $0.metadata.reviewTotals = [:]
+    }))
     XCTAssertEqual(card.count, "3")
     XCTAssertEqual(card.tones, .init(positive: "1", negative: "1", neutral: "1"), "tallied from the reviews' own tones")
     XCTAssertNil(MediaItemTVSections.reviewsCard(input {

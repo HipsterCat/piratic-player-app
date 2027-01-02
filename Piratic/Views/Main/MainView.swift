@@ -1403,9 +1403,20 @@ final class GuestWhereToWatch: ObservableObject {
     }
     shown = Shown(itemID: item.id, title: item.displayTitle, external: external, item: item)
     load(metadata: metadata)
-#if !os(tvOS)
-    searchOnline(item: item, external: external)
-#endif
+  }
+
+  /// Not out yet, festivals aside, as its page would say: the list's dating, else TMDB's.
+  private static func isUnreleased(_ item: MediaItem, external: ExternalTitle, metadata: MetadataService) async -> Bool {
+    if ExternalTitle.releasedHints[external.itemID] == false { return true }
+    guard DetailsEnrichmentPreferences.metadataFetchingEnabled else {
+      return item.year > Calendar.current.component(.year, from: Date())
+    }
+    let identity = MediaIdentity(kinopubId: external.itemID, imdb: nil, kinopoisk: nil,
+                                 title: item.localizedTitle, originalTitle: item.originalTitle,
+                                 year: item.year, isSeries: external.isSeries, linkedTMDB: external.tmdbKey)
+    let meta = await metadata.metadata(for: identity, only: [.tmdb], excluding: [], base: nil)
+    return meta.isFestivalOnly() || (ExternalTitle.releasedHints[external.itemID].map { !$0 }
+      ?? ExternalTitle.isUnreleased(meta, year: item.year))
   }
 
   private func searchOnline(item: MediaItem, external: ExternalTitle) {
@@ -1438,34 +1449,46 @@ final class GuestWhereToWatch: ObservableObject {
     let item = shown.item
     let external = shown.external
     feed.loading = true
-#if !os(tvOS)
-    // VK Видео's and Rutube's searches need only the title: there at once, not after the
-    // services (a title the worker has not cached yet takes it ~40 s).
-    if feed.offers == nil, let client = metadata.whereToWatch {
-      let seed = client.searchOffers(title: item.localizedTitle.isEmpty ? item.title : item.localizedTitle,
-                                     year: item.year > 0 ? item.year : nil)
-        .excluding(WhereToWatchPreferences.hiddenProviders)
-      if !seed.isEmpty { feed.offers = seed }
-    }
-#endif
+    onlineTask?.cancel()
     task = Task { [weak self] in
       async let kinoPub = Self.kinoPubID(external, metadata: metadata)
+      let isUnreleased = await Self.isUnreleased(item, external: external, metadata: metadata)
+      guard !Task.isCancelled, self?.shown?.itemID == item.id else { return }
+#if !os(tvOS)
+      if isUnreleased {
+        // As on its page: a search by name finds only other titles before the release.
+        self?.feed.online = OnlineSearch.notAsked
+      } else {
+        self?.searchOnline(item: item, external: external)
+        // VK Видео's and Rutube's searches need only the title: there before the services
+        // (a title the worker has not cached yet takes it ~40 s).
+        if self?.feed.offers == nil, let client = metadata.whereToWatch {
+          let seed = client.searchOffers(title: item.localizedTitle.isEmpty ? item.title : item.localizedTitle,
+                                         year: item.year > 0 ? item.year : nil)
+            .excluding(WhereToWatchPreferences.hiddenProviders)
+          if !seed.isEmpty { self?.feed.offers = seed }
+        }
+      }
+#endif
       var found: [WatchOffer] = []
       if let client = metadata.whereToWatch {
         let original = item.originalTitle.isEmpty ? item.title : item.originalTitle
-        let query = WatchQuery(tmdb: external.tmdbKey, imdb: nil, kinopoisk: nil,
+        var query = WatchQuery(tmdb: external.tmdbKey, imdb: nil, kinopoisk: nil,
                                kinopub: nil, title: original,
                                ru: item.localizedTitle.isEmpty ? nil : item.localizedTitle,
                                year: item.year > 0 ? item.year : nil,
                                country: country, near: near)
+        query.isUnreleased = isUnreleased
         found = WhereToWatchPreferences.linked(await client.offers(query) ?? [], query: query,
                                                series: item.isSeriesTitle)
 #if !os(tvOS)
         // Rutube and VK Видео: a search for the title, as on the page (no browser on the TV).
-        let known = Set(found.map(\.provider.id))
-        found += client.searchOffers(title: item.localizedTitle.isEmpty ? item.title : item.localizedTitle,
-                                     year: item.year > 0 ? item.year : nil)
-          .filter { !known.contains($0.provider.id) }
+        if !isUnreleased {
+          let known = Set(found.map(\.provider.id))
+          found += client.searchOffers(title: item.localizedTitle.isEmpty ? item.title : item.localizedTitle,
+                                       year: item.year > 0 ? item.year : nil)
+            .filter { !known.contains($0.provider.id) }
+        }
 #endif
       }
       let kinoPubID = await kinoPub

@@ -82,7 +82,7 @@ enum HomeFeedTV {
         let lineID = start == 0 ? id : "\(id)-\(start)"
         return .strip(id: lineID, title: start == 0 ? title : nil, groups: [
           TVPageGroup(id: lineID, title: nil, columns: studiosInLine, items: hubs.dropFirst(start).prefix(length).map {
-            .info(.company(TVPageInfoCard.Company(id: $0.key, name: $0.name, logo: $0.logoURL)))
+            .info(.company(TVPageInfoCard.Company(id: $0.key, name: $0.name, logo: $0.chosenLogoURL ?? $0.logoURL)))
           }),
         ])
       }
@@ -296,7 +296,7 @@ struct HomeStudioCard: View {
 
   var body: some View {
     NavigationLink(value: Route.hub(hub)) {
-      CompanyTile(company: ProductionCompany(name: hub.name, logoURL: hub.logoURL), isNetwork: false,
+      CompanyTile(company: ProductionCompany(name: hub.name, logoURL: hub.logoURL, tmdbID: hub.tmdbID), isNetwork: false,
                   showsKind: false)
     }
     .buttonStyle(CardPressStyle())

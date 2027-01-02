@@ -14,7 +14,16 @@ public enum EpisodeTitle {
   private static let numberingWords: Set<String> = [
     "эпизод", "серия", "серія", "выпуск", "часть", "эп", "episode", "ep", "e", "part", "chapter",
     "no", "serija",
+    // The other languages TMDB and TheTVDB number an unnamed episode in, without diacritics.
+    "епизод", "епизода", "епізод", "episodio", "episodi", "episodul", "epizod", "epızod", "epizoda", "epizodas",
+    "folge", "bolum", "odcinek", "aflevering", "avsnitt", "afsnit", "jakso", "capitulo", "chapitre", "kapitel",
+    "επεισοδιο", "פרק", "الحلقة", "قسمت",
   ]
+
+  /// «10화», «제10회», «第10話», «第十二集», «에피소드 10», «ตอนที่ 10»: the number and its counter,
+  /// often one word. Cut out whole, so any other word left over still makes it a name.
+  private static let asianNumbering =
+    #"(?:第|제)?\s*[\p{Nd}〇零一二三四五六七八九十百]+\s*(?:話|话|集|回|期|화|회|부|편)|(?:에피소드|エピソード|ตอนที่)\s*\p{Nd}+"#
 
   /// "Эпизод 1", "Серия №3", "1 серия", "Episode 12", "Ep. 4", "S01E01", "#5", "7" — true.
   /// "Pilot", "Эпизод с Ревеккой", "Part of the Plan" — false: any other word makes it a
@@ -42,8 +51,9 @@ public enum EpisodeTitle {
   private static let answers = Mutex<[Asked: Bool]>([:])
 
   private static func readsAsPlaceholder(_ title: String, number: Int?) -> Bool {
-    let folded = title.folding(options: [.caseInsensitive, .diacriticInsensitive,
-                                         .widthInsensitive], locale: nil)
+    let folded = title.precomposedStringWithCanonicalMapping
+      .replacingOccurrences(of: asianNumbering, with: " ", options: .regularExpression)
+      .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
     let tokens = folded
       .replacingOccurrences(of: #"s\d+\s*e\d+"#, with: " ", options: .regularExpression)
       .split { !$0.isLetter && !$0.isNumber }

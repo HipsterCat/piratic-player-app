@@ -28,11 +28,16 @@ import PiraticUI
 import PiraticMetadata
 #if !os(tvOS)
 @preconcurrency import LinkPresentation
+import UniformTypeIdentifiers
 #endif
 
 /// The «Title IDs» section of the title editor (`TitleEditorSheet`).
 struct TitleIDsForm: View {
   @Bindable var model: TitleIDsModel
+#if os(tvOS)
+  /// The find whose ⓘ is open.
+  @State private var shownFind: TitleIDCandidate?
+#endif
   @FocusState private var focusedKey: String?
 #if !os(tvOS)
   @Environment(\.openURL) private var openURL
@@ -79,6 +84,16 @@ struct TitleIDsForm: View {
       }
     }
     .formStyle(.grouped)
+#if os(tvOS)
+    .sheet(item: $shownFind) { find in
+      let name = ServiceCatalog.shared.service(find.source)?.name ?? find.source
+      TitleFindCard(service: name, origin: originText(find), source: find.source, facts: find.facts)
+        .frame(width: TitleFindCard.width)
+        .padding(60)
+        // Nothing to press inside: Menu closes it, and focus has to be somewhere for that.
+        .focusable()
+    }
+#endif
     .task { await model.load() }
     .task { await model.search() }
   }
@@ -173,7 +188,7 @@ struct TitleIDsForm: View {
           .truncationMode(.middle)
       }
       // Under the name, past the icon.
-      pageTitleLine(candidate.url, rejected: rejected)
+      pageTitleLine(candidate.url, known: candidate.facts?.name, rejected: rejected)
         .padding(.leading, ServiceIDIcon.side + 8)
       if chosen || rejected {
         Text(chosen ? "TitleIDs_WillSave" : "TitleIDs_WillNotReturn")
@@ -185,6 +200,13 @@ struct TitleIDsForm: View {
 #if os(tvOS)
     HStack(spacing: 24) {
       content
+      if candidate.facts != nil {
+        Button { shownFind = candidate } label: { Image(systemName: "info") }
+          .buttonStyle(.bordered)
+          .buttonBorderShape(.circle)
+          .accessibilityLabel(Text("Info"))
+          .accessibilityIdentifier("piratic.title-ids.find-info")
+      }
       decision(name: name, value: candidate.value, key: key, pair: pair, isDecided: chosen || rejected)
     }
     // Up from a cross stops at a decided row too, whose one button is not right above it.
@@ -198,11 +220,13 @@ struct TitleIDsForm: View {
         content.contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      infoButton {
-        Text(verbatim: name)
-          .font(.headline)
-        Text(verbatim: originText(candidate))
+      infoButton(isCard: true) {
+        TitleFindCard(service: name, origin: originText(candidate), source: candidate.source, facts: candidate.facts,
+                      pageTitle: model.pageTitles.titles[candidate.url], pagePicture: model.pageTitles.pictures[candidate.url])
+          // Only a page whose search gave no picture is asked for its own.
+          .task { if candidate.facts?.picture == nil { await model.pageTitles.requestPicture(candidate.url) } }
       }
+      .accessibilityIdentifier("piratic.title-ids.find-info")
       decision(name: name, value: candidate.value, key: key, pair: pair, isDecided: chosen || rejected)
     }
     // Weak, and never `self`: an opened menu outlives the form (`TitleImagePickerModel.languageMark`).
@@ -292,9 +316,18 @@ struct TitleIDsForm: View {
   /// The title the page gives itself, once read; a placeholder while it is being read, nothing
   /// when the page would not say (a captcha, a timeout).
   @ViewBuilder
-  private func pageTitleLine(_ url: URL, rejected: Bool = false) -> some View {
-#if !os(tvOS)
-    if let title = model.pageTitles.titles[url] {
+  private func pageTitleLine(_ url: URL, known: String? = nil, rejected: Bool = false) -> some View {
+#if os(tvOS)
+    if let known {
+      Text(verbatim: known)
+        .font(.subheadline)
+        .strikethrough(rejected)
+        .foregroundStyle(rejected ? Color.secondary : Color.primary)
+        .lineLimit(2)
+    }
+#else
+    // The name the search gave already: the page is not asked for it.
+    if let title = known ?? model.pageTitles.titles[url] {
       Text(verbatim: title)
         .font(.subheadline)
         .strikethrough(rejected)
@@ -391,7 +424,8 @@ struct TitleIDsForm: View {
           .focused($focusedKey, equals: namespace.key)
         }
         infoButton(warns: stored.map(Self.isDoubtful) ?? false,
-                   isEmpty: !hasInfo(namespace, stored: stored)) {
+                   isEmpty: !hasInfo(namespace, stored: stored),
+                   isCard: model.filedFacts(namespace.key) != nil) {
           rowInfo(namespace, stored: stored)
         }
       }
@@ -461,8 +495,11 @@ struct TitleIDsForm: View {
     Text(verbatim: namespace.title)
       .font(.headline)
     // Кинопаб's page wants a sign-in: it would say nothing about the title.
-    if namespace.key != TitleIDsModel.kinopubRow.key, let page = rowPage(namespace.key) { pageTitleLine(page) }
-    if namespace.key != TitleIDsModel.kinopubRow.key || model.isExternal, let method = stored.flatMap(Self.methodText) {
+    if namespace.key != TitleIDsModel.kinopubRow.key, model.filedFacts(namespace.key) == nil,
+       let page = rowPage(namespace.key) { pageTitleLine(page) }
+    if let facts = model.filedFacts(namespace.key) {
+      TitleFindCard(service: namespace.title, origin: String(localized: "TitleIDs_FromSearch"), source: namespace.key, facts: facts)
+    } else if namespace.key != TitleIDsModel.kinopubRow.key || model.isExternal, let method = stored.flatMap(Self.methodText) {
       Text("TitleIDs_Source \(method)")
         .foregroundStyle(.secondary)
     }
@@ -482,10 +519,10 @@ struct TitleIDsForm: View {
   }
 
   @ViewBuilder
-  private func infoButton<Info: View>(warns: Bool = false, isEmpty: Bool = false,
+  private func infoButton<Info: View>(warns: Bool = false, isEmpty: Bool = false, isCard: Bool = false,
                                       @ViewBuilder info: @escaping () -> Info) -> some View {
 #if !os(tvOS)
-    RowInfoButton(warns: warns, isEmpty: isEmpty, info: info)
+    RowInfoButton(warns: warns, isEmpty: isEmpty, isCard: isCard, info: info)
 #endif
   }
 
@@ -538,8 +575,12 @@ struct TitleIDsForm: View {
 struct RowInfoButton<Info: View>: View {
   var warns = false
   var isEmpty = false
+  /// A page's card (`TitleFindCard`), too tall to stand beside its button on an iPhone: a sheet
+  /// of its height there, a popover wherever there is room.
+  var isCard = false
   @ViewBuilder let info: () -> Info
   @State private var isOpen = false
+  @State private var cardHeight: CGFloat?
 
   var body: some View {
     // The binding alone: a row's opened menu keeps the row's buttons for good
@@ -553,18 +594,48 @@ struct RowInfoButton<Info: View>: View {
     .buttonStyle(.borderless)
     .accessibilityLabel(Text("Info"))
     .popover(isPresented: $isOpen) {
-      VStack(alignment: .leading, spacing: 8) { info() }
-        .font(.callout)
-        // The row's value is secondary, and the popover would inherit it.
-        .foregroundStyle(Color.primary)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding()
-        .frame(idealWidth: 280, maxWidth: 320, alignment: .leading)
-        .presentationCompactAdaptation(.popover)
+      if isCard {
+#if os(iOS)
+        ViewThatFits(in: .vertical) {
+          content(maxWidth: .infinity)
+          // Large text on a small screen.
+          ScrollView { content(maxWidth: .infinity) }
+        }
+        .presentationCompactAdaptation(.sheet)
+        .presentationDetents([cardHeight.map { .height($0) } ?? .medium])
+        .presentationDragIndicator(.visible)
+#else
+        content(maxWidth: 320)
+#endif
+      } else {
+        content(maxWidth: 320)
+          .presentationCompactAdaptation(.popover)
+      }
     }
     .opacity(isEmpty ? 0 : 1)
     .disabled(isEmpty)
     .accessibilityHidden(isEmpty)
+  }
+
+  private func content(maxWidth: CGFloat) -> some View {
+    VStack(alignment: .leading, spacing: 8) { info() }
+      .font(.callout)
+      // The row's value is secondary, and the popover would inherit it.
+      .foregroundStyle(Color.primary)
+      .fixedSize(horizontal: false, vertical: true)
+      .padding()
+      .padding(.top, isSheet ? 12 : 0)
+      .frame(idealWidth: 280, maxWidth: maxWidth, alignment: .leading)
+      .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if isCard { cardHeight = $0 } }
+  }
+
+  /// Clear of the sheet's grabber.
+  private var isSheet: Bool {
+#if os(iOS)
+    isCard && UIDevice.current.userInterfaceIdiom == .phone
+#else
+    false
+#endif
   }
 }
 #endif
@@ -953,9 +1024,16 @@ final class TitleIDsModel {
     let offered: [TitleIDCandidate] = found.filter { !$0.saved }.compactMap { item in
       guard let url = item.url, seen.insert("\(item.source):\(item.value)").inserted else { return nil }
       return TitleIDCandidate(source: item.source, value: item.value, origin: item.byName ? .search : .lookup,
-                              via: catalog.service(item.via)?.name ?? Self.viaNames[item.via] ?? item.via, url: url)
+                              via: catalog.service(item.via)?.name ?? Self.viaNames[item.via] ?? item.via, url: url,
+                              facts: item.facts)
     }
     candidates = offered + pages
+  }
+
+  /// What the search told of an id it found by name and filed by itself just now, while the row
+  /// still holds that id.
+  func filedFacts(_ key: String) -> TitleIDFacts? {
+    filed.first { $0.byName && ($0.source == "shikimori" ? "mal" : $0.source) == key && $0.value == fields[key] }?.facts
   }
 
   /// Whose answer an id was, where it is not a service of the table.
@@ -1218,6 +1296,9 @@ enum TitleIDInput {
 final class PageTitles {
   private(set) var titles: [URL: String] = [:]
   private(set) var failed: Set<URL> = []
+  /// The pages' own pictures (`og:image`), asked for when a find's ⓘ opens and its search gave none.
+  private(set) var pictures: [URL: Image] = [:]
+  @ObservationIgnored private var askedPictures: Set<URL> = []
   @ObservationIgnored private var asked: Set<URL> = []
   @ObservationIgnored private var queue: [URL] = []
   @ObservationIgnored private var running = 0
@@ -1226,6 +1307,25 @@ final class PageTitles {
     guard asked.insert(url).inserted else { return }
     queue.append(url)
     pump()
+  }
+
+  func requestPicture(_ url: URL) async {
+    guard askedPictures.insert(url).inserted else { return }
+    let provider = LPMetadataProvider()
+    provider.timeout = 10
+    // The picture's bytes are read in the callback: the item provider itself is not Sendable.
+    let data: Data? = await withCheckedContinuation { continuation in
+      provider.startFetchingMetadata(for: url) { metadata, _ in
+        guard let item = metadata?.imageProvider else { return continuation.resume(returning: nil) }
+        _ = item.loadDataRepresentation(for: .image) { data, _ in continuation.resume(returning: data) }
+      }
+    }
+    withExtendedLifetime(provider) {}
+#if os(macOS)
+    if let image = data.flatMap(NSImage.init(data:)) { pictures[url] = Image(nsImage: image) }
+#else
+    if let image = data.flatMap(UIImage.init(data:)) { pictures[url] = Image(uiImage: image) }
+#endif
   }
 
   private func pump() {

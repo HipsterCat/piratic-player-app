@@ -44,6 +44,11 @@ final class SettingsHistory {
   private(set) var current: SettingsLocation
   private var backStack: [SettingsLocation] = []
   private var forwardStack: [SettingsLocation] = []
+  /// For the rest of the main-queue turn in which a jump changed the pane. With a page open and
+  /// its root changed under it, the stack writes an empty path over the page it was just given:
+  /// a link to another pane's page landed on that pane's root (2027-01-02). A stack per pane
+  /// (`.id`) did the same as it was made; the page set one turn later showed the root first.
+  @ObservationIgnored private var hasJustChangedPane = false
 
   init(_ start: SettingsLocation) {
     current = start
@@ -66,19 +71,27 @@ final class SettingsHistory {
     guard location != current else { return }
     backStack.append(current)
     forwardStack.removeAll()
+    move(to: location)
+  }
+
+  private func move(to location: SettingsLocation) {
+    if location.category != current.category {
+      hasJustChangedPane = true
+      DispatchQueue.main.async { [self] in hasJustChangedPane = false }
+    }
     current = location
   }
 
   func goBack() {
     guard let previous = backStack.popLast() else { return }
     forwardStack.append(current)
-    current = previous
+    move(to: previous)
   }
 
   func goForward() {
     guard let next = forwardStack.popLast() else { return }
     backStack.append(current)
-    current = next
+    move(to: next)
   }
 
   /// Moves without leaving a step (the first pane, chosen once the catalog is known).
@@ -89,6 +102,7 @@ final class SettingsHistory {
   /// A path the detail `NavigationStack` wrote: a `NavigationLink(value:)` pushed, or the
   /// stack popped on its own. A pop to where Back would go is Back.
   func stackDidChange(to path: [SettingsDetailRoute]) {
+    if hasJustChangedPane, path.isEmpty { return }
     let next = SettingsLocation(category: current.category, path: path)
     guard next != current else { return }
     if backStack.last == next {

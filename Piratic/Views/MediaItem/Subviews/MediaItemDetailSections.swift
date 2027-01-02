@@ -311,6 +311,8 @@ enum RatingSources {
     /// The source is known — an id, or kino.pub itself — and nobody has rated it yet.
     /// The card is the mark and «No ratings», so a vote still has somewhere to land.
     var isPlaceholder = false
+    /// What the row calls the source. `id` stays a key: only Кинопаб's is not its name on screen.
+    var name: String { logo == .kinopub ? id.localized : id }
     /// Why a placeholder has no score; nil: its site answered that nobody rated the title.
     var state: TitleMetadata.ScoreState?
 
@@ -819,7 +821,7 @@ extension RatingSources {
   private static func displayName(_ score: Score) -> String {
     switch score.logo {
     case .rottenTomatoesCertified, .rottenTomatoesFresh, .rottenTomatoesRotten: "Rotten Tomatoes"
-    default: score.id
+    default: score.name
     }
   }
 }
@@ -1306,7 +1308,7 @@ private struct RatingTile: View {
 
       VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 6) {
-          Text(score.id)
+          Text(score.name)
             .font(MediaItemRatingsSection.titleFont)
             .foregroundStyle(Color.Piratic.text)
           if isLink {
@@ -4312,7 +4314,7 @@ struct MediaItemRatingsCard: View {
       MediaScoreLogo(score.logo, height: Self.logoHeight, style: .compact)
         .frame(width: Self.markColumn, alignment: .leading)
 
-      Text(score.id)
+      Text(score.name)
         .foregroundStyle(.secondary)
 
       Spacer(minLength: 8)
@@ -4358,7 +4360,7 @@ struct MediaItemRatingsCard: View {
     .lineLimit(1)
     .fixedSize(horizontal: true, vertical: false)
     .accessibilityElement(children: .combine)
-    .accessibilityLabel(Text(score.id))
+    .accessibilityLabel(Text(score.name))
   }
 
   /// Wide enough for "100%" — digits plus a smaller percent — and "10.0", so the marks line up.
@@ -4481,7 +4483,7 @@ struct MediaItemRatingSourceRows: View {
 #if !os(tvOS)
         .frame(height: height)
 #endif
-      Text(score.id)
+      Text(score.name)
         .foregroundStyle(lit ? Color.primary : Color.secondary)
     }
   }
@@ -6126,7 +6128,7 @@ struct MediaItemInfoColumns: View {
 
   /// With the time when the source knows the minute it airs (TVmaze), in the viewer's
   /// time zone: «7 декабря 2026, 05:00».
-  static func longDate(_ date: Date, withTime: Bool = false) -> String {
+  nonisolated static func longDate(_ date: Date, withTime: Bool = false) -> String {
     let locale = AppLanguage.lookupLocale
     let style = Date.FormatStyle.dateTime.day().month(.wide).year()
       .locale(withTime ? locale.systemClock : locale)
@@ -6694,7 +6696,7 @@ struct MediaItemInfoColumns: View {
         ContentUnavailableView(
           "No requests recorded",
           systemImage: "questionmark.folder",
-          description: Text(verbatim: "Either no metadata source is configured for this title, or every field on it came from kino.pub alone.")
+          description: Text(verbatim: "Either no metadata source is configured for this title, or every field on it came from Kinopub alone.")
         )
       } else {
         ScrollView {
@@ -8012,7 +8014,8 @@ struct MediaItemSynopsisPopupContent: View {
     // Who it is on (a series' networks: Netflix, HBO) or who made it (a film's studios),
     // as TMDB names them (Sasha, 2026-12-06: the sheet should carry what we know).
     let all = TitleCompany.companies(metadata, isSeries: item.isEpisodic)
-    let companies = item.isEpisodic ? all.filter(\.isNetwork).map(\.company) : metadata.productionCompanies
+    let companies = (item.isEpisodic ? all.filter(\.isNetwork).map(\.company) : metadata.productionCompanies)
+      .map { $0.withChosenLogo(isNetwork: item.isEpisodic) }
     if !companies.isEmpty {
       let key = item.isEpisodic
         ? (companies.count == 1 ? "SeasonInfo_Network" : "SeasonInfo_Networks")
@@ -8025,7 +8028,7 @@ struct MediaItemSynopsisPopupContent: View {
     // Central, MTV Entertainment Studios, South Park Studios…; Sasha, 2026-12-07). A film's
     // are the row above already.
     if item.isEpisodic {
-      let studios = all.filter { !$0.isNetwork }.map(\.company)
+      let studios = all.filter { !$0.isNetwork }.map { $0.company.withChosenLogo(isNetwork: false) }
       if !studios.isEmpty {
         rows.append(Fact(studios.count == 1 ? "InfoSheet_Studio" : "Studios",
                          studios.map(\.name).joined(separator: ", "), companies: studios))
@@ -8444,6 +8447,11 @@ enum WatchOfferText {
   }
 
   static func line(_ offer: WatchOffer) -> String {
+    // Announced there: when it opens, not how it is paid for.
+    if offer.isComing {
+      guard let day = offer.comingDay else { return "Coming soon".localized }
+      return String(format: "WatchOffer_From".localized, ReleaseDayText(day).formattedWithoutYear())
+    }
     let words = offer.kinds.enumerated().map { index, value in
       index == 0 ? kind(value) : kind(value).lowercased(with: .current)
     }
@@ -8495,7 +8503,10 @@ extension [String: OnlineSearchState] {
     var states = self
     for offer in offers ?? [] where WhereToWatchPreferences.onlineProviders.contains(offer.provider.id)
       && offer.url != nil && !offer.isSearchLink && offer.kinds != [.search] {
-      if case .found(let detail, _)? = states[offer.provider.id] {
+      // Only announced there: its line says when, not what was found.
+      if offer.isComing {
+        states[offer.provider.id] = nil
+      } else if case .found(let detail, _)? = states[offer.provider.id] {
         states[offer.provider.id] = .found(detail, nil)
       } else {
         states[offer.provider.id] = .found(nil, nil)
@@ -8512,6 +8523,9 @@ enum OnlineSearch {
   /// Every row checking, until `states` answers.
   static let checking: [String: OnlineSearchState] =
     Dictionary(uniqueKeysWithValues: WhereToWatchPreferences.onlineProviders.map { ($0, .checking) })
+
+  /// A title not out yet: neither is searched.
+  static let notAsked = checking.mapValues { _ in OnlineSearchState.missing }
 
   /// A series: its episodes found in the services' playlists; a film: its whole upload. A
   /// service the worker could not ask is left out (its row stays a plain search).
