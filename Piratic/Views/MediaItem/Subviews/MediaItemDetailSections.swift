@@ -8689,8 +8689,6 @@ struct MediaItemWhereToWatchSection: View {
             ForEach(here) { inAppCard($0, online: online, sources: sources) }
             ForEach(outside(offers, besides: here)) { offerCard($0, online: online) }
           }
-          .animation(.snappy, value: online)
-          .animation(.snappy, value: here.map(\.id))
         }
       }
       .onChange(of: here.map(\.id), initial: true) { _, ids in

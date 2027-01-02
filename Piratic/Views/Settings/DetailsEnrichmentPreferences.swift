@@ -336,7 +336,7 @@ enum WhereToWatchPreferences {
   /// channel's own link, the logo whichever has one.
   static func mergingBrands(_ offered: [WatchOffer]) -> [WatchOffer] {
     let apple = mergingFamily(offered, name: "Apple TV", aliases: ["apple tv", "apple tv+", "apple tv plus"],
-                              additionalNames: ["apple tv store"])
+                              additionalNames: ["apple tv store"], foldsAdditionalAlone: true)
     let prime = mergingFamily(apple, name: "Prime Video", aliases: ["prime video", "amazon prime video"],
                               additionalNames: ["amazon video", "prime video free", "amazon prime video free", "amazon mx player"],
                               foldsAdditionalAlone: true)

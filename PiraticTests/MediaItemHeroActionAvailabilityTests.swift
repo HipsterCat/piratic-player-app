@@ -137,7 +137,12 @@ final class MediaItemHeroActionAvailabilityTests: XCTestCase {
     XCTAssertEqual(offers.first?.countries, ["US", "GB", "CA", "FR"])
     XCTAssertEqual(offers.first?.price, "$19.99")
     XCTAssertEqual(offers.first?.url, storeURL)
-    XCTAssertEqual(WhereToWatchPreferences.mergingBrands([store]), [store])
+    let standaloneStore = WhereToWatchPreferences.mergingBrands([store]).first
+    XCTAssertEqual(standaloneStore?.provider.name, "Apple TV")
+    XCTAssertEqual(standaloneStore?.id, store.id)
+    XCTAssertEqual(standaloneStore?.kinds, [.rent, .buy])
+    XCTAssertEqual(standaloneStore?.price, store.price)
+    XCTAssertEqual(standaloneStore?.url, storeURL)
     let standalonePlus = WhereToWatchPreferences.mergingBrands([plus])
     XCTAssertEqual(standalonePlus.map(\.provider.name), ["Apple TV"])
     XCTAssertEqual(standalonePlus.map(\.id), ["351"])
