@@ -1,0 +1,214 @@
+//
+//  PagePictureHeader.swift
+//  Piratic
+//
+//  The top of a page that opens with a wide picture: a tag's, a collection's, a company's with
+//  a picture of its own. Up under the bar, fading into the page, the name over its end.
+//
+
+#if !os(tvOS)
+import SwiftUI
+import PiraticUI
+
+enum PagePictureHeaderStyle {
+  case standard
+  case compactBanner
+
+  func height(width: CGFloat) -> CGFloat {
+    switch self {
+    case .standard: width * (width > 700 ? 0.32 : 9 / 16)
+    case .compactBanner: min(width * (width > 700 ? 0.24 : 0.4), 300)
+    }
+  }
+
+  var fade: [Gradient.Stop] {
+    switch self {
+    case .standard:
+      [.init(color: .black, location: 0), .init(color: .black, location: 0.45),
+       .init(color: .clear, location: 1)]
+    case .compactBanner:
+      [.init(color: .black, location: 0), .init(color: .black, location: 0.64),
+       .init(color: .black.opacity(0.94), location: 0.72),
+       .init(color: .black.opacity(0.72), location: 0.80),
+       .init(color: .black.opacity(0.32), location: 0.89),
+       .init(color: .black.opacity(0.07), location: 0.96),
+       .init(color: .clear, location: 1)]
+    }
+  }
+}
+
+struct PagePictureHeader<Logo: View, Lines: View>: View {
+  let name: String
+  /// nil: on its way, or there is none; its place is held either way.
+  let pictureURL: URL?
+  let width: CGFloat
+  let inset: CGFloat
+  /// What lies over the page: the bar and the clock. The scroll view's, read outside it.
+  let topInset: CGFloat
+  /// Where the name ends in the page's content (`ScrolledTitleBar`).
+  @Binding var nameBottom: CGFloat
+  var style: PagePictureHeaderStyle = .standard
+  /// Over the picture's middle, in white.
+  @ViewBuilder let logo: Logo
+  /// Under the name.
+  @ViewBuilder let lines: Lines
+
+  private var isWide: Bool { width > 700 }
+  private var pictureHeight: CGFloat { style.height(width: width) }
+  private var nameTop: CGFloat { pictureHeight * 0.62 }
+
+  var body: some View {
+    switch style {
+    case .standard:
+      namedPicture
+    case .compactBanner:
+      Color.clear
+        .frame(width: width, height: pictureHeight)
+        .background(alignment: .bottom) { picture }
+        .accessibilityHidden(true)
+    }
+  }
+
+  private var namedPicture: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(verbatim: name)
+        .font(.largeTitle.weight(.bold))
+        .foregroundStyle(Color.Piratic.text)
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+          proxy.frame(in: .named(ScrolledTitleBar.contentSpace)).maxY
+        } action: { nameBottom = $0 }
+        .accessibilityAddTraits(.isHeader)
+      lines
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .cardGridMargins(inset)
+    .padding(.top, nameTop)
+    .background(alignment: .top) { picture.offset(y: -topInset) }
+    .overlay(alignment: .top) {
+      logo
+        .foregroundStyle(.white)
+        .frame(maxWidth: width * (isWide ? 0.3 : 0.6), maxHeight: nameTop * 0.6)
+        .frame(width: width, height: nameTop)
+        .allowsHitTesting(false)
+    }
+  }
+
+  private var picture: some View {
+    ZStack {
+      // The picture's place while it is on its way.
+      Rectangle().fill(.fill.quaternary)
+      if let pictureURL {
+        ArtworkImage(url: pictureURL, transaction: Transaction(animation: .easeInOut(duration: 0.3))) { phase in
+          if let image = phase.image {
+            image.resizable().scaledToFill()
+          } else {
+            Color.clear
+          }
+        }
+      }
+    }
+    .frame(width: width, height: pictureHeight + topInset)
+    .clipped()
+    .mask {
+      LinearGradient(stops: style.fade, startPoint: .top, endPoint: .bottom)
+    }
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
+}
+
+extension PagePictureHeader where Logo == EmptyView {
+  init(name: String, pictureURL: URL?, width: CGFloat, inset: CGFloat, topInset: CGFloat,
+       nameBottom: Binding<CGFloat>, @ViewBuilder lines: () -> Lines) {
+    self.init(name: name, pictureURL: pictureURL, width: width, inset: inset, topInset: topInset,
+              nameBottom: nameBottom, logo: { EmptyView() }, lines: lines)
+  }
+}
+
+struct StreamingServiceHeader: View {
+  let pictureURL: URL
+  @Environment(\.pageWidth) private var pageWidth
+  @Environment(\.pageArtworkTopInset) private var topInset
+
+  var body: some View {
+    PagePictureHeader(name: "", pictureURL: pictureURL, width: pageWidth ?? 390, inset: 0,
+                      topInset: topInset, nameBottom: .constant(0), style: .compactBanner,
+                      logo: { EmptyView() }, lines: { EmptyView() })
+  }
+}
+
+struct StreamingServicePageChrome: ViewModifier {
+  let service: StreamingService
+  let showsBanner: Bool
+  @State private var width: CGFloat = 390
+  @State private var pastBanner = false
+#if os(macOS)
+  @State private var toolbarGlassStaysSystem = false
+#endif
+
+  private var overPicture: Bool { showsBanner && !pastBanner }
+
+  func body(content: Content) -> some View {
+    content
+      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
+      .onScrollReading(for: Bool.self) { [height = PagePictureHeaderStyle.compactBanner.height(width: width)] geometry in
+        geometry.contentOffset.y + geometry.contentInsets.top >= height
+      } action: { _, past in
+        pastBanner = past
+      }
+#if os(macOS)
+      .navigationTitle(overPicture ? "" : service.name)
+      .preference(key: MacWindowMenuTitleKey.self, value: service.name)
+      .macSolidToolbar(isBare: overPicture)
+      .preference(key: MacToolbarOverDarkPageKey.self, value: overPicture && !toolbarGlassStaysSystem)
+      .background {
+        MacDarkToolbarGlass(isOn: overPicture) { toolbarGlassStaysSystem = true }
+          .accessibilityHidden(true)
+      }
+#else
+      .navigationTitle(service.name)
+      .toolbarTitleDisplayMode(.inline)
+      .toolbarBackgroundVisibility(overPicture ? .hidden : .automatic, for: .navigationBar)
+#if os(iOS)
+      .preference(key: StatusBarOverDarkKey.self, value: overPicture)
+#endif
+#endif
+#if !os(visionOS)
+      .scrollEdgeEffectStyle(.soft, for: .top)
+      .scrollEdgeEffectHidden(overPicture, for: .top)
+#endif
+      .toolbar {
+#if os(macOS)
+        if overPicture {
+          ToolbarItem(placement: .principal) { toolbarTitle }
+        }
+#else
+        ToolbarItem(placement: .principal) { toolbarTitle }
+#endif
+        ToolbarItem(placement: .primaryAction) {
+          FollowTopicButton(topic: TopicFollow(streaming: service), inToolbar: true)
+        }
+      }
+  }
+
+  private var toolbarTitle: some View {
+    Text(verbatim: service.name)
+      .font(.headline)
+      .foregroundStyle(overPicture ? Color.white : Color.primary)
+      .lineLimit(1)
+  }
+}
+
+#Preview("Streaming Service Header") {
+  if let service = StreamingService.all.first(where: { $0.id == "disneyplus" }),
+     let pictureURL = service.headerPictureURL {
+    NavigationStack {
+      ScrollView {
+        StreamingServiceHeader(pictureURL: pictureURL)
+      }
+      .modifier(StreamingServicePageChrome(service: service, showsBanner: true))
+    }
+  }
+}
+#endif

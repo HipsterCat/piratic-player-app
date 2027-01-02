@@ -30,6 +30,10 @@ class CollectionDetailModel: ObservableObject {
   @Published public private(set) var loadFailed: Bool = false
   @Published public private(set) var loadError: Error?
 
+  /// The header's: the curator's first title's, known at once where a card of the collection has
+  /// been drawn. It stays as the order changes.
+  @Published public private(set) var pictureURL: URL?
+
   /// The order a collection opens in until another is picked on its page: year, newest
   /// first. The pick is kept per collection (`CollectionOrders`), and every shelf of the
   /// collection shows that order, so its first cards are the page's first cards.
@@ -59,6 +63,7 @@ class CollectionDetailModel: ObservableObject {
     self.title = collection.displayTitle
     self.collectionsService = collectionsService
     self.errorHandler = errorHandler
+    pictureURL = (previews.cached(collection)?.covers.first).flatMap { CollectionSource.picture(itemID: $0.itemID) }
     lateNames = WorkerTitles.followLateNames(in: self, \.allItems) { $0.applySort() }
     animeChoice = NotificationCenter.default.publisher(for: AnimeVisibility.didChange)
       .receive(on: RunLoop.main)
@@ -73,6 +78,9 @@ class CollectionDetailModel: ObservableObject {
       title = fetched.displayTitle
       allItems = items
       applySort()
+      if pictureURL == nil, let first = items.first {
+        pictureURL = CollectionSource.picture(itemID: first.id, imdb: first.imdb)
+      }
       loadFailed = false
       loadError = nil
     } catch {

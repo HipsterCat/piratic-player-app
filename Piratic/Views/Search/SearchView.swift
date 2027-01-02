@@ -1410,16 +1410,16 @@ enum TVSearchFilters {
 
   /// The titles in the picked look.
   @MainActor
-  static func titleGrid(id: String, layout: TVTitlesLayout, loadsMore: Bool = false,
-                        cards: [MediaCard]) -> TVPageSection {
+  static func titleGrid(id: String, title: String? = nil, count: String? = nil,
+                        layout: TVTitlesLayout, loadsMore: Bool = false, cards: [MediaCard]) -> TVPageSection {
     switch layout {
     case .posters:
-      .posters(id: id, title: nil, flow: .grid, caption: .always, loadsMore: loadsMore, cards: cards)
+      .posters(id: id, title: title, count: count, flow: .grid, caption: .always, loadsMore: loadsMore, cards: cards)
     case .wide:
-      .stills(id: id, title: nil, columns: layout.columns, flow: .grid, caption: .alwaysWithPart, loadsMore: loadsMore,
+      .stills(id: id, title: title, count: count, columns: layout.columns, flow: .grid, caption: .alwaysWithPart, loadsMore: loadsMore,
               cards: cards.map { $0.asWideTitleCard(tmdbKey: ExternalTitle(itemID: $0.itemID)?.tmdbKey) })
     case .list:
-      .titleRows(id: id, title: nil, columns: layout.columns, loadsMore: loadsMore,
+      .titleRows(id: id, title: title, count: count, columns: layout.columns, loadsMore: loadsMore,
                  cards: cards.map { card in
                    var card = card
                    card.listMarks = CatalogRowMarkReader.app.marks(card)

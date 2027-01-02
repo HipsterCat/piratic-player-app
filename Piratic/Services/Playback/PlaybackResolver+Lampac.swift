@@ -287,7 +287,7 @@ extension PlaybackResolver {
     guard let server = LampacAccount.shared.server,
           let playback = await LampacProvider(offer.balancer, server: server).playback(of: offer.file) else { return nil }
     let path = playback.url.path.lowercased()
-    return asTitle(ExternalVideo(titleID: titleID, titleName: titleName, name: offer.balancer.name,
+    return asTitle(ExternalVideo(titleID: titleID, titleName: titleName, name: LampacPlaybackSource.displayName(offer.balancer),
                                  streamURL: playback.url, userAgent: nil,
                                  sourceKey: offer.balancer.playbackKey(titleID),
                                  isHLS: !path.hasSuffix(".mp4") && !path.hasSuffix(".mkv"), pageURL: nil,
@@ -355,7 +355,7 @@ extension PlaybackResolver {
       guard !Task.isCancelled else { return nil }
       let candidate = candidates[index]
       let key = candidate.playbackKey(id, season: target.season, episode: target.episode)
-      progress(candidate.name)
+      progress(LampacPlaybackSource.displayName(candidate))
       let wantedVoice = VersionSourceMemory.voice(for: id) ?? UserDefaults.standard.string(forKey: Self.lampacVoiceKey)
       guard let found = try? await LampacProvider(candidate, server: server, voice: wantedVoice)
               .playback(of: target, lines: maxLines),
@@ -374,7 +374,7 @@ extension PlaybackResolver {
         VersionSourceMemory.recordVoice(voice, for: id)
         UserDefaults.standard.set(voice, forKey: Self.lampacVoiceKey)
       }
-      var name = "\(candidate.name)"
+      var name = LampacPlaybackSource.displayName(candidate)
       if let voice { name += " · \(voice)" }
       let path = found.url.path.lowercased()
       return ExternalVideo(titleID: id, titleName: title, name: name,
@@ -409,7 +409,7 @@ extension PlaybackResolver {
     return lampacBalancers.flatMap { balancer -> [PooledSubtitle] in
       let key = balancer.playbackKey(titleID, season: season, episode: episode)
       guard key != sourceKey, let facts = lampacFacts[key] else { return [] }
-      return Self.subtitles(facts.subtitleFiles).map { PooledSubtitle(sourceID: balancer.id, sourceName: balancer.name, file: $0) }
+      return Self.subtitles(facts.subtitleFiles).map { PooledSubtitle(sourceID: balancer.id, sourceName: LampacPlaybackSource.displayName(balancer), file: $0) }
     }
   }
 
@@ -515,24 +515,39 @@ struct LampacPlaybackSource: PlaybackSource {
     case .found:
       // Quality (Lampac's check, else the source's files), the voice it opens with, CC.
       var facts = TitlePlaybackFacts(sourceQuality: found.quality.map(TitlePlaybackFacts.mark(label:)), captions: found.subtitles)
-      facts.say(resolver.lampacOpeningVoice(found).flatMap {
-        openingVoice($0, balancer: balancer, originalLanguage: resolver.externalMetadata.titleLanguages.originalKey)
-      })
+      facts.say(openingVoice(resolver.lampacOpeningVoice(found), balancer: balancer,
+                             originalLanguage: resolver.externalMetadata.titleLanguages.originalKey))
       row.facts = facts.isEmpty ? nil : facts
     }
     return row
   }
 
   /// The voice as Кинопаб's row says it. The source's own name is no studio.
-  @MainActor static func openingVoice(_ label: String, balancer: LampacBalancer, originalLanguage: String? = nil) -> OpeningVoice? {
-    OpeningVoice(label: label, titleOriginal: originalLanguage, besides: [balancer.name, rowName(balancer)])
+  @MainActor static func openingVoice(_ label: String?, balancer: LampacBalancer, originalLanguage: String? = nil) -> OpeningVoice? {
+    let english = balancer.isEnglishPlayer || englishSuffix(in: balancer.name) != nil
+    guard let label else { return english ? OpeningVoice(language: OpeningVoice.shortLanguage("en")) : nil }
+    return OpeningVoice(label: label, language: english ? LampacVoiceLabel.dubLanguage(label, fallback: "en") : nil,
+                        titleOriginal: english ? "en" : originalLanguage,
+                        besides: [balancer.name, rowName(balancer)])
   }
 
   /// Phantom, Aladin, Spectre and Mirage are four ways into one catalogue, Alloha's
   /// (api.apbugall.org in Lampac's modules): one row «Alloha» with the best of them.
   private static func isAlloha(_ balancer: LampacBalancer) -> Bool { id(ofModule: balancer.id) == "alloha" }
 
-  static func rowName(_ balancer: LampacBalancer) -> String { isAlloha(balancer) ? "Alloha" : balancer.name }
+  static func rowName(_ balancer: LampacBalancer) -> String {
+    isAlloha(balancer) ? "Alloha" : displayName(balancer)
+  }
+
+  static func displayName(_ balancer: LampacBalancer) -> String {
+    guard let suffix = englishSuffix(in: balancer.name), suffix.lowerBound > balancer.name.startIndex
+    else { return balancer.name }
+    return String(balancer.name[..<suffix.lowerBound])
+  }
+
+  private static func englishSuffix(in name: String) -> Range<String.Index>? {
+    name.range(of: #"\s*\(ENG\)\s*$"#, options: [.regularExpression, .caseInsensitive])
+  }
 
   /// Keeps one Alloha module, at the first one's place: the one that found the most (found,
   /// then its quality), else one still checking, else the first.

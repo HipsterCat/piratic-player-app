@@ -170,8 +170,10 @@ private struct MediaCapsuleShelf: View {
 /// is thrown by what holds them (`capsuleShadow`). A plain raised surface, not glass: glass
 /// capsules read as filter toggles, these are links (Sasha, 2026-12-26).
 ///
-/// Under the pointer (or the keyboard) it rises: a deeper shadow of its own and the cards'
-/// wash; held down it shrinks and darkens as every card does (`CardPressStyle`).
+/// Under the pointer (or the keyboard) it rises: a small shadow of its own. In the light it
+/// stays white, the cards' wash made it grey, and a deep shadow filled the gaps to its
+/// neighbours with dirt (Sasha, 2027-01-02); in the dark the wash lights it up. Held down it
+/// shrinks and darkens as every card does (`CardPressStyle`).
 public struct MediaCapsuleLink: View {
   private let capsule: MediaCapsuleRow.Capsule
 
@@ -188,6 +190,12 @@ public struct MediaCapsuleLink: View {
 
   public init(capsule: MediaCapsuleRow.Capsule) {
     self.capsule = capsule
+  }
+
+  /// As under the pointer from the start, for a preview.
+  init(capsule: MediaCapsuleRow.Capsule, startsHovered: Bool) {
+    self.capsule = capsule
+    _isHovered = State(initialValue: startsHovered)
   }
 
   public var body: some View {
@@ -240,9 +248,9 @@ public struct MediaCapsuleLink: View {
     let isDark = colorScheme == .dark
     return Capsule()
       .fill(Color.Piratic.raisedCapsule(colorScheme))
-      .shadow(color: .black.opacity(isRaised ? (isDark ? 0.7 : 0.34) : 0), radius: isRaised ? 11 : 4, y: isRaised ? 5 : 1)
+      .shadow(color: .black.opacity(isRaised ? (isDark ? 0.7 : 0.16) : 0), radius: isRaised ? (isDark ? 11 : 7) : 4, y: isRaised ? (isDark ? 5 : 3) : 1)
       .overlay {
-        Capsule().fill(Color.primary.opacity(CardPressStyle.wash(hovered: isEngaged, pressed: isPressed)))
+        Capsule().fill(Color.primary.opacity(CardPressStyle.wash(hovered: isEngaged && isDark, pressed: isPressed)))
       }
       .overlay {
         if contrast == .increased { Capsule().strokeBorder(.secondary) }
@@ -298,6 +306,7 @@ public struct MediaRowsView: View {
   /// Drawn on the page margin between the hero (or banner) and the first row: Home's
   /// «connect a source» card while no source is.
   private let header: AnyView?
+  private let headerUsesPageMargins: Bool
   /// A service page's «Все» and genres, after its Continue Watching.
   private let capsules: MediaCapsuleRow?
   /// Draws a row of `MediaRow.Places.drawnByPage`, header included. Its view observes what it
@@ -372,6 +381,7 @@ public struct MediaRowsView: View {
               onSectionsFootVisible: ((Bool) -> Void)? = nil,
               contextMenuProvider: ((MediaCard, MediaCardContextSurface) -> [MediaCardContextEntry])? = nil,
               header: AnyView? = nil,
+              headerUsesPageMargins: Bool = true,
               capsules: MediaCapsuleRow? = nil,
               placesProvider: ((MediaRow) -> AnyView)? = nil) {
     self.rows = rows
@@ -396,6 +406,7 @@ public struct MediaRowsView: View {
     self.onSectionsFootVisible = onSectionsFootVisible
     self.contextMenuProvider = contextMenuProvider
     self.header = header
+    self.headerUsesPageMargins = headerUsesPageMargins
     self.capsules = capsules
     self.placesProvider = placesProvider
   }
@@ -411,6 +422,7 @@ public struct MediaRowsView: View {
 #else
     scroll
       .environment(\.pageWidth, containerWidth)
+      .environment(\.pageArtworkTopInset, barInsets.top)
       // Size and insets as one value: the hero is sized from both.
       .onGeometryChange(for: PageFrame.self) { proxy in
         PageFrame(size: proxy.size, insets: proxy.safeAreaInsets)
@@ -473,7 +485,7 @@ public struct MediaRowsView: View {
   private var verticalScroll: some View {
     ScrollView(.vertical) {
       stack
-        .padding(.top, showsHero ? 0 : Self.pageVerticalInset)
+        .padding(.top, showsHero || (header != nil && !headerUsesPageMargins) ? 0 : Self.pageVerticalInset)
         .padding(.bottom, Self.pageVerticalInset)
     }
 #if !os(tvOS)
@@ -512,6 +524,7 @@ public struct MediaRowsView: View {
 #if os(tvOS)
     .scrollClipDisabled()
 #else
+    .scrollClipDisabled(header != nil && !headerUsesPageMargins)
     .modifier(HeroUnderChrome(isActive: showsHero, heroUnderBar: heroUnderBar,
                               profile: heroProfile))
 #if os(iOS)
@@ -612,8 +625,11 @@ public struct MediaRowsView: View {
 #endif
 
     if let header {
-      header
-        .pageMarginPadding(fallback: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset)
+      if headerUsesPageMargins {
+        header.pageMarginPadding(fallback: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset)
+      } else {
+        header
+      }
     }
 
     // The capsules split the shelves in two runs, so each run keeps one view per row.
@@ -982,6 +998,9 @@ private struct HeroUnderChrome: ViewModifier {
       // Over the picture not even the edge.
 #if !os(visionOS)
       // visionOS has no scroll edge effect.
+      // Soft by name: `.automatic` drew a plate with a hairline under an inline title
+      // (a service's page, 2027-01-02).
+      .scrollEdgeEffectStyle(.soft, for: .top)
       .scrollEdgeEffectHidden(showsArtworkUnderBar, for: .top)
 #endif
       // No scheme of our own either: the glass picks light or dark glyphs from what is

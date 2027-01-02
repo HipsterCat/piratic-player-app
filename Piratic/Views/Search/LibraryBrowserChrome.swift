@@ -117,6 +117,100 @@ struct LibraryViewOptionsMenu: View {
   }
 }
 
+/// The filters over a page's own titles, a person's, a studio's or a tag's, in a row that scrolls
+/// (Sasha, 2026-12-26). Posters / list is the second button on a phone, and a switch at the end
+/// of the row where there is room; never in the window's bar (Sasha, 2027-01-02).
+struct TitlesFilterRow<Filters: View, Chips: View>: View {
+  /// The page's.
+  let width: CGFloat
+  let inset: CGFloat
+  let accessibilityID: String
+  @ViewBuilder let filters: Filters
+  @ViewBuilder let chips: Chips
+  @AppStorage(MediaGridLayout.storageKey) private var layoutRaw = MediaGridLayout.posters.rawValue
+
+  /// A phone's width.
+  private var isCompact: Bool { width < 520 }
+
+  var body: some View {
+    if isCompact {
+      ScrollView(.horizontal, showsIndicators: false) {
+        row.cardGridMargins(inset)
+      }
+      .accessibilityIdentifier(accessibilityID)
+    } else {
+      HStack(spacing: LibraryFilterMetrics.spacing) {
+        ScrollView(.horizontal, showsIndicators: false) { row }
+          .scrollClipDisabled()
+          // Out to the page's leading edge, but gone before the switch in a narrow window.
+          .mask {
+            HStack(spacing: 0) {
+              Rectangle()
+              LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                .frame(width: LibraryFilterMetrics.spacing)
+            }
+            .padding(.leading, -inset)
+            // In the gap before the switch, so a chip that fits is whole.
+            .padding(.trailing, -LibraryFilterMetrics.spacing)
+            .padding(.vertical, -LibraryFilterMetrics.verticalPadding)
+          }
+          .accessibilityIdentifier(accessibilityID)
+        layoutPicker
+      }
+      .cardGridMargins(inset)
+    }
+  }
+
+  private var row: some View {
+    HStack(spacing: LibraryFilterMetrics.spacing) {
+      filters
+      if isCompact { layoutButton }
+      chips
+    }
+    .fixedSize(horizontal: false, vertical: true)
+    .padding(.vertical, LibraryFilterMetrics.verticalPadding)
+  }
+
+  /// One button to the other layout, by its picture.
+  private var layoutButton: some View {
+    let other: MediaGridLayout = MediaGridLayout.resolved(from: layoutRaw) == .list ? .posters : .list
+    return Button { layoutRaw = other.rawValue } label: {
+      Label(LocalizedStringKey(other.titleKey), systemImage: other.systemImage)
+        .labelStyle(.iconOnly)
+        .modifier(FilterChipHeight())
+    }
+    .fixedSize()
+    .modifier(LibraryFilterGlassStyle(isProminent: false))
+  }
+
+  private var layoutPicker: some View {
+    Picker("Layout", selection: $layoutRaw) {
+      ForEach(MediaGridLayout.allCases) { layout in
+        Label(LocalizedStringKey(layout.titleKey), systemImage: layout.systemImage)
+          .labelStyle(.iconOnly)
+          .tag(layout.rawValue)
+      }
+    }
+    .pickerStyle(.segmented)
+    .labelsHidden()
+    .fixedSize()
+  }
+}
+
+/// One height for the chips of `TitlesFilterRow`: a symbol and a word are not equally tall, and
+/// each made its own.
+struct FilterChipHeight: ViewModifier {
+#if os(macOS)
+  private let height: CGFloat = 16
+#else
+  @ScaledMetric(relativeTo: .body) private var height: CGFloat = 22
+#endif
+
+  func body(content: Content) -> some View {
+    content.frame(height: height)
+  }
+}
+
 /// The one Sort menu: the catalog's toolbar and a person's filmography draw this same
 /// control, with the same items in the same order (Sasha, 2026-12-02).
 ///
@@ -129,8 +223,6 @@ struct LibrarySortMenu<Catalog: FilterBarDriver>: View {
   var showsTitle = true
   /// Over a page rather than in the window toolbar: a glass capsule of its own.
   var inPage = false
-  /// The height of the chips beside it; its own when nil.
-  var labelHeight: CGFloat?
 
   var body: some View {
     if inPage {
@@ -152,8 +244,8 @@ struct LibrarySortMenu<Catalog: FilterBarDriver>: View {
                        ascendingTitleKey: \.ascendingTitleKey,
                        hasDirection: { catalog.sortHasDirection($0) })
     } label: {
-      if let labelHeight {
-        label.frame(height: labelHeight)
+      if inPage {
+        label.modifier(FilterChipHeight())
       } else {
         label
       }

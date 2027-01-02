@@ -3,8 +3,8 @@
 //  Piratic
 //
 //  The page of a studio, a TV network, a genre, a theme or a country (Sasha, 2026-12-23):
-//  the logo or the first title's picture, what is coming folded away, then the titles under
-//  the app's own filters.
+//  the logo or the first title's picture, then the app's own filters over what is coming and
+//  the titles already out.
 //
 
 import SwiftUI
@@ -26,7 +26,7 @@ struct CatalogHubView: View {
 
   @State private var width: CGFloat = 390
   @State private var topInset: CGFloat = 0
-  @State private var showsComing = false
+  @State private var showsComing: Bool
   @State private var showsFilters = false
   @State private var headerScrolledAway = false
   /// Where the header's name ends in the page's content.
@@ -39,6 +39,8 @@ struct CatalogHubView: View {
   init(hub: CatalogHub, isGuest: Bool) {
     self.hub = hub
     _model = StateObject(wrappedValue: CatalogHubModel(hub: hub, isGuest: isGuest))
+    // A studio's is open, as a person's; a tag's is folded.
+    _showsComing = State(initialValue: hub.isCompany)
   }
 
   /// Where the page's own name ends: on the plate when the plate is all that says it.
@@ -58,8 +60,8 @@ struct CatalogHubView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         header
-        comingShelf
         titlesHeader
+        comingShelf
         titles
         PaginationFooter(state: model.pagination, onRetry: { model.loadMore() })
       }
@@ -77,9 +79,8 @@ struct CatalogHubView: View {
     .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
     .modifier(ScrolledTitleBar(title: hub.name, showsTitle: headerScrolledAway))
     .toolbar {
-      ToolbarItem(placement: .primaryAction) { LibraryViewOptionsMenu() }
-      if let url = hub.tmdbURL {
-        ToolbarItem(placement: .primaryAction) { GoToMenu(links: [("TMDB", url)]) }
+      if !links.isEmpty {
+        ToolbarItem(placement: .primaryAction) { GoToMenu(links: links) }
       }
     }
     .catalogGridChrome()
@@ -156,6 +157,11 @@ struct CatalogHubView: View {
     .padding(.bottom, Self.spacing)
   }
 
+  private var links: [(name: String, url: URL)] {
+    [(name: "Website".localized, url: model.company?.homepage), (name: "TMDB", url: hub.tmdbURL)]
+      .compactMap { link in link.url.map { (link.name, $0) } }
+  }
+
   private var logoURL: URL? { model.company?.logoURL ?? hub.logoURL }
 
   /// A company with no logo has its name on the plate, so the page does not say it twice
@@ -184,8 +190,13 @@ struct CatalogHubView: View {
   private var place: String? { model.place }
 
   private var tagHeader: some View {
-    VStack(alignment: .leading, spacing: Self.spacing) {
-      nameBlock()
+    PagePictureHeader(name: [hub.emoji, hub.name].compactMap { $0 }.joined(separator: " "),
+                      pictureURL: model.pictureURL, width: width, inset: inset, topInset: topInset,
+                      nameBottom: $textBottom) {
+      // It lies over the end of the picture.
+      Text(LocalizedStringKey(hub.kindTitleKey))
+        .font(.subheadline)
+        .foregroundStyle(Color.Piratic.text)
       if !hub.nested.isEmpty {
         AboutFlowLayout(spacing: LibraryFilterMetrics.spacing) {
           ForEach(hub.nested, id: \.self) { tag in
@@ -199,42 +210,10 @@ struct CatalogHubView: View {
             .modifier(LibraryFilterGlassStyle(isProminent: false))
           }
         }
+        .padding(.top, Self.spacing - 2)
       }
     }
-    .cardGridMargins(inset)
-    .padding(.top, pictureHeight * 0.62)
     .padding(.bottom, Self.sectionSpacing)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(alignment: .top) { picture }
-  }
-
-  private var pictureHeight: CGFloat { width * (isWide ? 0.32 : 9 / 16) }
-
-  /// The first title's wide picture, up under the bar, fading into the page.
-  private var picture: some View {
-    ZStack {
-      // The picture's place while it is on its way.
-      Rectangle().fill(.fill.quaternary)
-      if let url = model.pictureURL {
-        ArtworkImage(url: url, transaction: Transaction(animation: .easeInOut(duration: 0.3))) { phase in
-          if let image = phase.image {
-            image.resizable().scaledToFill()
-          } else {
-            Color.clear
-          }
-        }
-      }
-    }
-    .frame(width: width, height: pictureHeight + topInset, alignment: .center)
-    .clipped()
-    .mask {
-      LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.45),
-                             .init(color: .clear, location: 1)],
-                     startPoint: .top, endPoint: .bottom)
-    }
-    .offset(y: -topInset)
-    .allowsHitTesting(false)
-    .accessibilityHidden(true)
   }
 
   private func nameBlock(showsName: Bool = true) -> some View {
@@ -252,26 +231,27 @@ struct CatalogHubView: View {
       }
       Text(LocalizedStringKey(hub.kindTitleKey))
         .font(.subheadline)
-        // On a tag's page it lies over the end of the picture.
-        .foregroundStyle(hub.isCompany ? Color.Piratic.subtitle : Color.Piratic.text)
+        .foregroundStyle(Color.Piratic.subtitle)
     }
   }
 
   // MARK: - Coming
 
+  /// Under the filters, which narrow it too, as on a person's page (Sasha, 2027-01-02).
   @ViewBuilder
   private var comingShelf: some View {
     if !model.coming.isEmpty {
       MediaPosterShelf<Int>(
         title: "Coming soon".localized,
-        count: "\(model.coming.count)",
+        count: model.comingIsWhole ? model.coming.count.formatted() : nil,
         cards: model.coming,
         expansion: $showsComing,
         navigationLinkProvider: { model.route(for: $0) },
         contextMenuProvider: { menuEntries(for: $0) }
       )
       .modifier(GridAlignedShelf(width: width))
-      .padding(.bottom, Self.sectionSpacing)
+      .padding(.top, PersonItemsView.verticalPadding)
+      .padding(.bottom, PersonItemsView.comingSpacing)
       .transition(.opacity)
     }
   }
@@ -280,24 +260,30 @@ struct CatalogHubView: View {
 
   private var titlesHeader: some View {
     VStack(alignment: .leading, spacing: 10) {
-      SectionHeader(hub.showsSeriesAlone ? "Series" : "Search_Titles", count: titlesCount)
+      SectionHeader(hub.showsSeriesAlone ? "Series" : "Search_Titles", count: model.coming.isEmpty ? titlesCount : nil)
         .contentTransition(.numericText())
         .cardGridMargins(inset)
-      ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: LibraryFilterMetrics.spacing) {
-          filtersButton
-          if model.filterTypes.count > 1 { typeMenu }
-          LibrarySortMenu(catalog: model, inPage: true)
-          // The type has its own menu beside them.
-          ActiveFilterChips(filters: model.activeFilters.filter { $0.group != .type }, onRemove: model.remove)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.vertical, LibraryFilterMetrics.verticalPadding)
-        .cardGridMargins(inset)
+      TitlesFilterRow(width: width, inset: inset, accessibilityID: "piratic.filter-bar") {
+        filtersButton
+      } chips: {
+        if model.filterTypes.count > 1 { typeMenu }
+        LibrarySortMenu(catalog: model, inPage: true)
+        // The type has its own menu beside them.
+        ActiveFilterChips(filters: model.activeFilters.filter { $0.group != .type }, onRemove: model.remove)
       }
-      .accessibilityIdentifier("piratic.filter-bar")
     }
     .animation(.default, value: model.total)
+  }
+
+  /// Names the titles that are out while «Скоро» stands over them, and takes their number.
+  @ViewBuilder
+  private var releasedHeader: some View {
+    if !model.coming.isEmpty {
+      SectionHeader("Person_Released", count: titlesCount)
+        .contentTransition(.numericText())
+        .cardGridMargins(inset)
+        .animation(.default, value: model.total)
+    }
   }
 
   private var titlesCount: String? {
@@ -315,6 +301,7 @@ struct CatalogHubView: View {
       }
       .labelStyle(.titleAndIcon)
       .lineLimit(1)
+      .modifier(FilterChipHeight())
     }
     .modifier(LibraryFilterGlassStyle(isProminent: count > 0))
     .accessibilityValue(count > 0 ? Text(verbatim: "\(count)") : Text("None"))
@@ -339,6 +326,7 @@ struct CatalogHubView: View {
       Text(picked == .movie ? "Movies" : picked == .serial ? "Series" : "Type")
         .lineLimit(1)
         .modifier(PageMenuChevron())
+        .modifier(FilterChipHeight())
     }
     .fixedSize()
     .modifier(LibraryFilterGlassStyle(isProminent: picked != nil))
@@ -347,10 +335,14 @@ struct CatalogHubView: View {
   @ViewBuilder
   private var titles: some View {
     if model.cards.isEmpty {
-      status
-        .frame(maxWidth: .infinity)
-        .padding(.top, 40)
+      // «Скоро» over it may still hold what matches.
+      if model.coming.isEmpty || model.isLoading || model.loadFailed {
+        status
+          .frame(maxWidth: .infinity)
+          .padding(.top, 40)
+      }
     } else {
+      releasedHeader
       grid
         .cardGridMargins(inset)
         .padding(.vertical, 8)
@@ -508,8 +500,8 @@ struct ScrolledTitleBar: ViewModifier {
   }
 }
 #else
-/// The same page on Apple TV (Sasha, 2026-12-25): the logo and the name, the order, the titles,
-/// and «Скоро» under them, as on a person's page there.
+/// The same page on Apple TV (Sasha, 2026-12-25): the logo and the name, the order, «Скоро» and
+/// the titles that are out, as on a person's page there.
 struct CatalogHubView: View {
   private let hub: CatalogHub
   @StateObject private var model: CatalogHubModel
@@ -606,32 +598,29 @@ struct CatalogHubView: View {
         kind == pickedKind ? model.total : nil
       } : nil,
       layout: layout, hides: hides)
+    var sections = [header, controls]
+    if !model.coming.isEmpty { sections.append(comingRail) }
     guard !model.cards.isEmpty else {
-      guard model.isLoading else {
-        // A new studio may have nothing out yet, only films on the way.
-        return model.coming.isEmpty || pickedKind != nil ? [header, controls] : [header, comingRail]
-      }
-      return [header, controls, TVSearchFilters.titlePlaceholder(id: "titles", layout: layout)]
+      if model.isLoading { sections.append(TVSearchFilters.titlePlaceholder(id: "titles", layout: layout)) }
+      return sections
     }
     let reachedEnd = model.pagination.phase == .complete
-    var sections = [header, controls,
-                    TVSearchFilters.titleGrid(id: "titles", layout: layout,
-                                              loadsMore: !reachedEnd && !model.loadFailed, cards: shownCards)]
+    sections.append(TVSearchFilters.titleGrid(id: "titles",
+                                              title: model.coming.isEmpty ? nil : "Person_Released".localized,
+                                              count: model.coming.isEmpty ? nil : model.total?.formatted(),
+                                              layout: layout,
+                                              loadsMore: !reachedEnd && !model.loadFailed, cards: shownCards))
     if model.loadFailed {
       // A later page failed: the posters stay, and the row under them asks for it again.
       sections.append(.chips(id: "titles-retry", title: nil,
                              chips: [TVPageChip(id: Self.retryChip, title: "Try Again".localized,
                                                 systemImage: "arrow.clockwise")]))
     }
-    // Under the whole grid, so not before its last page is in: rows would push it down.
-    if reachedEnd, !model.coming.isEmpty {
-      sections.append(comingRail)
-    }
     return sections
   }
 
   private var comingRail: TVPageSection {
-    .posters(id: "coming", title: "Coming soon".localized, count: model.coming.count.formatted(),
+    .posters(id: "coming", title: "Coming soon".localized, count: model.comingIsWhole ? model.coming.count.formatted() : nil,
              caption: .always, cards: model.coming)
   }
 
@@ -647,9 +636,9 @@ struct CatalogHubView: View {
 
   private var status: TVPageStatus {
     if !model.cards.isEmpty {
-      return shownCards.isEmpty && !model.isLoadingMore ? .message("Nothing Matches These Filters".localized) : .content
+      return shownCards.isEmpty && model.coming.isEmpty && !model.isLoadingMore ? .message("Nothing Matches These Filters".localized) : .content
     }
-    guard model.coming.isEmpty || pickedKind != nil || model.loadFailed, !model.isLoading else { return .content }
+    guard model.coming.isEmpty || model.loadFailed, !model.isLoading else { return .content }
     if model.loadFailed {
       return .failed(message: "Check your connection and try again.".localized, retryTitle: "Try Again".localized)
     }

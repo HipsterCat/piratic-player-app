@@ -7,13 +7,15 @@ import Foundation
 import PiraticMedia
 
 public extension Season {
-  /// Digits from the season title ("Сезон 14" / "Season 14" / "14 сезон", or a bare
-  /// year like "2012"). Matching uses this raw value (`titleSeasonNumber`); chips and Play
-  /// use `displaySeasonNumber`, which drops calendar years.
+  /// The season's number as its title says it: "Сезон 14" / "Season 14" / "14-й сезон",
+  /// a title that is a number and nothing else, or a calendar year ("2012"). Any other
+  /// number is part of a name: «60-е» is a decade, not season 60 («Фитиль», item 42514).
+  /// Matching uses this raw value (`titleSeasonNumber`); chips and Play use
+  /// `displaySeasonNumber`, which drops calendar years.
   internal static func parseTitleSeasonNumber(_ title: String) -> Int? {
     let patterns = [
-      #"(?i)(?:сезон|season)\s*(\d+)"#,
-      #"(\d+)\s*(?:сезон|season)"#,
+      #"(?i)(?:сезон|season)\s*[№#:]?\s*(\d+)"#,
+      #"(?i)(\d+)(?:-?(?:ый|ий|ой|й|st|nd|rd|th))?\s*(?:сезон|season)"#,
     ]
     for pattern in patterns {
       guard let match = title.range(of: pattern, options: .regularExpression) else { continue }
@@ -22,8 +24,10 @@ public extension Season {
         return Int(matched[digits])
       }
     }
-    guard let range = title.range(of: #"\d+"#, options: .regularExpression) else { return nil }
-    return Int(title[range])
+    let bare = title.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+    if !bare.isEmpty, bare.allSatisfy({ $0.isASCII && $0.isNumber }) { return Int(bare) }
+    guard let year = title.range(of: #"\b(?:19|20)\d{2}\b"#, options: .regularExpression) else { return nil }
+    return Int(title[year])
   }
 
   /// Whether `number` is a calendar year written as a season title, not a season index.
