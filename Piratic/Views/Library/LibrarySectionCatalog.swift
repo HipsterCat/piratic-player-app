@@ -97,8 +97,10 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   /// Кинопаб's bookmarks, one folder's or every folder's: in the order they were added.
   private var listsByDateAdded: Bool {
     switch section {
+    // Ahead of `.folder`: the device's own list is a folder by its value.
+    case .localBookmarks: return false
     case .allBookmarks, .folder: return true
-    case .watchlist, .unwatched, .history, .downloads, .savedTitles, .localBookmarks: return false
+    case .watchlist, .unwatched, .history, .downloads, .savedTitles: return false
     }
   }
   private var localBase: [MediaCard] = []

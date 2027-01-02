@@ -60,9 +60,38 @@ final class MediaItemHeroActionAvailabilityTests: XCTestCase {
     XCTAssertEqual(WatchServiceMark.artworkName(id: "491", name: extra.0), prefix + extra.1)
     XCTAssertEqual(WatchServiceMark.artworkName(id: "570", name: "Premier"), "premier")
     XCTAssertEqual(WatchServiceMark.artworkName(id: "491", name: "Disney Channel"), "watch-disneychannel")
-    XCTAssertEqual(WatchServiceMark.artworkName(id: "8", name: "Netflix", viaLampac: true),
+    XCTAssertEqual(WatchServiceMark.artworkName(id: "8", name: "Netflix", viaLampac: true), prefix + "netflix")
+    XCTAssertEqual(WatchServiceMark.artworkName(id: "collaps", name: "Collaps", viaLampac: true),
                    WatchServiceMark.lampacArtwork)
+    for (name, expected) in [
+      ("VK Видео", "vkvideo"), ("Rutube", "rutube"), ("RuDub", "rudub"), ("Filmix", "filmix"),
+      ("Kinogo", "kinogo"), ("Rezka", "hdrezka"), ("Zetflix", "zetflix"), ("LostFilm", "lostfilm"),
+      ("AniLiberty", "anilibria"), ("AniDub", "anidub"), ("RHS", "redheadsound"),
+    ] {
+      XCTAssertEqual(WatchServiceMark.artworkName(id: "100", name: name, viaLampac: true), expected, name)
+    }
+    let prime = WatchServiceMark.artworkName(id: "9", name: "Prime Video")
+    XCTAssertNotNil(prime)
+    XCTAssertEqual(WatchServiceMark.artworkName(id: "10", name: "Amazon Video"), prime)
+    XCTAssertEqual(WatchServiceMark.artworkName(id: "350", name: "Apple TV"),
+                   WatchServiceMark.artworkName(id: "2", name: "Apple TV Store"))
     XCTAssertTrue(ServiceIDIcon.hasAsset(WatchServiceMark.lampacArtwork))
+  }
+
+  func testAppleTVStoreFoldsIntoAppleTV() {
+    let storeURL = URL(string: "https://tv.apple.com/us/movie/example")!
+    let store = WatchOffer(provider: WatchProvider(id: "2", name: "Apple TV Store"),
+                           kinds: [.rent, .buy], countries: ["US", "CA"], price: "$19.99", url: storeURL)
+    let subscription = WatchOffer(provider: WatchProvider(id: "350", name: "Apple TV"),
+                                  kinds: [.flatrate], countries: ["US", "GB"])
+    let offers = WhereToWatchPreferences.row([store, subscription], online: [:], onlineProviders: [])
+    XCTAssertEqual(offers.count, 1)
+    XCTAssertEqual(offers.first?.provider.name, "Apple TV")
+    XCTAssertEqual(offers.first?.kinds, [.flatrate, .rent, .buy])
+    XCTAssertEqual(offers.first?.countries, ["US", "GB", "CA"])
+    XCTAssertEqual(offers.first?.price, "$19.99")
+    XCTAssertEqual(offers.first?.url, storeURL)
+    XCTAssertEqual(WhereToWatchPreferences.mergingBrands([store]), [store])
   }
 
   func testAnotherServiceKeepsItsOwnLogo() {

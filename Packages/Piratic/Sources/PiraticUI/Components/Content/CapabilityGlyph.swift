@@ -123,7 +123,7 @@ public enum WatchServiceMark {
 
   /// The service's app artwork for this platform, with the existing mark as a fallback.
   public static func artworkName(id: String, name: String, viaLampac: Bool = false) -> String? {
-    if viaLampac || id == "lampac" { return lampacArtwork }
+    if id == "lampac" { return lampacArtwork }
     let fallback = assetName(id: id, name: name)
     let aliases = [
       "kinopoisk_big_colorful": "kinopoisk", "youtube-play": "youtube",
@@ -132,7 +132,7 @@ public enum WatchServiceMark {
     for candidate in [key(name), fallback ?? "", key(id)] where !candidate.isEmpty {
       if let artwork = appArtwork(named: aliases[candidate] ?? candidate) { return artwork }
     }
-    return fallback
+    return fallback ?? (viaLampac ? lampacArtwork : nil)
   }
 
   public static func appArtwork(named key: String) -> String? {
@@ -175,6 +175,7 @@ public enum WatchServiceMark {
     // One of two servers of a service («plex@…») wears the service's mark.
     let id = id.split(separator: "@").first.map(String.init) ?? id
     // TMDB's ids are numbers, and so are the age badges' names: Crackle (12) is not «12+».
+    if let own = services[key(id)], hasAsset(own) { return own }
     if Int(id) == nil, hasAsset(id) { return id }
     let lowered = name.lowercased()
     guard let family = families.first(where: { family in family.words.contains { lowered.contains($0) } })
@@ -196,7 +197,13 @@ public enum WatchServiceMark {
     "кинопоиск": "kinopoisk_big_colorful", "кинопоискhd": "kinopoisk_big_colorful",
     "kinopoisk": "kinopoisk_big_colorful", "kinopoiskhd": "kinopoisk_big_colorful",
     "смотрим": "smotrim", "смотрешка": "smotreshka",
-    "rutube": "rutube", "vkвидео": "vkvideo", "vkvideo": "vkvideo",
+    "rutube": "rutube", "рутуб": "rutube", "vkвидео": "vkvideo", "вквидео": "vkvideo", "vkvideo": "vkvideo",
+    "rudub": "rudub", "рудуб": "rudub", "filmix": "filmix", "kinogo": "kinogo", "киного": "kinogo",
+    "rezka": "hdrezka", "hdrezka": "hdrezka", "резка": "hdrezka",
+    "zetflix": "zetflix", "lostfilm": "lostfilm", "lostfilmtv": "lostfilm",
+    "rhs": "redheadsound", "redheadsound": "redheadsound",
+    "aniliberty": "anilibria", "anilibria": "anilibria", "анилибрия": "anilibria",
+    "anidub": "anidub", "анидаб": "anidub",
     "crunchyroll": "crunchyroll",
     // Not TMDB's network either: image.tmdb.org is blocked in places, and TvIgle kept its letter.
     "tvigle": "tvigle", "первыйканал": "watch-1tv", "нтв": "watch-ntv", "стс": "watch-ctc", "yummyanime": "yummyanime",
@@ -293,7 +300,7 @@ public struct ServiceIDIcon: View {
     return WatchServiceMark.artworkName(id: key, name: name)
   }
 
-  static func appKey(for mark: String) -> String {
+  nonisolated static func appKey(for mark: String) -> String {
     switch mark {
     case "imdb_big_color": "imdb"
     case "kinopoisk_big_colorful": "kinopoisk"

@@ -32,9 +32,11 @@ final class MediaCardModelTests: XCTestCase {
   }
 
   func testAShowsBannerSaysShow() {
-    let card = MediaCard(id: -1_987_654_320, posterURL: "", title: "T")
+    // A new id each run: a show is remembered between runs.
+    let id = -Int.random(in: 1_000_000_000...2_000_000_000)
+    let card = MediaCard(id: id, posterURL: "", title: "T")
     XCTAssertEqual(card.seriesKindKey, "Kind_series_One")
-    ShowTitles.shared.insert(-1_987_654_320)
+    ShowTitles.shared.insert(id)
     XCTAssertEqual(card.seriesKindKey, "Kind_tvShows_One")
   }
 
