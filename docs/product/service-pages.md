@@ -142,10 +142,10 @@ Under those rows Home goes on for as long as it is scrolled (Sasha, 2026-12-25: 
   the same on all of them). Muted in dark. Under the
   pointer both kinds of card darken as posters and stills do (`CardHoverShade`).
 - **Streaming service pages** have a Follow button, as company pages do (Sasha, 2027-01-02).
-  A service can have a compact banner, as Disney+ does. On pages with a toolbar, the title and Follow
-  button are in that bar. Over the banner the title is white and the bar is bare. The bar returns to
-  its usual appearance when the banner has scrolled past it. Follows use the same library and
-  new-release notifications as other follows.
+  A service can have a compact banner with a solid edge, as Disney+ does. On pages with a toolbar,
+  the title and Follow button are in that bar. Over the banner the bar is bare and the title is white.
+  On iPhone the title first appears when the banner scrolls out of view. The bar returns to its usual
+  appearance at that point. Follows use the same library and new-release notifications as other follows.
 - No year in a row's name unless the row filters by it: Rotten Tomatoes' «Best of 2026» goes by US
   releases, so a fifth of it is dated 2025 on our cards. That row is «Критики в восторге».
 - iOS 26 draws all rows of a page at once, so there the feed stops at 60.

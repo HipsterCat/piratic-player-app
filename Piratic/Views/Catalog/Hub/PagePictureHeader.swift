@@ -9,6 +9,9 @@
 #if !os(tvOS)
 import SwiftUI
 import PiraticUI
+#if os(iOS)
+import UIKit
+#endif
 
 enum PagePictureHeaderStyle {
   case standard
@@ -22,7 +25,7 @@ enum PagePictureHeaderStyle {
   }
 
   /// `isEarly`: dark words on a light page; a wide picture, often dark, is nearly gone where they begin.
-  func fade(isEarly: Bool) -> [Gradient.Stop] {
+  func fade(isEarly: Bool) -> [Gradient.Stop]? {
     switch self {
     case .standard where isEarly:
       [.init(color: .black, location: 0), .init(color: .black, location: 0.3),
@@ -30,13 +33,7 @@ enum PagePictureHeaderStyle {
     case .standard:
       [.init(color: .black, location: 0), .init(color: .black, location: 0.45),
        .init(color: .clear, location: 1)]
-    case .compactBanner:
-      [.init(color: .black, location: 0), .init(color: .black, location: 0.64),
-       .init(color: .black.opacity(0.94), location: 0.72),
-       .init(color: .black.opacity(0.72), location: 0.80),
-       .init(color: .black.opacity(0.32), location: 0.89),
-       .init(color: .black.opacity(0.07), location: 0.96),
-       .init(color: .clear, location: 1)]
+    case .compactBanner: nil
     }
   }
 }
@@ -122,7 +119,11 @@ struct PagePictureHeader<Logo: View, Lines: View>: View {
     .frame(width: width, height: pictureHeight + topInset)
     .clipped()
     .mask {
-      LinearGradient(stops: style.fade(isEarly: isWide && colorScheme == .light), startPoint: .top, endPoint: .bottom)
+      if let fade = style.fade(isEarly: isWide && colorScheme == .light) {
+        LinearGradient(stops: fade, startPoint: .top, endPoint: .bottom)
+      } else {
+        Rectangle()
+      }
     }
     .allowsHitTesting(false)
     .accessibilityHidden(true)
@@ -177,6 +178,11 @@ struct StreamingServicePageChrome: ViewModifier {
 #endif
 
   private var overPicture: Bool { showsBanner && !pastBanner }
+#if os(iOS)
+  private var hidesTitleOverPicture: Bool {
+    overPicture && UIDevice.current.userInterfaceIdiom == .phone
+  }
+#endif
 
   func body(content: Content) -> some View {
     content
@@ -200,6 +206,7 @@ struct StreamingServicePageChrome: ViewModifier {
       .toolbarTitleDisplayMode(.inline)
       .toolbarBackgroundVisibility(overPicture ? .hidden : .automatic, for: .navigationBar)
 #if os(iOS)
+      .toolbar(removing: hidesTitleOverPicture ? .title : nil)
       .preference(key: StatusBarOverDarkKey.self, value: overPicture)
 #endif
 #endif
@@ -210,6 +217,10 @@ struct StreamingServicePageChrome: ViewModifier {
       .toolbar {
 #if os(macOS)
         if overPicture {
+          ToolbarItem(placement: .principal) { toolbarTitle }
+        }
+#elseif os(iOS)
+        if !hidesTitleOverPicture {
           ToolbarItem(placement: .principal) { toolbarTitle }
         }
 #else
