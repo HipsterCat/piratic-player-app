@@ -49349,6 +49349,24 @@
         }
       }
     },
+    "WatchOffer_From" : {
+      "comment" : "Under a service in «Где смотреть»: the day the title opens there, «С 7 января».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С %@"
+          }
+        }
+      }
+    },
     "WatchOffer_InApp" : {
       "extractionState" : "manual",
       "localizations" : {

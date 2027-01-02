@@ -8447,6 +8447,11 @@ enum WatchOfferText {
   }
 
   static func line(_ offer: WatchOffer) -> String {
+    // Announced there: when it opens, not how it is paid for.
+    if offer.isComing {
+      guard let day = offer.comingDay else { return "Coming soon".localized }
+      return String(format: "WatchOffer_From".localized, ReleaseDayText(day).formattedWithoutYear())
+    }
     let words = offer.kinds.enumerated().map { index, value in
       index == 0 ? kind(value) : kind(value).lowercased(with: .current)
     }
@@ -8498,7 +8503,10 @@ extension [String: OnlineSearchState] {
     var states = self
     for offer in offers ?? [] where WhereToWatchPreferences.onlineProviders.contains(offer.provider.id)
       && offer.url != nil && !offer.isSearchLink && offer.kinds != [.search] {
-      if case .found(let detail, _)? = states[offer.provider.id] {
+      // Only announced there: its line says when, not what was found.
+      if offer.isComing {
+        states[offer.provider.id] = nil
+      } else if case .found(let detail, _)? = states[offer.provider.id] {
         states[offer.provider.id] = .found(detail, nil)
       } else {
         states[offer.provider.id] = .found(nil, nil)
@@ -8515,6 +8523,9 @@ enum OnlineSearch {
   /// Every row checking, until `states` answers.
   static let checking: [String: OnlineSearchState] =
     Dictionary(uniqueKeysWithValues: WhereToWatchPreferences.onlineProviders.map { ($0, .checking) })
+
+  /// A title not out yet: neither is searched.
+  static let notAsked = checking.mapValues { _ in OnlineSearchState.missing }
 
   /// A series: its episodes found in the services' playlists; a film: its whole upload. A
   /// service the worker could not ask is left out (its row stays a plain search).

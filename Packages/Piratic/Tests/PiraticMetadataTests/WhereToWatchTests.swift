@@ -32,6 +32,32 @@ final class WhereToWatchTests: XCTestCase {
     XCTAssertEqual(offers.map(\.hasPage), [false, true, false])
   }
 
+  /// Sasha 2027-01-02, a series a day before its premiere: a page on a service, nothing to play.
+  func testAnAnnouncedTitleIsComingNotOnTheService() throws {
+    let body = """
+    {"offers":[
+     {"provider":{"id":"115","name":"Okko"},"kinds":["flatrate"],"url":"https://okko.tv/serial/a","coming":true,"from":"2027-01-07"},
+     {"provider":{"id":"kp:Иви","name":"Иви"},"kinds":["flatrate"],"url":"https://www.ivi.ru/watch/a","coming":true},
+     {"provider":{"id":"8","name":"Netflix"},"kinds":["flatrate"],"url":"https://www.netflix.com/title/1"}]}
+    """
+    let offers = try JSONDecoder().decode(WhereToWatchClient.OffersDTO.self, from: Data(body.utf8)).offers
+    XCTAssertEqual(offers.map(\.isComing), [true, true, false])
+    XCTAssertEqual(offers.map(\.isOnService), [false, false, true])
+    let day = try XCTUnwrap(offers[0].comingDay)
+    XCTAssertEqual(Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: day),
+                   DateComponents(year: 2027, month: 1, day: 7))
+    XCTAssertNil(offers[1].comingDay)
+    let copy = WhereToWatchClient.offer(offers[0], url: offers[0].url)
+    XCTAssertEqual([copy.isComing, copy.comingDay == day], [true, true])
+  }
+
+  func testAnUnreleasedTitleAsksWhatIsComing() {
+    var query = WatchQuery(tmdb: "tv/248172", imdb: nil, kinopoisk: nil, kinopub: nil, title: "Baywatch", year: 2027, country: "RU")
+    XCTAssertFalse(query.items().contains { $0.name == "soon" })
+    query.isUnreleased = true
+    XCTAssertEqual(query.items().last, URLQueryItem(name: "soon", value: "1"))
+  }
+
   /// Sasha 2026-12-25: «где ссылки нет … вести на гугл с названием сайта».
   func testAServiceOutsideTheTableIsSearchedByName() throws {
     let catalog = ServiceCatalog(defaults: nil)
