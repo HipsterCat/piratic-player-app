@@ -361,7 +361,8 @@ final class ExternalSubtitleInjection: Sendable {
         let label: String
         if searches.contains(language) {
           let locale = Locale(identifier: ui)
-          let spoken = locale.localizedString(forLanguageCode: language)?.capitalized(with: locale)
+          let spoken = locale.localizedString(forLanguageCode: language)
+            .map { $0.prefix(1).uppercased(with: locale) + $0.dropFirst() }
             ?? LanguageNames.name(for: language)
           let bundle = Bundle.main.path(forResource: ui, ofType: "lproj").flatMap(Bundle.init(path:))
           let action = bundle?.localizedString(forKey: "Find subtitles", value: nil, table: nil)

@@ -262,7 +262,7 @@ class HomeCatalog {
           f.yearFrom = HomeCatalog.lastYear
           return f
         }())),
-      HomeSectionSpec(id: "movies-scifi", title: "Фантастика и Фэнтези", source: .filter({
+      HomeSectionSpec(id: "movies-scifi", title: "Фантастика и фэнтези", source: .filter({
           var f = LibraryFilter(sort: .views)
           f.contentTypes = [.movie]
           f.genreIDs = [4, 5]
@@ -276,7 +276,7 @@ class HomeCatalog {
           f.yearFrom = HomeCatalog.lastYear
           return f
         }())),
-      HomeSectionSpec(id: "movies-action", title: "Экшен и Приключения", source: .filter({
+      HomeSectionSpec(id: "movies-action", title: "Экшен и приключения", source: .filter({
           var f = LibraryFilter(sort: .views)
           f.contentTypes = [.movie]
           f.genreIDs = [2, 8]
@@ -297,14 +297,14 @@ class HomeCatalog {
           f.yearFrom = 2018
           return f
         }())),
-      HomeSectionSpec(id: "movies-horror", title: "Хорроры и Мистика", source: .filter({
+      HomeSectionSpec(id: "movies-horror", title: "Хорроры и мистика", source: .filter({
           var f = LibraryFilter(sort: .views)
           f.contentTypes = [.movie]
           f.genreIDs = [12, 11]
           f.yearFrom = HomeCatalog.lastYear
           return f
         }())),
-      HomeSectionSpec(id: "movies-family", title: "Мультфильмы и Семейное кино", source: .filter({
+      HomeSectionSpec(id: "movies-family", title: "Мультфильмы и семейное кино", source: .filter({
           var f = LibraryFilter(sort: .views)
           f.contentTypes = [.movie]
           f.genreIDs = [23, 6]
@@ -381,13 +381,13 @@ class HomeCatalog {
           f.minimumQuality = .uhd4K
           return f
         }())),
-      HomeSectionSpec(id: "series-crime", title: "Детективы, Триллеры и Криминал", source: .filter({
+      HomeSectionSpec(id: "series-crime", title: "Детективы, триллеры и криминал", source: .filter({
           var f = LibraryFilter(sort: .watchers)
           f.contentTypes = [.serial]
           f.genreIDs = [13, 7, 17]
           return f
         }())),
-      HomeSectionSpec(id: "series-scifi", title: "Фантастика и Фэнтези", source: .filter({
+      HomeSectionSpec(id: "series-scifi", title: "Фантастика и фэнтези", source: .filter({
           var f = LibraryFilter(sort: .watchers)
           f.contentTypes = [.serial]
           f.genreIDs = [4, 5]
@@ -423,7 +423,7 @@ class HomeCatalog {
           f.yearFrom = HomeCatalog.lastYear
           return f
         }())),
-      HomeSectionSpec(id: "series-tvshows", title: "Телешоу и Передачи", source: .filter({
+      HomeSectionSpec(id: "series-tvshows", title: "Телешоу и передачи", source: .filter({
           var f = LibraryFilter(sort: .recentlyUpdated)
           f.contentTypes = [.tvshow]
           return f

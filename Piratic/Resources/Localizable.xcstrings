@@ -17697,7 +17697,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Метки интро, рекапа и титров для Пропуска."
+            "value" : "Метки интро, рекапа и титров для пропуска."
           }
         }
       }
@@ -37740,7 +37740,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Фильмы и Сериалы из"
+            "value" : "Фильмы и сериалы из"
           }
         }
       }
@@ -46170,7 +46170,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ТВ Шоу"
+            "value" : "ТВ-шоу"
           }
         }
       }
@@ -50304,7 +50304,7 @@
         }
       }
     },
-    "Детективы, Триллеры и Криминал" : {
+    "Детективы, триллеры и криминал" : {
       "comment" : "Home / Movies / Series shelf title.",
       "extractionState" : "manual",
       "localizations" : {
@@ -50317,7 +50317,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Детективы, Триллеры и Криминал"
+            "value" : "Детективы, триллеры и криминал"
           }
         }
       }
@@ -50451,7 +50451,7 @@
         }
       }
     },
-    "Мультфильмы и Семейное кино" : {
+    "Мультфильмы и семейное кино" : {
       "comment" : "Home / Movies / Series shelf title.",
       "extractionState" : "manual",
       "localizations" : {
@@ -50464,7 +50464,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Мультфильмы и Семейное кино"
+            "value" : "Мультфильмы и семейное кино"
           }
         }
       }
@@ -50925,7 +50925,7 @@
         }
       }
     },
-    "Телешоу и Передачи" : {
+    "Телешоу и передачи" : {
       "comment" : "Home / Movies / Series shelf title.",
       "extractionState" : "manual",
       "localizations" : {
@@ -50938,7 +50938,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Телешоу и Передачи"
+            "value" : "Телешоу и передачи"
           }
         }
       }
@@ -51086,7 +51086,7 @@
         }
       }
     },
-    "Фантастика и Фэнтези" : {
+    "Фантастика и фэнтези" : {
       "comment" : "Home / Movies / Series shelf title.",
       "extractionState" : "manual",
       "localizations" : {
@@ -51099,7 +51099,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Фантастика и Фэнтези"
+            "value" : "Фантастика и фэнтези"
           }
         }
       }
@@ -51125,7 +51125,7 @@
         }
       }
     },
-    "Хорроры и Мистика" : {
+    "Хорроры и мистика" : {
       "comment" : "Home / Movies / Series shelf title.",
       "extractionState" : "manual",
       "localizations" : {
@@ -51138,12 +51138,12 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Хорроры и Мистика"
+            "value" : "Хорроры и мистика"
           }
         }
       }
     },
-    "Экшен и Приключения" : {
+    "Экшен и приключения" : {
       "comment" : "Home / Movies / Series shelf title.",
       "extractionState" : "manual",
       "localizations" : {
@@ -51156,7 +51156,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Экшен и Приключения"
+            "value" : "Экшен и приключения"
           }
         }
       }

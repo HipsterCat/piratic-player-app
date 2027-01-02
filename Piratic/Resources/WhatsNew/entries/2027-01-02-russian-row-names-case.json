@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "kind": "fixed",
+  "platforms": ["ios", "mac", "tvos"],
+  "ru": ["В названиях полок и жанров больше нет лишних заглавных букв"],
+  "en": ["Russian row and genre names no longer have extra capitals"]
+}

@@ -398,6 +398,18 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     return genre.name.short(languageCode: language.rawValue)
   }
 
+  /// «Боевик, драма»: a Russian genre after the first starts small, as on the title page.
+  /// English names and «R&B / соул» keep their capitals.
+  static func genreList(_ words: [String]) -> String {
+    let rest = words.dropFirst().map { (word: String) -> String in
+      let head = word.prefix(2)
+      guard head.count == 2, head.allSatisfy({ ("а"..."я").contains($0.lowercased()) || $0.lowercased() == "ё" }),
+            head.last?.isLowercase == true else { return word }
+      return head.lowercased() + word.dropFirst(2)
+    }
+    return (words.prefix(1) + rest).joined(separator: ", ")
+  }
+
   /// The title page's kind key for a genre that names the kind; nil for any other genre.
   public func kindKey(forGenreID id: String) -> String? {
     switch id {
