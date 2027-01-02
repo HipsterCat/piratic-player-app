@@ -57,6 +57,8 @@ struct PagePictureHeader<Logo: View, Lines: View>: View {
   /// Under the name.
   @ViewBuilder let lines: Lines
   @Environment(\.colorScheme) private var colorScheme
+  /// White on a light page's own ground the logo would not be seen: it comes with the picture.
+  @State private var isPictureShown = false
 
   private var isWide: Bool { width > 700 }
   private var pictureHeight: CGFloat { style.height(width: width) }
@@ -95,6 +97,7 @@ struct PagePictureHeader<Logo: View, Lines: View>: View {
     .overlay(alignment: .top) {
       logo
         .foregroundStyle(.white)
+        .opacity(isPictureShown ? 1 : 0)
         .frame(maxWidth: width * (isWide ? 0.3 : 0.6), maxHeight: nameTop * 0.6)
         .frame(width: width, height: nameTop)
         .allowsHitTesting(false)
@@ -109,6 +112,7 @@ struct PagePictureHeader<Logo: View, Lines: View>: View {
         ArtworkImage(url: pictureURL, transaction: Transaction(animation: .easeInOut(duration: 0.3))) { phase in
           if let image = phase.image {
             image.resizable().scaledToFill()
+              .onAppear { withAnimation(.easeInOut(duration: 0.3)) { isPictureShown = true } }
           } else {
             Color.clear
           }
