@@ -54,7 +54,20 @@ public struct WideHeroStage: Equatable, Sendable {
 
   /// The screen's height a hero was last laid out on: a title page knows its own only after
   /// its first frame, and would open at the full-width height.
-  @MainActor public static var lastScreen: CGFloat = 0
+  @MainActor public static var lastScreen: CGFloat {
+    get {
+#if os(macOS)
+      // No hero yet: a title opened by a link as the app starts. The page fills the window.
+      if knownScreen == 0 {
+        let window = NSApplication.shared.windows.first { $0.isVisible && $0.canBecomeMain }
+        return window?.contentView?.bounds.height ?? 0
+      }
+#endif
+      return knownScreen
+    }
+    set { knownScreen = newValue }
+  }
+  @MainActor private static var knownScreen: CGFloat = 0
 
   /// Round, from the picture's trailing upper part: its leading edge is always gone, the
   /// trailing one and the top stay (Sasha, 2027-01-02: «там круговой как правило»).

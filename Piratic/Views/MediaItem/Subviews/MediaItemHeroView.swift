@@ -1960,12 +1960,15 @@ struct MediaItemHeroView: View {
   private var stage: WideHeroStage? { stage(width: heroBandSize.width) }
 
   private func stage(width: CGFloat) -> WideHeroStage? {
+    stageScreen.flatMap { WideHeroStage(width: width, screen: $0, isPhone: isPhoneOnItsSide) }
+  }
+
+  /// The screen's height the stage is measured against; nil where there is no stage.
+  private var stageScreen: CGFloat? {
     guard !phoneHeroGrows, !padPortraitHero,
           landscapeVariant == .standard, showsPicture || holdsPicturePlace,
           isPhoneOnItsSide || (pageMargins?.coveredLeading ?? 0) < Self.sidebarOverlayThreshold else { return nil }
-    return WideHeroStage(width: width,
-                         screen: pageHeight > 0 ? pageHeight + pageBottomInset : WideHeroStage.lastScreen,
-                         isPhone: isPhoneOnItsSide)
+    return pageHeight > 0 ? pageHeight + pageBottomInset : WideHeroStage.lastScreen
   }
 
   /// Under the band's words. A phone on its side: the tab bar's and the home
@@ -2032,7 +2035,8 @@ struct MediaItemHeroView: View {
         VStack(spacing: 0) {
         // At least the band's aspect, taller when the words need it — the poster hero
         // shows its whole synopsis, and nothing may run off the top (Sasha, 2026-11-08).
-        HeroBandLayout(aspect: resolvedBandAspect, minHeight: bandHeightOnItsSide ?? stage?.band.height) {
+        HeroBandLayout(aspect: resolvedBandAspect, minHeight: bandHeightOnItsSide,
+                       stageScreen: stageScreen, isPhone: isPhoneOnItsSide) {
           // The picture runs under the toolbar; the title starts below it — in portrait,
           // low on the picture, with the rest of the words right under it.
           DetailStackBreak { content }
@@ -6807,11 +6811,23 @@ private struct HeroBandLayout: Layout {
   var aspect: CGFloat
   /// Instead of the aspect's height (a phone on its side: the screen's).
   var minHeight: CGFloat? = nil
+  /// A screen wider than the picture (`WideHeroStage`): its height comes from the width laid
+  /// out here. The page knows that width a frame later, and opened at the aspect's height.
+  var stageScreen: CGFloat? = nil
+  var isPhone = false
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     let width = proposal.width ?? subviews.first?.sizeThatFits(.unspecified).width ?? 0
     let natural = subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)).height ?? 0
-    return CGSize(width: width, height: max(natural, minHeight ?? width / aspect))
+    return CGSize(width: width, height: max(natural, minHeight ?? stageHeight(width: width) ?? width / aspect))
+  }
+
+  private func stageHeight(width: CGFloat) -> CGFloat? {
+#if os(tvOS)
+    nil
+#else
+    stageScreen.flatMap { WideHeroStage(width: width, screen: $0, isPhone: isPhone)?.band.height }
+#endif
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
