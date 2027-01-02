@@ -183,7 +183,7 @@ final class PlayerCasesModel: ObservableObject {
                 "film name, no subtitle · film's plot, genre, rating and poster · Info: only Go to Movie"),
     PlayerCase(id: "episode-named", name: "Episode with a name", expectation:
                 "show name · «Season N, Episode M: Name» · episode's own description (TMDB) or the show's · show's genre · episode still · Info: Go to Show · Episodes: this show's seasons and episode cells, current season selected · Up Next: next unwatched episode, then Continue Watching, nothing watched"),
-    PlayerCase(id: "episode-placeholder", name: "Episode named «Эпизод N» by kino.pub",
+    PlayerCase(id: "episode-placeholder", name: "Episode named «Эпизод N» by Kinopub",
                expectation: "«Season N, Episode M» with no «: Эпизод N» — or TMDB's real name"),
     PlayerCase(id: "series-trailer", name: "Series trailer", expectation:
                 "show name, no subtitle · show's plot · Info: only Go to Show"),
@@ -228,11 +228,11 @@ final class PlayerCasesModel: ObservableObject {
     let episodes = series.map(Self.stampedEpisodes) ?? []
     await fill("episode-named", playable: episodes.first { EpisodeTitle.meaningful($0.title) != nil },
                title: series,
-               missing: "no episode of this series has a name of its own on kino.pub")
+               missing: "no episode of this series has a name of its own on Kinopub")
     await fill("episode-placeholder",
                playable: episodes.first { EpisodeTitle.meaningful($0.title) == nil },
                title: series,
-               missing: "every episode of this series has a real name on kino.pub")
+               missing: "every episode of this series has a real name on Kinopub")
     await fill("series-trailer", playable: series?.trailerURL == nil ? nil : series,
                title: series, mode: .trailer, missing: "this series has no trailer")
 
@@ -282,7 +282,7 @@ final class PlayerCasesModel: ObservableObject {
     }
     cases[index].mode = mode
     cases[index].playable = playable
-    cases[index].source = title.map { "\($0.title) · kino.pub \($0.id) · \($0.type)" }
+    cases[index].source = title.map { "\($0.title) · Kinopub \($0.id) · \($0.type)" }
     cases[index].info = MediaAggregator.merge(draft).map {
       PlayerInfo(context: $0)
     }

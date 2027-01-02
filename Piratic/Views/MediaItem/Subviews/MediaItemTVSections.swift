@@ -333,7 +333,7 @@ enum MediaItemTVSections {
         ? .init(up: 0.formatted(.number.grouping(.automatic)),
                 down: 0.formatted(.number.grouping(.automatic)))
         : nil
-      return TVPageInfoCard.Rating(id: score.id, source: score.logo, title: score.id,
+      return TVPageInfoCard.Rating(id: score.id, source: score.logo, title: score.name,
                                    value: nil,
                                    caption: thumbs == nil ? score.placeholderText : nil,
                                    thumbs: thumbs,
@@ -359,7 +359,7 @@ enum MediaItemTVSections {
       caption = label
     }
     // Voters but no score yet ("not enough ratings"): no number, and the card says how many voted.
-    return TVPageInfoCard.Rating(id: score.id, source: score.logo, title: score.id,
+    return TVPageInfoCard.Rating(id: score.id, source: score.logo, title: score.name,
                                  value: score.value == nil ? nil : score.display,
                                  caption: caption, thumbs: thumbs, faint: score.drawsFaint,
                                  corner: .init(score.tvApp == nil ? nil : .leaves))

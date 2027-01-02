@@ -43,7 +43,7 @@ struct TVUIKitComponentGalleryView: View {
             TVUIKitMediaItemRail(items: GalleryContent.episodeStates, contentInset: 60, onSelect: { _ in })
         }
 
-        section("Badges", note: "badgeText is a corner chip, not a spec sheet — one token. kino.pub's \"+10 new episodes\" counter deliberately does not feed it.") {
+        section("Badges", note: "badgeText is a corner chip, not a spec sheet — one token. Kinopub's \"+10 new episodes\" counter deliberately does not feed it.") {
           TVUIKitMediaItemRail(items: GalleryContent.badgeStates, contentInset: 60, onSelect: { _ in })
         }
 
