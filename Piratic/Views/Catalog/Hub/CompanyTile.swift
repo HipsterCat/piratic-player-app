@@ -114,7 +114,7 @@ struct CompanyTile: View {
     VStack(spacing: Metrics.cardCaptionSpacing) {
       Color.clear
         .aspectRatio(Self.aspect, contentMode: .fit)
-        .overlay { CompanyLogo(company: company).padding(20) }
+        .overlay { CompanyLogo(company: company.withChosenLogo(isNetwork: isNetwork)).padding(20) }
         .modifier(CompanyCardBackground(isEngaged: isEngaged))
       VStack(spacing: 1) {
         Text(verbatim: company.name)
@@ -139,6 +139,8 @@ struct CompanyLogo: View {
   var nameFont: Font = TypeScale.actionLabel
   /// On the company's own page the name holds the logo's place; a tile has it underneath.
   var namesWhileLoading = false
+  /// White over a picture.
+  var ink = Color.Piratic.text
   /// The logo's file would not load, so the name stays in its place.
   var onMissing: (() -> Void)?
   @State private var mark: CompanyMark?
@@ -151,7 +153,7 @@ struct CompanyLogo: View {
         if let mark = mark ?? PiraticUI.Artwork.cachedCompanyMark(for: url) {
           mark.image
             .scaledToFit()
-            .foregroundStyle(Color.Piratic.text)
+            .foregroundStyle(ink)
             .clipShape(RoundedRectangle(cornerRadius: mark.isStencil ? 0 : 6, style: .continuous))
             .transition(.opacity)
         } else if namesWhileLoading || failed {

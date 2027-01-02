@@ -32590,6 +32590,38 @@
         }
       }
     },
+    "PageArt_Picture" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Header Picture"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Картинка в шапке"
+          }
+        }
+      }
+    },
+    "PageArt_RemovePicture" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Picture"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрать картинку"
+          }
+        }
+      }
+    },
     "Pictures" : {
       "localizations" : {
         "ru" : {

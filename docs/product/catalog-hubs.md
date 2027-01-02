@@ -33,6 +33,13 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
 - **prd** — A company with no logo is named once, on the plate: no big name under it. «Подписаться»
   stands under the name on a narrow page; a wide one keeps it at the name's side, which is Claude's
   choice (Sasha, 2026-12-30).
+- **prd** — With the admin token, «…» on a studio's or a network's page has «Картинки»: its logo and a wide
+  picture for the top of the page, picked from TMDB's logos and the stills of its best known titles, from
+  Photos, a file or a link (Sasha, 2027-01-02). The choice is kept by the worker (`/v1/page-art`), so every
+  device shows it: the logo everywhere the company is drawn, the picture on its page. A choice taken back
+  shows TMDB's logo again and no picture. `PageArtStore`, `PageArtEditor`.
+- **idea** — With a picture the logo on it is white. Apple TV shows the choices and does not change them. A
+  network that is a studio too has one choice for both.
 - **prd** — A bar menu that only leads elsewhere («Перейти в») is an arrow; with anything to do in it,
   it is «…».
 - **prd** — A person's titles have no common heading: the filters over them carry the numbers (Sasha,

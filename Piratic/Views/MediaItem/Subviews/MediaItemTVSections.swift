@@ -437,6 +437,7 @@ enum MediaItemTVSections {
 
   /// Who shows it and who made it, after the people as on the other platforms
   /// (Sasha, 2026-12-25): a series' networks, then the studios.
+  @MainActor
   static func companies(_ input: Input) -> [TVPageSection] {
     let companies = TitleCompany.companies(input.metadata, isSeries: input.mediaItem.isEpisodic)
     guard !companies.isEmpty else { return [] }
@@ -445,7 +446,7 @@ enum MediaItemTVSections {
         id: ID.companyPrefix + item.id,
         name: item.company.name,
         kind: TitleCompany.kindKey(item.company, isNetwork: item.isNetwork).localized,
-        logo: item.company.logoURL)))
+        logo: item.company.withChosenLogo(isNetwork: item.isNetwork).logoURL)))
     }
     return [.strip(id: "companies", title: "MediaItem_Companies".localized,
                    count: companies.count.formatted(),
