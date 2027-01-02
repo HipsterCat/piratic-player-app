@@ -8500,8 +8500,11 @@ extension [String: OnlineSearchState] {
   func keepingSavedPages(of offers: [WatchOffer]?) -> Self {
     var states = self
     for offer in offers ?? [] where WhereToWatchPreferences.onlineProviders.contains(offer.provider.id)
-      && offer.url != nil && !offer.isSearchLink && !offer.isComing && offer.kinds != [.search] {
-      if case .found(let detail, _)? = states[offer.provider.id] {
+      && offer.url != nil && !offer.isSearchLink && offer.kinds != [.search] {
+      // Only announced there: its line says when, not what was found.
+      if offer.isComing {
+        states[offer.provider.id] = nil
+      } else if case .found(let detail, _)? = states[offer.provider.id] {
         states[offer.provider.id] = .found(detail, nil)
       } else {
         states[offer.provider.id] = .found(nil, nil)
@@ -8518,6 +8521,9 @@ enum OnlineSearch {
   /// Every row checking, until `states` answers.
   static let checking: [String: OnlineSearchState] =
     Dictionary(uniqueKeysWithValues: WhereToWatchPreferences.onlineProviders.map { ($0, .checking) })
+
+  /// A title not out yet: neither is searched.
+  static let notAsked = checking.mapValues { _ in OnlineSearchState.missing }
 
   /// A series: its episodes found in the services' playlists; a film: its whole upload. A
   /// service the worker could not ask is left out (its row stays a plain search).

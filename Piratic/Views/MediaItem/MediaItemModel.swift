@@ -3398,8 +3398,9 @@ final class MediaItemModel: PlaybackTitle {
   private func loadWorldWatchOffers() {
     whereToWatchFeed.titleID = mediaItem.id
     let generation = metadataLoadGeneration
-    guard !isUnreleased, let client = metadataService.whereToWatch, let identity else { return }
-    let asked = "\(generation)|\(identity.kinopoisk ?? 0)"
+    guard let client = metadataService.whereToWatch, let identity else { return }
+    // Found to be out, or not out, meanwhile: asked again.
+    let asked = "\(generation)|\(identity.kinopoisk ?? 0)|\(isUnreleased)"
     guard worldWatchAsked != asked else { return }
     worldWatchAsked = asked
     let world = WhereToWatchPreferences.allCountries
@@ -3438,6 +3439,12 @@ final class MediaItemModel: PlaybackTitle {
 
   /// VK Видео and Rutube searched for this title, each row's line «Ищу…» until it answers.
   private func searchOnline() {
+    // Before the release a search by name finds only other titles: no row of its own, and no «Ищу…».
+    guard !isUnreleased else {
+      onlineSearchKey = nil
+      whereToWatchFeed.online = OnlineSearch.notAsked
+      return
+    }
     guard let identity else { return }
     let title = mediaItem.localizedTitle.isEmpty ? identity.title : mediaItem.localizedTitle
     let key = "\(identity.isSeries)|\(title)|\(identity.year)"
@@ -3886,7 +3893,7 @@ final class MediaItemModel: PlaybackTitle {
     // VK Видео's and Rutube's cards say what the search found, as the popup's rows do. Before the
     // release a search by name finds only other titles.
     let unreleased = isUnreleased
-    if !unreleased { searchOnline() }
+    searchOnline()
     async let services: Void = client.refreshServices()
     let found = await client.offers(query)
     _ = await services
