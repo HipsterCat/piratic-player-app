@@ -378,8 +378,9 @@ final class LaunchUITests: XCTestCase {
         XCTAssertTrue(asked.waitForExistence(timeout: 5), "the query is not named")
         sleep(3)
         try shoot(app, "title-find-ios-\(scheme)-\(index)")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
-        sleep(1)
+        // On the editor's own bar: a tap on the status bar does not reach the sheet's dimming.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.09)).tap()
+        XCTAssertTrue(asked.waitForNonExistence(timeout: 5), "the card did not close")
       }
       app.terminate()
     }
