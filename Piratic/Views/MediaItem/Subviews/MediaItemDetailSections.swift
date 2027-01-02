@@ -311,6 +311,8 @@ enum RatingSources {
     /// The source is known — an id, or kino.pub itself — and nobody has rated it yet.
     /// The card is the mark and «No ratings», so a vote still has somewhere to land.
     var isPlaceholder = false
+    /// What the row calls the source. `id` stays a key: only Кинопаб's is not its name on screen.
+    var name: String { logo == .kinopub ? id.localized : id }
     /// Why a placeholder has no score; nil: its site answered that nobody rated the title.
     var state: TitleMetadata.ScoreState?
 
@@ -819,7 +821,7 @@ extension RatingSources {
   private static func displayName(_ score: Score) -> String {
     switch score.logo {
     case .rottenTomatoesCertified, .rottenTomatoesFresh, .rottenTomatoesRotten: "Rotten Tomatoes"
-    default: score.id
+    default: score.name
     }
   }
 }
@@ -1306,7 +1308,7 @@ private struct RatingTile: View {
 
       VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 6) {
-          Text(score.id)
+          Text(score.name)
             .font(MediaItemRatingsSection.titleFont)
             .foregroundStyle(Color.Piratic.text)
           if isLink {
@@ -4312,7 +4314,7 @@ struct MediaItemRatingsCard: View {
       MediaScoreLogo(score.logo, height: Self.logoHeight, style: .compact)
         .frame(width: Self.markColumn, alignment: .leading)
 
-      Text(score.id)
+      Text(score.name)
         .foregroundStyle(.secondary)
 
       Spacer(minLength: 8)
@@ -4358,7 +4360,7 @@ struct MediaItemRatingsCard: View {
     .lineLimit(1)
     .fixedSize(horizontal: true, vertical: false)
     .accessibilityElement(children: .combine)
-    .accessibilityLabel(Text(score.id))
+    .accessibilityLabel(Text(score.name))
   }
 
   /// Wide enough for "100%" — digits plus a smaller percent — and "10.0", so the marks line up.
@@ -4481,7 +4483,7 @@ struct MediaItemRatingSourceRows: View {
 #if !os(tvOS)
         .frame(height: height)
 #endif
-      Text(score.id)
+      Text(score.name)
         .foregroundStyle(lit ? Color.primary : Color.secondary)
     }
   }
@@ -6694,7 +6696,7 @@ struct MediaItemInfoColumns: View {
         ContentUnavailableView(
           "No requests recorded",
           systemImage: "questionmark.folder",
-          description: Text(verbatim: "Either no metadata source is configured for this title, or every field on it came from kino.pub alone.")
+          description: Text(verbatim: "Either no metadata source is configured for this title, or every field on it came from Kinopub alone.")
         )
       } else {
         ScrollView {

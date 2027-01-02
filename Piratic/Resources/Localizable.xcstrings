@@ -14841,13 +14841,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Douban, China's largest film community, adds its score to title pages, with how its votes fall over five stars, how many watched the title or want to, and where it ranks in its genres. It works through KinoPub's server; nothing to connect."
+            "value" : "Douban, China's largest film community, adds its score to title pages, with how its votes fall over five stars, how many watched the title or want to, and where it ranks in its genres. It works through Kinopub's server; nothing to connect."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Douban, крупнейшее китайское сообщество о кино, добавит на страницы фильмов и сериалов свою оценку: как распределились голоса по пяти звёздам, сколько человек посмотрели фильм или хотят посмотреть и какое место он занимает в своих жанрах. Работает через сервер KinoPub, подключать ничего не нужно."
+            "value" : "Douban, крупнейшее китайское сообщество о кино, добавит на страницы фильмов и сериалов свою оценку: как распределились голоса по пяти звёздам, сколько человек посмотрели фильм или хотят посмотреть и какое место он занимает в своих жанрах. Работает через сервер Кинопаба, подключать ничего не нужно."
           }
         }
       }
@@ -17068,13 +17068,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "By default TMDB is asked through KinoPub's server. Going direct needs your own key."
+            "value" : "By default TMDB is asked through Kinopub's server. Going direct needs your own key."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "По умолчанию запросы к TMDB идут через сервер KinoPub. Напрямую — только со своим ключом."
+            "value" : "По умолчанию запросы к TMDB идут через сервер Кинопаба. Напрямую — только со своим ключом."
           }
         }
       }
@@ -18525,7 +18525,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Прокси KinoPub"
+            "value" : "Прокси Кинопаба"
           }
         }
       }

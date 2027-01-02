@@ -90,7 +90,7 @@ enum DetailFixture: String, CaseIterable, Identifiable {
   var title: String {
     switch self {
     case .awaiting: "Ожидание новой серии / Awaiting the Next Episode"
-    case .missing: "Нет на KinoPub / Missing Episodes"
+    case .missing: "Нет на Кинопабе / Missing Episodes"
     case .versions: "Две версии / Two Versions"
     case .versionsUnnamed: "Версии без названий / Unnamed Versions"
     case .rewatch: "Пересмотр / Rewatch"
@@ -127,7 +127,7 @@ enum DetailFixture: String, CaseIterable, Identifiable {
       "duration": ["average": 2400, "total": 2400],
       "langs": 2,
       "quality": 1080,
-      "plot": "Тестовый фильм для UI-тестов страницы деталей: главная кнопка и фокус, серии, которых нет на KinoPub, версии фильма.",
+      "plot": "Тестовый фильм для UI-тестов страницы деталей: главная кнопка и фокус, серии, которых нет на Кинопабе, версии фильма.",
       "imdb": itemID,
       "imdb_rating": 7.9,
       "kinopoisk_rating": 7.4,

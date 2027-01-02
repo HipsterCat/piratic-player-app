@@ -350,7 +350,7 @@ public enum BannerLabPreset: String, CaseIterable, Identifiable, Sendable {
     case .noisyScores: return "Шум: КП (4.2K) выше IMDb (6)"
     case .unknownScore: return "Неизвестно: КП (?) ниже IMDb (7.9)"
     case .dominantScore: return "Доминанта: КП (50K / 96%) один"
-    case .fallbackSources: return "Запасные: TMDb (7.5) + KinoPub"
+    case .fallbackSources: return "Запасные: TMDb (7.5) + Кинопаб"
     case .kinopub100: return "Кинопаб 100%: 0 дизлайков (последний)"
     case .aggregateDedup: return "Агрегат: [8.5] + IMDb (38) без дубля"
     case .typographyOnly: return "Без лого (Текст 2 строки)"
