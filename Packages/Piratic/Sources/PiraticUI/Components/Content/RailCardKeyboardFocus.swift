@@ -94,20 +94,12 @@ public extension View {
 /// What a `keyboardFocusRail` hands its cards.
 struct KeyboardRailContext {
   let focus: FocusState<AnyHashable?>.Binding
+  let order: KeyboardRailOrder
   let move: (AnyHashable, Int) -> Void
 }
 
 extension EnvironmentValues {
   @Entry var keyboardRail: KeyboardRailContext? = nil
-}
-
-/// The rail's cards, in layout order — only those built, which in a lazy row are the
-/// ones on screen and just past it: the neighbour a key press reaches.
-private struct KeyboardRailOrderKey: PreferenceKey {
-  static var defaultValue: [AnyHashable] { [] }
-  static func reduce(value: inout [AnyHashable], nextValue: () -> [AnyHashable]) {
-    value += nextValue()
-  }
 }
 
 /// A card under it holds the keyboard (`onKeyboardCardFocusWithin`).
@@ -118,12 +110,55 @@ struct KeyboardCardFocusWithinKey: PreferenceKey {
   }
 }
 
-/// The order, filed without waking SwiftUI: only a key press reads it. As `@State` each card a
-/// lazy row built redrew the rail and every card in it, which sent the order again, and SwiftUI
-/// logged «Bound preference KeyboardRailOrderKey tried to update multiple times per frame»
-/// (2027-01-01). Main thread only, where SwiftUI hands preferences over: hence unchecked.
-private final class KeyboardRailOrder: @unchecked Sendable {
-  var cards: [AnyHashable] = []
+/// The rail's cards, only those built: in a lazy row the ones on screen and just past it, the
+/// neighbour a key press reaches. Each files itself as it appears, and where it stands is asked
+/// at the key press. The order was a preference before: a lazy row builds several cards in one
+/// frame, each made it anew, and SwiftUI logged «Bound preference KeyboardRailOrderKey tried to
+/// update multiple times per frame», also once the rail no longer redrew for it (2027-01-02).
+/// Main thread only, where SwiftUI calls its views: hence unchecked.
+final class KeyboardRailOrder: @unchecked Sendable {
+  private struct Place {
+    let card: AnyHashable
+    let frame: () -> CGRect
+  }
+
+  private var places: [UUID: Place] = [:]
+
+  func file(_ card: AnyHashable, as token: UUID, frame: @escaping () -> CGRect) {
+    places[token] = Place(card: card, frame: frame)
+  }
+
+  func remove(_ token: UUID) { places[token] = nil }
+
+  /// The card `step` places from this one, as they stand now: left to right, a column from the
+  /// top down.
+  func card(_ step: Int, from card: AnyHashable) -> AnyHashable? {
+    let standing = places.values
+      .map { (card: $0.card, frame: $0.frame()) }
+      .sorted { ($0.frame.minX, $0.frame.minY) < ($1.frame.minX, $1.frame.minY) }
+    guard let index = standing.firstIndex(where: { $0.card == card }),
+          standing.indices.contains(index + step) else { return nil }
+    return standing[index + step].card
+  }
+}
+
+/// Files a card with its rail for as long as it is built.
+private struct KeyboardRailPlace: View {
+  let card: AnyHashable
+  let order: KeyboardRailOrder
+  @State private var token = UUID()
+
+  var body: some View {
+    GeometryReader { proxy in
+      Color.clear
+        .onChange(of: card, initial: true) { _, card in
+          order.file(card, as: token) { proxy.frame(in: .global) }
+        }
+        .onAppear { order.file(card, as: token) { proxy.frame(in: .global) } }
+        .onDisappear { order.remove(token) }
+    }
+    .accessibilityHidden(true)
+  }
 }
 
 private struct KeyboardFocusRail: ViewModifier {
@@ -133,15 +168,9 @@ private struct KeyboardFocusRail: ViewModifier {
   func body(content: Content) -> some View {
     let order = order
     content
-      .environment(\.keyboardRail, KeyboardRailContext(focus: $focused) { id, step in
-        let cards = order.cards
-        guard let index = cards.firstIndex(of: id),
-              cards.indices.contains(index + step) else { return }
-        focused = cards[index + step]
+      .environment(\.keyboardRail, KeyboardRailContext(focus: $focused, order: order) { id, step in
+        if let next = order.card(step, from: id) { focused = next }
       })
-      .onPreferenceChange(KeyboardRailOrderKey.self) { order.cards = $0 }
-      // A rail inside a rail's card (none yet) keeps its cards to itself.
-      .transformPreference(KeyboardRailOrderKey.self) { $0 = [] }
   }
 }
 
@@ -196,7 +225,7 @@ private struct KeyboardFocusCard: ViewModifier {
       }
       .modifier(KeyboardFocusRing(look: look, shape: ringShape,
                                   shows: isFocused && isKeyboardFocus))
-      .preference(key: KeyboardRailOrderKey.self, value: [id])
+      .background { if let rail { KeyboardRailPlace(card: id, order: rail.order) } }
       .preference(key: KeyboardCardFocusWithinKey.self, value: isFocused && isKeyboardFocus)
     if let rail {
       card.focused(rail.focus, equals: id)
