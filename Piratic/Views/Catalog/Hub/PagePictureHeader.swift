@@ -21,8 +21,12 @@ enum PagePictureHeaderStyle {
     }
   }
 
-  var fade: [Gradient.Stop] {
+  /// `isEarly`: dark words on a light page; a wide picture, often dark, is nearly gone where they begin.
+  func fade(isEarly: Bool) -> [Gradient.Stop] {
     switch self {
+    case .standard where isEarly:
+      [.init(color: .black, location: 0), .init(color: .black, location: 0.3),
+       .init(color: .clear, location: 0.8)]
     case .standard:
       [.init(color: .black, location: 0), .init(color: .black, location: 0.45),
        .init(color: .clear, location: 1)]
@@ -52,6 +56,9 @@ struct PagePictureHeader<Logo: View, Lines: View>: View {
   @ViewBuilder let logo: Logo
   /// Under the name.
   @ViewBuilder let lines: Lines
+  @Environment(\.colorScheme) private var colorScheme
+  /// White on a light page's own ground the logo would not be seen: it comes with the picture.
+  @State private var isPictureShown = false
 
   private var isWide: Bool { width > 700 }
   private var pictureHeight: CGFloat { style.height(width: width) }
@@ -84,10 +91,13 @@ struct PagePictureHeader<Logo: View, Lines: View>: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .cardGridMargins(inset)
     .padding(.top, nameTop)
-    .background(alignment: .top) { picture.offset(y: -topInset) }
+    .background(alignment: .top) {
+      picture.modifier(PagePictureStretch(topInset: topInset)).offset(y: -topInset)
+    }
     .overlay(alignment: .top) {
       logo
         .foregroundStyle(.white)
+        .opacity(isPictureShown ? 1 : 0)
         .frame(maxWidth: width * (isWide ? 0.3 : 0.6), maxHeight: nameTop * 0.6)
         .frame(width: width, height: nameTop)
         .allowsHitTesting(false)
@@ -102,6 +112,7 @@ struct PagePictureHeader<Logo: View, Lines: View>: View {
         ArtworkImage(url: pictureURL, transaction: Transaction(animation: .easeInOut(duration: 0.3))) { phase in
           if let image = phase.image {
             image.resizable().scaledToFill()
+              .onAppear { withAnimation(.easeInOut(duration: 0.3)) { isPictureShown = true } }
           } else {
             Color.clear
           }
@@ -111,10 +122,28 @@ struct PagePictureHeader<Logo: View, Lines: View>: View {
     .frame(width: width, height: pictureHeight + topInset)
     .clipped()
     .mask {
-      LinearGradient(stops: style.fade, startPoint: .top, endPoint: .bottom)
+      LinearGradient(stops: style.fade(isEarly: isWide && colorScheme == .light), startPoint: .top, endPoint: .bottom)
     }
     .allowsHitTesting(false)
     .accessibilityHidden(true)
+  }
+}
+
+/// Pulled down, the picture grows from its bottom edge instead of leaving the page's ground
+/// above it, as a title page's does (`HeroOverscrollStretch`; that one's page ignores the safe
+/// area, this one is measured in the page's own space).
+struct PagePictureStretch: ViewModifier {
+  /// The page's, on the same view that reads `topInset`.
+  nonisolated static let pageSpace = "picture-header-page"
+
+  let topInset: CGFloat
+
+  func body(content: Content) -> some View {
+    content.visualEffect { [topInset] effect, proxy in
+      let pull = max(0, proxy.frame(in: .named(Self.pageSpace)).minY + topInset)
+      let height = max(proxy.size.height, 1)
+      return effect.scaleEffect((height + pull) / height, anchor: .bottom)
+    }
   }
 }
 

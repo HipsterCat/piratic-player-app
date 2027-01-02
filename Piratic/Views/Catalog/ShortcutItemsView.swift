@@ -894,6 +894,7 @@ struct GuestListView: View {
   @State private var counts: CatalogTitlesClient.ListPage?
 #if !os(tvOS)
   @State private var headerLayout = PictureHeaderLayout()
+  @State private var editedArt: PageArtTarget?
 #endif
   /// The list is mostly anime, by its first page: shown whole (`AnimeVisibility.isAboutAnime`).
   @State private var isAboutAnime = false
@@ -938,6 +939,11 @@ struct GuestListView: View {
 #if !os(tvOS)
       // As a kino.pub collection's page: View (posters / list), then Sort.
       .toolbar {
+        if let collection, PageArtStore.canEdit {
+          ToolbarItem(placement: .primaryAction) {
+            CollectionPicturesButton(source: collection, title: title, pictureURL: pictureURL, target: $editedArt)
+          }
+        }
         ToolbarItem(placement: .primaryAction) { LibraryViewOptionsMenu() }
         // TMDB's trending / popular / top lists come in their own order only: no Sort.
         if offeredSorts.count > 1 {
@@ -945,6 +951,7 @@ struct GuestListView: View {
         }
       }
       .catalogGridChrome()
+      .pageArtEditor(item: $editedArt)
 #endif
       .task { if cards.isEmpty { await loadNext() } }
       .onReceive(NotificationCenter.default.publisher(for: AnimeVisibility.didChange)) { _ in
@@ -1130,7 +1137,9 @@ struct GuestListView: View {
 
   private var tvSections: [TVPageSection] {
     let header = TVPageSection.masthead(id: "guest-list-header",
-                                        TVPageMasthead(style: .collection, title: title, facts: facts, pictureURL: pictureURL))
+                                        TVPageMasthead(style: .collection, title: title,
+                                                       companyLogoURL: collection?.chosenLogoURL, facts: facts,
+                                                       pictureURL: collection?.chosenPictureURL ?? pictureURL))
     guard !cards.isEmpty else {
       // Failed or empty: the status speaks under the name.
       guard !loadFailed, !reachedEnd else { return [header] }
@@ -1143,8 +1152,10 @@ struct GuestListView: View {
 
   private var facts: [TVPageFact] {
     guard collection != nil else { return [] }
-    return CollectionCounts.facts(total: reachedEnd ? cards.count : counts?.itemCount,
-                                  watchers: counts?.watchers, views: counts?.views)
+    let known = CollectionCounts.facts(total: reachedEnd ? cards.count : counts?.itemCount,
+                                       watchers: counts?.watchers, views: counts?.views)
+    // On its way: the line is held, so the posters do not move when it comes.
+    return known.isEmpty && !reachedEnd && !loadFailed ? [TVPageFact(value: " ", spoken: "")] : known
   }
 
   private var tvStatus: TVPageStatus {

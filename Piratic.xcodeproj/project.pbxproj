@@ -42,6 +42,8 @@
 		1F0B22D4E6F8CAB3D5F70601 /* TopicFollowStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F70602 /* TopicFollowStore.swift */; };
 		1F0B22D4E6F8CAB3D5F70501 /* MergedTitleLists.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F70502 /* MergedTitleLists.swift */; };
 		1F0B22D4E6F8CAB3D5F70401 /* FollowTopicButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F70402 /* FollowTopicButton.swift */; };
+		1F0B22D4E6F8CAB3D5F7B101 /* PageArtEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F7B102 /* PageArtEditor.swift */; };
+		1F0B22D4E6F8CAB3D5F7B201 /* PageArtStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F7B202 /* PageArtStore.swift */; };
 		1F0B22D4E6F8CAB3D5F70301 /* CompanyTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F70302 /* CompanyTile.swift */; };
 		1F0B22D4E6F8CAB3D5F7A201 /* CollectionPageHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F7A202 /* CollectionPageHeader.swift */; };
 		1F0B22D4E6F8CAB3D5F7A101 /* PagePictureHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F7A102 /* PagePictureHeader.swift */; };
@@ -682,6 +684,8 @@
 		1F0B22D4E6F8CAB3D5F70602 /* TopicFollowStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopicFollowStore.swift; sourceTree = "<group>"; };
 		1F0B22D4E6F8CAB3D5F70502 /* MergedTitleLists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MergedTitleLists.swift; sourceTree = "<group>"; };
 		1F0B22D4E6F8CAB3D5F70402 /* FollowTopicButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FollowTopicButton.swift; sourceTree = "<group>"; };
+		1F0B22D4E6F8CAB3D5F7B102 /* PageArtEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageArtEditor.swift; sourceTree = "<group>"; };
+		1F0B22D4E6F8CAB3D5F7B202 /* PageArtStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageArtStore.swift; sourceTree = "<group>"; };
 		1F0B22D4E6F8CAB3D5F70302 /* CompanyTile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanyTile.swift; sourceTree = "<group>"; };
 		1F0B22D4E6F8CAB3D5F7A202 /* CollectionPageHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionPageHeader.swift; sourceTree = "<group>"; };
 		1F0B22D4E6F8CAB3D5F7A102 /* PagePictureHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PagePictureHeader.swift; sourceTree = "<group>"; };
@@ -1186,6 +1190,7 @@
 				1F0B22D4E6F8CAB3D5F70102 /* CatalogHubModel.swift */,
 				1F0B22D4E6F8CAB3D5F70202 /* CatalogHubView.swift */,
 				1F0B22D4E6F8CAB3D5F70302 /* CompanyTile.swift */,
+				1F0B22D4E6F8CAB3D5F7B102 /* PageArtEditor.swift */,
 				1F0B22D4E6F8CAB3D5F7A202 /* CollectionPageHeader.swift */,
 				1F0B22D4E6F8CAB3D5F7A102 /* PagePictureHeader.swift */,
 				1F0B22D4E6F8CAB3D5F70402 /* FollowTopicButton.swift */,
@@ -1414,6 +1419,7 @@
 				C7341EAD2B2D979428CB4CDB /* WhatsNew */,
 				E1305F4E5537D4A5F3053727 /* Download */,
 				D5A9C1E2F3B4A5968778696C /* Notifications */,
+				1F0B22D4E6F8CAB3D5F7B300 /* PageArt */,
 				45AFAEBDCEECA3BB8B2FB19E /* Ratings */,
 				D3CC6F41E6DD828E95A7B295 /* Filtering */,
 				C7C764F5EC3DD3E90CDB58C0 /* KeychainStorage */,
@@ -1444,6 +1450,14 @@
 				4666AB4931C30006FA0E7010 /* UserRatingStore.swift */,
 			);
 			path = Ratings;
+			sourceTree = "<group>";
+		};
+		1F0B22D4E6F8CAB3D5F7B300 /* PageArt */ = {
+			isa = PBXGroup;
+			children = (
+				1F0B22D4E6F8CAB3D5F7B202 /* PageArtStore.swift */,
+			);
+			path = PageArt;
 			sourceTree = "<group>";
 		};
 		D5A9C1E2F3B4A5968778696C /* Notifications */ = {
@@ -2724,6 +2738,8 @@
 				1F0B22D4E6F8CAB3D5F70601 /* TopicFollowStore.swift in Sources */,
 				1F0B22D4E6F8CAB3D5F70501 /* MergedTitleLists.swift in Sources */,
 				1F0B22D4E6F8CAB3D5F70401 /* FollowTopicButton.swift in Sources */,
+				1F0B22D4E6F8CAB3D5F7B101 /* PageArtEditor.swift in Sources */,
+				1F0B22D4E6F8CAB3D5F7B201 /* PageArtStore.swift in Sources */,
 				1F0B22D4E6F8CAB3D5F70301 /* CompanyTile.swift in Sources */,
 				1F0B22D4E6F8CAB3D5F7A201 /* CollectionPageHeader.swift in Sources */,
 				1F0B22D4E6F8CAB3D5F7A101 /* PagePictureHeader.swift in Sources */,

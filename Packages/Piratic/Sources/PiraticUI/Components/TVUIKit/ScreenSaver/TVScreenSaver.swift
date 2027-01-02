@@ -140,7 +140,7 @@ public final class TVScreenSaver {
     let idleSince = lastActivity
     // A film, a sheet, the keyboard: the whole wait starts over, so that closing one is not
     // followed by the screen saver at once.
-    guard shown == nil, let source, presenter() != nil else {
+    guard shown == nil, let source, let size = presenter()?.view.bounds.size else {
       lastActivity = .now
       return
     }
@@ -148,7 +148,7 @@ public final class TVScreenSaver {
     var slides = source.slides()
     var first: TVScreenSaverPicture?
     while first == nil, !slides.isEmpty, lastActivity == idleSince, !Task.isCancelled {
-      first = await TVScreenSaverPicture.load(slides[0])
+      first = await TVScreenSaverPicture.load(slides[0], filling: size)
       slides.append(slides.removeFirst())
       if first == nil { slides.removeLast() }
     }
@@ -191,9 +191,9 @@ struct TVScreenSaverPicture {
   let picture: UIImage
   let logo: UIImage?
 
-  static func load(_ slide: TVScreenSaverSlide) async -> TVScreenSaverPicture? {
+  static func load(_ slide: TVScreenSaverSlide, filling size: CGSize) async -> TVScreenSaverPicture? {
     for url in slide.pictures where !Artwork.missedRecently(url) {
-      guard let picture = try? await Artwork.passingImage(for: url, size: UIScreen.main.bounds.size,
+      guard let picture = try? await Artwork.passingImage(for: url, size: size,
                                                           mode: .fillTop) else { continue }
       var logo: UIImage?
       if let url = slide.logo, !Artwork.missedRecently(url) {
