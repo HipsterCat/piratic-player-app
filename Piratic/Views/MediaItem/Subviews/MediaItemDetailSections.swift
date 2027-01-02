@@ -8713,12 +8713,13 @@ struct MediaItemWhereToWatchSection: View {
     case .filmix:
       // Lampac's copy stands in for ours where it is the better one: its line, its video.
       if let source = sources.first(where: { $0.id == card.id && $0.status == .ready && $0.resolve != nil }) {
-        WatchOfferCard(offer: .filmix, country: country, facts: facts) { await playSource(source) }
+        WatchOfferCard(offer: WatchOffer(provider: source.watchProvider(), kinds: WatchOffer.filmix.kinds, countries: []),
+                       country: country, facts: facts) { await playSource(source) }
       } else {
         WatchOfferCard(offer: .filmix, country: country, play: filmix)
       }
     case .source(let source):
-      WatchOfferCard(offer: WatchOffer(provider: WatchProvider(id: source.id, name: source.name, logo: source.logo),
+      WatchOfferCard(offer: WatchOffer(provider: source.watchProvider(),
                                        kinds: [.free], countries: []),
                      country: country, facts: facts) { await playSource(source) }
     }
@@ -8775,6 +8776,7 @@ struct WhereToWatchSheet: View {
   /// viewer's Lampac sources get a row each once found, «Ищу…» while asked and none found yet.
   var sources: [VersionSource] = []
   var sourcesSearching = false
+  var lampacFound: Set<String> = []
   /// The viewer's Plex and Jellyfin servers that have it.
   var servers: [WatchOffer] = []
   /// Filmix's video in the voice picked: with several, each is a row of its own (Sasha
@@ -9310,9 +9312,14 @@ struct WhereToWatchSheet: View {
     let key = "offer.\(offer.id)"
     let id = offer.provider.id
     // Lampac's Filmix stands in for ours where it is the better one, as on the page's card.
-    let resolve = id == WatchOffer.filmix.provider.id
-      ? sources.first { $0.id == id && $0.status == .ready }?.resolve : nil
-    return playerRow(.offer(offer.id), key: key, provider: offer.provider,
+    let source = id == WatchOffer.filmix.provider.id
+      ? sources.first { $0.id == id && $0.status == .ready } : nil
+    let resolve = source?.resolve
+    var provider = offer.provider
+    if action == .play && (lampacFound.contains(id) || (resolve != nil && source?.viaLampac == true)) {
+      provider.viaLampac = true
+    }
+    return playerRow(.offer(offer.id), key: key, provider: provider,
                      line: action == .play ? VersionSource.note(of: id, in: sources) ?? WatchOfferText.line(offer) : "WatchOffer_SignInNeeded".localized,
                      facts: action == .play ? facts(of: .offer(offer.id)) : nil, plays: action == .play) {
       if action == .play {
@@ -9336,7 +9343,7 @@ struct WhereToWatchSheet: View {
   private func sourceRow(_ source: VersionSource) -> some View {
     let key = "source.\(source.id)"
     return playerRow(.source(source.id), key: key,
-                     provider: WatchProvider(id: source.id, name: source.name, logo: source.logo),
+                     provider: source.watchProvider(),
                      line: WatchOfferText.kind(.free), facts: facts(of: .source(source.id))) {
       if let resolve = source.resolve { load(key, resolve) }
     }
@@ -9345,7 +9352,7 @@ struct WhereToWatchSheet: View {
   private func sourceFileRow(_ file: VersionSourceFile, of source: VersionSource) -> some View {
     let key = "source.\(source.id).\(file.id)"
     return playerRow(.sourceFile(source.id, file.id), key: key,
-                     provider: WatchProvider(id: source.id, name: file.title(in: source), logo: source.logo),
+                     provider: source.watchProvider(named: file.title(in: source)),
                      line: WatchOfferText.kind(.free), facts: file.facts.isEmpty ? nil : file.facts) {
       load(key, file.resolve)
     }
@@ -9716,7 +9723,7 @@ private struct WhereToWatchFeedSheet: View {
                       kinoPubCopy: kinoPubCopy(),
                       playsInApp: playsInApp, resolveInApp: resolveInApp,
                       filmixVoices: feed.filmixVoices, sources: sources(),
-                      sourcesSearching: sourcesSearching(), servers: feed.servers,
+                      sourcesSearching: sourcesSearching(), lampacFound: feed.lampacFound, servers: feed.servers,
                       resolveFilmix: { translation in
                         feed.filmixPick = translation
                         return await resolveInApp(.filmix)
@@ -10344,34 +10351,38 @@ struct WatchProviderLogo: View {
   let provider: WatchProvider
   let size: CGFloat
 
+  private var asset: String? {
+    WatchServiceMark.artworkName(id: provider.id, name: provider.name, viaLampac: provider.viaLampac)
+  }
+
   /// Kinopoisk's partner logos (Yandex's OTT avatars: «Кино1ТВ») are drawn for its dark
   /// pages, white on clear: they stand on a black tile, else a light row shows nothing.
   private var needsDarkTile: Bool {
-    guard WatchServiceMark.image(id: provider.id, name: provider.name) == nil,
+    guard asset == nil,
           let logo = provider.logo, logo.host() == "avatars.mds.yandex.net" else { return false }
     return logo.path.hasPrefix("/get-ott/")
   }
 
   var body: some View {
-    mark
-      .frame(width: size, height: size)
-      .background { if needsDarkTile { Color.black } }
-      // No tile behind the logo: every service has its own app-icon mark now (Sasha, 2026-11-29:
-      // «фон убери под иконками»), and a dark plate showed round their edges.
-      .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
-      // No edge round it either (Sasha, 2026-12-21: the hairline outlined round marks like Yandex's).
-      .accessibilityHidden(true)
-  }
-
-  /// Sasha's own mark where the catalogue has one (Netflix and its variants, Deep, Flex…),
-  /// else the worker's logo, else the initial.
-  @ViewBuilder private var mark: some View {
-    if let bundled = WatchServiceMark.image(id: provider.id, name: provider.name) {
-      bundled.resizable().aspectRatio(contentMode: .fit)
-    } else {
-      CachedRemoteImage(url: provider.logo, size: CGSize(width: size, height: size), contentMode: .fit,
-                        placeholder: { initial }, failure: { initial })
+    let bundled = asset
+    return Group {
+      if let bundled, let image = WatchServiceMark.artworkImage(named: bundled) {
+        image.resizable().scaledToFit()
+#if os(tvOS)
+          .clipShape(RoundedRectangle(cornerRadius: size * 0.14, style: .continuous))
+#else
+          .clipShape(RoundedRectangle(cornerRadius: WatchServiceMark.isAppArtwork(bundled) ? 0 : size * 0.22,
+                                      style: .continuous))
+#endif
+      } else {
+        CachedRemoteImage(url: provider.logo, size: CGSize(width: size, height: size), contentMode: .fit,
+                          placeholder: { initial }, failure: { initial })
+          .background { if needsDarkTile { Color.black } }
+          .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+      }
     }
+    .frame(width: size, height: size)
+    .accessibilityHidden(true)
   }
 
   private var initial: some View {
@@ -10382,4 +10393,14 @@ struct WatchProviderLogo: View {
         .foregroundStyle(.secondary)
     }
   }
+}
+
+#Preview("Watch Service Icons") {
+  HStack {
+    WatchProviderLogo(provider: WatchProvider(id: "8", name: "Netflix"), size: 64)
+    WatchProviderLogo(provider: WatchProvider(id: "570", name: "Premier"), size: 64)
+    WatchProviderLogo(provider: WatchProvider(id: "hdrezka", name: "HDRezka", viaLampac: true), size: 64)
+    WatchProviderLogo(provider: WatchProvider(id: "jellyfin", name: "Jellyfin"), size: 64)
+  }
+  .padding()
 }

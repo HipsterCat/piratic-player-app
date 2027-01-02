@@ -486,6 +486,7 @@ struct LampacPlaybackSource: PlaybackSource {
                                      in resolver: PlaybackResolver) -> VersionSource {
     let failure = String(localized: "MediaItem_LampacPlayFailed")
     var row = VersionSource(id: id(ofModule: balancer.id), name: rowName(balancer), voices: found?.voices ?? 0)
+    row.viaLampac = true
     let play = { @MainActor (resolver: PlaybackResolver, announces: Bool) async -> PlaybackAlternatives.Outcome in
       .init(await resolver.lampacPlay(balancer: balancer, season: query.season, episode: query.episode,
                                       announces: announces), orFailed: failure)

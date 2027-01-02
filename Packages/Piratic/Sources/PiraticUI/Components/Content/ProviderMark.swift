@@ -15,6 +15,10 @@ import AppKit
 #endif
 
 public enum ProviderMark {
+  public static func integrationArtwork(named mark: String) -> String {
+    WatchServiceMark.appArtwork(named: ServiceIDIcon.appKey(for: mark)) ?? mark
+  }
+
   /// The mark named `name` in `ratings/`, or nil when the catalog has none.
   public static func image(named name: String) -> Image? {
     guard exists(name) else { return nil }

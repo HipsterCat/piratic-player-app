@@ -119,6 +119,43 @@ private func platformImage(named name: String, in bundle: Bundle) -> Image? {
 /// A streaming service's own mark from `Media.xcassets/watch`, by the worker's provider id
 /// («filmix», «soap4me»…) or the service's name, so it shows without the network. No external favicon services (Sasha, 2026-12-09). Nil when the catalogue has none.
 public enum WatchServiceMark {
+  public static let lampacArtwork = "app-ios-lampac"
+
+  /// The service's app artwork for this platform, with the existing mark as a fallback.
+  public static func artworkName(id: String, name: String, viaLampac: Bool = false) -> String? {
+    if viaLampac || id == "lampac" { return lampacArtwork }
+    let fallback = assetName(id: id, name: name)
+    let aliases = [
+      "kinopoisk_big_colorful": "kinopoisk", "youtube-play": "youtube",
+      "rakutenviki": "viki", "vijutv": "viju", "триколор": "tricolor",
+    ]
+    for candidate in [key(name), fallback ?? "", key(id)] where !candidate.isEmpty {
+      if let artwork = appArtwork(named: aliases[candidate] ?? candidate) { return artwork }
+    }
+    return fallback
+  }
+
+  public static func appArtwork(named key: String) -> String? {
+#if os(tvOS)
+    let name = "app-tvos-\(key)"
+#else
+    let name = "app-ios-\(key)"
+#endif
+    return hasAsset(name) ? name : nil
+  }
+
+  public static func isAppArtwork(_ name: String) -> Bool {
+    name.hasPrefix("app-ios-") || isWideAppArtwork(name)
+  }
+
+  public static func isWideAppArtwork(_ name: String) -> Bool {
+    name.hasPrefix("app-tvos-")
+  }
+
+  public static func artworkImage(named name: String) -> Image? {
+    platformImage(named: name, in: .module)
+  }
+
   public static func image(id: String) -> Image? {
     platformImage(named: id, in: .module)
   }
@@ -171,6 +208,9 @@ public enum WatchServiceMark {
     "starz": "starz", "plutotv": "plutotv", "rakutentv": "rakutentv", "osn": "osnplus",
     "shahidvip": "shahid", "rakutenviki": "viki", "bilibili": "bilibili", "bilibiliкитай": "bilibili",
     "laftel": "laftel", "aniplus": "aniplus",
+    "disneychannel": "watch-disneychannel", "mlbnetwork": "watch-mlbnetwork",
+    "nbatv": "watch-nbatv", "nbcsn": "watch-nbcsn",
+    "nhlnetwork": "watch-nhlnetwork", "nonfiction": "watch-nonfiction",
   ]
 
   /// «PREMIER» and «Premier», «More.tv» and «More TV» are one key: letters and digits only.
@@ -233,16 +273,35 @@ public struct ServiceIDIcon: View {
     }
     .scaledToFit()
     .frame(width: Self.side, height: Self.side)
-    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     .accessibilityHidden(true)
+  }
+
+  private var cornerRadius: CGFloat {
+#if os(tvOS)
+    5
+#else
+    asset.map(WatchServiceMark.isAppArtwork) == true ? 0 : 5
+#endif
   }
 
   /// One black shape each: ink on light, white on dark.
   private static let templates: Set<String> = ["shikimori", "rogerebert"]
 
   public static func assetName(key: String, name: String) -> String? {
-    if let own = marks[key] { return own }
-    return WatchServiceMark.assetName(id: key, name: name)
+    if let own = marks[key] { return WatchServiceMark.appArtwork(named: appKey(for: own)) ?? own }
+    return WatchServiceMark.artworkName(id: key, name: name)
+  }
+
+  static func appKey(for mark: String) -> String {
+    switch mark {
+    case "imdb_big_color": "imdb"
+    case "kinopoisk_big_colorful": "kinopoisk"
+    case "myshows_tv": "myshows"
+    case "checkmark_csm": "commonsensemedia"
+    case "youtube-play": "youtube"
+    default: mark
+    }
   }
 
   /// Whether the catalogue holds it (tests).

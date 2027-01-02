@@ -88,11 +88,14 @@ public struct WatchProvider: Hashable, Sendable, Identifiable, Decodable {
   public let id: String
   public let name: String
   public let logo: URL?
+  /// This playback route comes from the viewer’s Lampac server.
+  public var viaLampac = false
 
-  public init(id: String, name: String, logo: URL? = nil) {
+  public init(id: String, name: String, logo: URL? = nil, viaLampac: Bool = false) {
     self.id = id
     self.name = name
     self.logo = logo
+    self.viaLampac = viaLampac
   }
 
   enum CodingKeys: String, CodingKey { case id, name, logo }

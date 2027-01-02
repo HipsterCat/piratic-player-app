@@ -323,8 +323,10 @@ struct StreamingService: Identifiable, Hashable {
   /// Votes a series needs, so that daily local shows nobody rated do not lead the list.
   var minimumVotes = 100
 
-  /// The 16:9 card in PiraticUI's `Media.xcassets/streaming`.
-  var artwork: String { "streaming-\(id)" }
+  var appArtwork: String? { WatchServiceMark.appArtwork(named: id) }
+
+  /// The service’s app artwork or the original 16:9 card.
+  var artwork: String { appArtwork ?? "streaming-\(id)" }
 
   static let all: [StreamingService] = [
     StreamingService(id: "netflix", name: "Netflix", networks: "213", provider: 8),

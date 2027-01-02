@@ -98,6 +98,9 @@ struct MediaItemTVPage: View {
           signInNeeded: Set((model.tvWatchOffers ?? [])
             .filter { model.resolver.watchSignIn(for: $0) != nil }.map(\.provider.id)),
           playsHere: Set((model.tvWatchOffers ?? []).filter(playsHere).map(\.provider.id)),
+          viaLampac: Set((model.tvWatchOffers ?? []).filter { offer in
+            model.resolver.lampacOffers[offer.provider.id] != nil || PlaybackResolver.playsThroughLampac(offer)
+          }.map(\.provider.id)),
           loadingCard: kinoPubLaunching ? MediaItemTVSections.ID.kinoPubWatch : launch?.card,
           servers: model.resolver.serverRows.map { .server($0) },
           serverLines: serverLines,
