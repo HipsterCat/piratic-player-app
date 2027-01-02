@@ -742,6 +742,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
                                     sourceKey: best.url.absoluteString,
                                     isHLS: best.isHLS)
           KnownTrailers.shared.note(HeroTrailerStream(best), itemID: card.itemID)
+          RecentTitles.shared.note(KnownTitles.Title(card))
           pushRoute(.trailerPlayer(video, token: UUID()))
           return
         }
@@ -751,6 +752,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
          let own = item.trailerURL {
         guard !Task.isCancelled else { return }
         KnownTrailers.shared.note(HeroTrailerStream(url: own), itemID: card.itemID)
+        RecentTitles.shared.note(KnownTitles.Title(card))
         pushRoute(.trailerPlayer(item, token: UUID()))
         return
       }

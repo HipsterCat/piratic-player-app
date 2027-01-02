@@ -444,6 +444,7 @@ struct SearchView: View {
                                                             year: $0.year, isLate: !early.contains($0.itemID))
                                },
                                tmdbFinished: !search.canLoadMore || search.loadFailed,
+                               known: search.known,
                                images: appContext.metadataService.images)
   }
 
@@ -973,6 +974,7 @@ struct SearchView: View {
                                links: titleSearch.links,
                                kinopub: kinopub,
                                tmdbFinished: !titleSearch.canLoadMore || titleSearch.loadFailed,
+                               known: titleSearch.known,
                                images: images)
   }
 

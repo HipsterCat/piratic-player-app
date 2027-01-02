@@ -771,6 +771,56 @@ final class UnifiedSearchTests: XCTestCase {
     let cards = UnifiedSearch.merge(query: "Ринг", hits: [hit(1, "Ринги", year: 2019)], links: [:], kinopub: [late])
     XCTAssertEqual(cards.map(\.id), [-1, 500])
   }
+
+  private func known(_ itemID: Int, _ title: String, year: Int) -> KnownTitles.Title {
+    KnownTitles.Title(itemID: itemID, tmdbKey: nil, title: title, originalTitle: nil, year: year, isSeries: false)
+  }
+
+  /// The viewer's own titles go over strangers, a weaker match never over an exact one.
+  @MainActor
+  func testKnownTitlesLeadAmongEqualMatches() {
+    let hits = [hit(1, "Дюна", year: 2021), hit(2, "Дюна", year: 1984), hit(3, "Дюна: Часть вторая", year: 2024),
+                hit(4, "Дюна: Пророчество", year: 2024), hit(5, "Дон", year: 2000)]
+    let order = { (titles: [KnownTitles.Title], ids: Set<Int>) in
+      UnifiedSearch.merge(query: "дюна", hits: hits, links: [:], kinopub: [self.kinopub(500, "Дюна: Мир", year: 2001)],
+                          known: KnownTitles(titles: titles, ids: ids)).map(\.id)
+    }
+    XCTAssertEqual(order([], []), [-1, -2, -3, -4, -5, 500])
+    // By name and year: the page was opened under Кинопаб's id. «Дон» matches less.
+    XCTAssertEqual(order([known(77, "Дюна", year: 1985)], [-4, -5]), [-2, -1, -4, -3, -5, 500])
+    XCTAssertEqual(order([], [500]), [-1, -2, 500, -3, -4, -5])
+    XCTAssertEqual(order([known(77, "Дюна", year: 2000)], []), [-1, -2, -3, -4, -5, 500], "a namesake")
+  }
+
+  @MainActor
+  func testLateKnownTitleMovesNothing() {
+    var late = kinopub(500, "Ринг", year: 1989)
+    late.isLate = true
+    let cards = UnifiedSearch.merge(query: "Ринг", hits: [hit(1, "Ринги", year: 2019)], links: [:], kinopub: [late],
+                                    known: KnownTitles(titles: [], ids: [500]))
+    XCTAssertEqual(cards.map(\.id), [-1, 500])
+  }
+
+  @MainActor
+  func testRecentTitlesAreKeptLatestFirst() {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("Recent-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let store = RecentTitles(file: file)
+    var film = known(77, "Дюна", year: 2021)
+    film.tmdbKey = "movie/438631"
+    store.note(film)
+    store.note(known(78, "Сёгун", year: 2024))
+    store.note(known(77, "Дюна", year: 2021))
+    store.note(known(79, "", year: 2021))
+    store.flush()
+    let kept = RecentTitles(file: file).titles
+    XCTAssertEqual(kept.map(\.itemID), [77, 78])
+    XCTAssertEqual(kept.first?.tmdbKey, "movie/438631", "a page just opened does not know it yet")
+    XCTAssertTrue(KnownTitles(titles: kept).contains(ExternalTitle(tmdbID: 438631, isSeries: false).itemID))
+    store.clear()
+    store.flush()
+    XCTAssertTrue(RecentTitles(file: file).titles.isEmpty)
+  }
 }
 
 /// The Mac field's drop-down (`SearchSuggestion`).
@@ -859,6 +909,23 @@ final class SearchSuggestionTests: XCTestCase {
     XCTAssertEqual(similar.cards(for: "матрца", besides: [], images: images).map(\.id), [113])
     await similar.load("матрца", pause: .zero, retries: [.zero]) { _ in asked += 1; return [] }
     XCTAssertEqual(asked, 3, "nothing found is an answer")
+  }
+
+  /// The viewer's own titles join a source's answer, over strangers of the same match.
+  @MainActor
+  func testKnownTitlesJoinTheAnswer() {
+    let known = KnownTitles(titles: [
+      .init(itemID: 50, tmdbKey: nil, title: "Матильда", originalTitle: nil, year: 2017, isSeries: false),
+      .init(itemID: 51, tmdbKey: nil, title: "Матрица", originalTitle: "The Matrix", year: 1999, isSeries: false)])
+    let images = TitleImageRoute(baseURL: nil)
+    let rows = [tmdb("movie/1", "Материнство", year: 2021), tmdb("movie/603", "Матрица", year: 1999)]
+    let order = { (query: String) in
+      SearchSuggestion.withKnown(rows, known: known, own: known.named(query, limit: 3).map {
+        SearchSuggestion(known: $0, images: images, posterWidth: 92)
+      }, for: query).map(\.id)
+    }
+    XCTAssertEqual(order("мат"), [.tmdb("movie/603"), .kinopub(50), .tmdb("movie/1")])
+    XCTAssertEqual(order("матрица"), [.tmdb("movie/603"), .tmdb("movie/1")])
   }
 
   func testSimilarNamesAreNotOnScreenAlready() {
