@@ -414,6 +414,7 @@ public struct MediaRowsView: View {
 #else
     scroll
       .environment(\.pageWidth, containerWidth)
+      .environment(\.pageArtworkTopInset, barInsets.top)
       // Size and insets as one value: the hero is sized from both.
       .onGeometryChange(for: PageFrame.self) { proxy in
         PageFrame(size: proxy.size, insets: proxy.safeAreaInsets)
@@ -476,7 +477,7 @@ public struct MediaRowsView: View {
   private var verticalScroll: some View {
     ScrollView(.vertical) {
       stack
-        .padding(.top, showsHero ? 0 : Self.pageVerticalInset)
+        .padding(.top, showsHero || (header != nil && !headerUsesPageMargins) ? 0 : Self.pageVerticalInset)
         .padding(.bottom, Self.pageVerticalInset)
     }
 #if !os(tvOS)
@@ -515,6 +516,7 @@ public struct MediaRowsView: View {
 #if os(tvOS)
     .scrollClipDisabled()
 #else
+    .scrollClipDisabled(header != nil && !headerUsesPageMargins)
     .modifier(HeroUnderChrome(isActive: showsHero, heroUnderBar: heroUnderBar,
                               profile: heroProfile))
 #if os(iOS)
