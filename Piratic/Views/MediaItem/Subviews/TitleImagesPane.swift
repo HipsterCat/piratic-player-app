@@ -1393,12 +1393,41 @@ enum TitleImagePickerPreviewData {
       "wikidata": .init(value: "Q118897254", method: "fribb"), "watchmode": .init(value: "1893412", method: "tmdb"),
       "rottentomatoes": .init(value: "m/irish_wish", method: "wikidata"), "letterboxd": .init(value: "irish-wish", method: "tmdb"),
       "netflix": .init(value: "81458424", method: "justwatch"),
-    ], kind: "movie"), candidates: [
-      .init(source: "filmru", value: "movies/kurs-na-irlandiyu", origin: .search, via: "Film.ru",
-            url: URL(string: "https://www.film.ru/movies/kurs-na-irlandiyu")!),
+    ], kind: "movie"), candidates: finds + [
       .init(source: "okko", value: "movie/irish-wish", origin: .watch, via: "Okko",
             url: URL(string: "https://okko.tv/movie/irish-wish")!),
     ])
+  }
+
+  /// Finds by name, as the worker tells of them: a page that fits, and a playlist of an older
+  /// series of the same name (what VK answered for the 2027 «Спасатели Малибу»).
+  static var finds: [TitleIDCandidate] {
+    var page = TitleIDFacts()
+    page.query = "Курс на Ирландию"
+    page.name = "Курс на Ирландию"
+    page.original = "Irish Wish"
+    page.about = "мелодрама, комедия, США"
+    page.year = 2024
+    page.picture = URL(string: "https://www.film.ru/sites/default/files/movies/posters/51456552-12051657.jpg")
+    page.supports = [.originalName, .name, .year]
+    var list = TitleIDFacts()
+    list.query = "Спасатели Малибу"
+    list.name = "Спасатели Малибу/Сезон 5"
+    list.owner = "2025_PAMELA ANDERSON_LEGEND_ILovePammy"
+    list.picture = URL(string: "https://image.tmdb.org/t/p/w780/fqry4uxJuyFcSR3locllFwxES3K.jpg")
+    list.videos = 22
+    list.uploaded = Date(timeIntervalSince1970: 1_495_200_000)...Date(timeIntervalSince1970: 1_495_301_191)
+    list.updated = Date(timeIntervalSince1970: 1_495_301_191)
+    list.titleYear = 2027
+    list.premiere = Date(timeIntervalSince1970: 1_798_934_400)
+    list.supports = [.name]
+    list.doubts = [.unreleased, .beforePremiere, .unknownYear, .nameOnly]
+    return [
+      .init(source: "filmru", value: "movies/kurs-na-irlandiyu", origin: .search, via: "Film.ru",
+            url: URL(string: "https://www.film.ru/movies/kurs-na-irlandiyu")!, facts: page),
+      .init(source: "vkvideo_page", value: "playlist/-102814524_5", origin: .search, via: "VK Видео",
+            url: URL(string: "https://vkvideo.ru/playlist/-102814524_5")!, facts: list),
+    ]
   }
 
   static let irelandTarget = TitleImagePickerTarget(kinopubID: 130027, imdb: 46269844,

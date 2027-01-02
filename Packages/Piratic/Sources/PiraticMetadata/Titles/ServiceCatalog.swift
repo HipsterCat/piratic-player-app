@@ -511,14 +511,17 @@ public struct TitleIDCandidate: Hashable, Sendable, Identifiable {
   /// Who listed it: the score's or the service's name.
   public let via: String
   public let url: URL
+  /// What the search told of the page; nil for a page the title's own sources point at.
+  public let facts: TitleIDFacts?
 
   public var id: String { "\(source):\(value)" }
 
-  public init(source: String, value: String, origin: Origin, via: String, url: URL) {
+  public init(source: String, value: String, origin: Origin, via: String, url: URL, facts: TitleIDFacts? = nil) {
     self.source = source
     self.value = value
     self.origin = origin
     self.via = via
     self.url = url
+    self.facts = facts
   }
 }

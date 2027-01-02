@@ -265,14 +265,35 @@ public struct WorkerFoundID: Sendable, Hashable {
   public let via: String
   /// The worker filed it under the title already.
   public let saved: Bool
+  /// What the search told of it; nil when the site gave nothing but the id.
+  public let facts: TitleIDFacts?
 
-  public init(source: String, value: String, url: URL?, byName: Bool, via: String, saved: Bool) {
+  public init(source: String, value: String, url: URL?, byName: Bool, via: String, saved: Bool, facts: TitleIDFacts? = nil) {
     self.source = source
     self.value = value
     self.url = url
     self.byName = byName
     self.via = via
     self.saved = saved
+    self.facts = facts
+  }
+
+  /// The answer of `/find`. Exported for tests.
+  static func list(_ data: Data) throws -> [WorkerFoundID] {
+    let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+    let title = object["title"] as? [String: Any] ?? [:]
+    return (object["found"] as? [[String: Any]] ?? []).compactMap { row in
+      guard let source = row["source"] as? String, !source.isEmpty else { return nil }
+      let value: String
+      switch row["value"] {
+      case let string as String where !string.isEmpty: value = string
+      case let number as NSNumber: value = number.stringValue
+      default: return nil
+      }
+      return WorkerFoundID(source: source, value: value, url: (row["url"] as? String).flatMap(URL.init(string:)),
+                           byName: row["by"] as? String == "name", via: row["via"] as? String ?? "",
+                           saved: row["saved"] as? Bool ?? false, facts: TitleIDFacts(row: row, title: title))
+    }
   }
 }
 
@@ -653,19 +674,7 @@ public struct WorkerImageAdminClient: Sendable {
   /// name is for a person to confirm.
   public func findIDs(kinopubID: Int) async throws -> [WorkerFoundID] {
     let data = try await postData(path: "admin/kinopub/\(kinopubID)/find")
-    let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
-    return (object["found"] as? [[String: Any]] ?? []).compactMap { row in
-      guard let source = row["source"] as? String, !source.isEmpty else { return nil }
-      let value: String
-      switch row["value"] {
-      case let string as String where !string.isEmpty: value = string
-      case let number as NSNumber: value = number.stringValue
-      default: return nil
-      }
-      return WorkerFoundID(source: source, value: value, url: (row["url"] as? String).flatMap(URL.init(string:)),
-                           byName: row["by"] as? String == "name", via: row["via"] as? String ?? "",
-                           saved: row["saved"] as? Bool ?? false)
-    }
+    return try WorkerFoundID.list(data)
   }
 
   /// The title's texts, the sources' and the hand-written ones.
