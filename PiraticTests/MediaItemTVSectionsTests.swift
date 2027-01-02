@@ -357,7 +357,10 @@ final class MediaItemTVSectionsTests: XCTestCase {
   }
 
   func testWithNoSummaryTheCountIsWhatWeHold() throws {
-    let card = try XCTUnwrap(MediaItemTVSections.reviewsCard(input { $0.metadata.reviewsSummary = nil }))
+    let card = try XCTUnwrap(MediaItemTVSections.reviewsCard(input {
+      $0.metadata.reviewsSummary = nil
+      $0.metadata.reviewTotals = [:]
+    }))
     XCTAssertEqual(card.count, "3")
     XCTAssertEqual(card.tones, .init(positive: "1", negative: "1", neutral: "1"), "tallied from the reviews' own tones")
     XCTAssertNil(MediaItemTVSections.reviewsCard(input {
