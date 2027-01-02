@@ -33,6 +33,25 @@ public extension View {
   func pageColorScheme() -> some View {
     modifier(PageColorSchemeRestore())
   }
+
+  /// A sheet's own ground, in the scheme its content is drawn in. A bare
+  /// `presentationBackground(color)` is drawn by the sheet, outside `pageColorScheme()`, in the
+  /// presenter's scheme: over the dark title page the review's black text stood on a dark
+  /// ground in Light (Sasha, 2027-01-01).
+  func sheetGround(_ color: Color) -> some View {
+    modifier(SheetGround(color: color))
+  }
+}
+
+private struct SheetGround: ViewModifier {
+  let color: Color
+  @Environment(\.colorScheme) private var colorScheme
+
+  func body(content: Content) -> some View {
+    content.presentationBackground {
+      color.environment(\.colorScheme, colorScheme)
+    }
+  }
 }
 
 private struct PageColorSchemeRestore: ViewModifier {

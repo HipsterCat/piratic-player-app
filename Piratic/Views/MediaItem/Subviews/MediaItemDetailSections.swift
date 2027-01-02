@@ -2041,8 +2041,18 @@ struct CastAvatarView: View {
 
   @MainActor
   private func fetchPortrait(_ url: URL) async -> FetchOutcome {
+    let first = await askPortrait(url)
+    guard first == .failed else { return first }
+    // Once more: on a slow network a whole rail timed out together and stayed initials.
+    try? await Task.sleep(for: .seconds(1))
+    return Task.isCancelled ? .cancelled : await askPortrait(url)
+  }
+
+  @MainActor
+  private func askPortrait(_ url: URL) async -> FetchOutcome {
     do {
-      let (data, response) = try await URLSession.shared.data(from: url)
+      // As long as the other pictures wait (`Artwork.pipeline`), not the session's 60 s.
+      let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 15))
       guard !Task.isCancelled else { return .cancelled }
       if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
         return http.statusCode == 404 ? .missing : .failed
@@ -4294,7 +4304,8 @@ struct MediaItemRatingsCard: View {
   /// four differently-indented lines.
   private func tableRow(_ score: RatingSources.Score) -> some View {
     HStack(spacing: 8) {
-      ScoreValueText(score.display, font: ScoreValueTypography.runningText)
+      ScoreValueText(score.display, font: ScoreValueTypography.runningText,
+                     scale: score.value == nil ? nil : score.logo.unusualScale)
         .foregroundStyle(score.drawsFaint ? Color.Piratic.subtitle : Color.Piratic.text)
         .frame(width: Self.valueColumn, alignment: .leading)
 
@@ -4334,7 +4345,8 @@ struct MediaItemRatingsCard: View {
           .font(TypeScale.detailBody)
           .foregroundStyle(.secondary)
       } else {
-        ScoreValueText(score.display, font: ScoreValueTypography.runningText)
+        ScoreValueText(score.display, font: ScoreValueTypography.runningText,
+                     scale: score.value == nil ? nil : score.logo.unusualScale)
           .foregroundStyle(score.drawsFaint ? Color.Piratic.subtitle : Color.Piratic.text)
       }
       if let votes = score.votesCompact {

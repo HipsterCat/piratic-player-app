@@ -45,4 +45,37 @@ final class TMDBReleasesTests: XCTestCase {
     XCTAssertEqual(film.releaseDate(in: "CA"), day("2027-03-31"), "a festival is no release")
     XCTAssertEqual(film.releaseDate(in: "DE"), day("2027-03-31"), "nor is a return to cinemas")
   }
+
+  /// TMDB says «Released» from the first festival on, and the page offered «Смотреть».
+  func testAFilmShownAtFestivalsAloneIsNotOut() {
+    func day(_ text: String) -> Date { TMDBSource.parseDate(text) ?? .distantPast }
+    let now = day("2027-01-02")
+    var film = TitleMetadata()
+    XCTAssertFalse(film.isFestivalOnly(now: now), "no dates at all")
+    let toronto = TitleRelease(country: "CA", kind: .premiere, date: day("2026-09-12"))
+    let cinemas = TitleRelease(country: "FR", kind: .theatrical, date: day("2027-03-31"))
+    film.releases = [toronto, cinemas]
+    XCTAssertTrue(film.isFestivalOnly(now: now))
+    XCTAssertFalse(film.isFestivalOnly(now: day("2027-03-31")), "in cinemas somewhere")
+    XCTAssertFalse(film.isFestivalOnly(now: day("2026-09-01")), "not shown anywhere yet")
+    film.releases = [toronto]
+    XCTAssertTrue(film.isFestivalOnly(now: now), "no release announced")
+    XCTAssertFalse(film.isFestivalOnly(now: day("2028-01-02")), "an old one came out unrecorded")
+    film.releases = [toronto, TitleRelease(country: "US", kind: .digital, date: day("2026-12-01")), cinemas]
+    XCTAssertFalse(film.isFestivalOnly(now: now))
+  }
+
+  func testAServiceHasTheFilmItself() {
+    let page = URL(string: "https://example.com/film")
+    func offer(_ kinds: [WatchOffer.Kind], _ url: URL?) -> WatchOffer {
+      WatchOffer(provider: WatchProvider(id: "x", name: "x"), kinds: kinds, countries: [], url: url)
+    }
+    XCTAssertTrue(offer([.rent], page).isOnService)
+    XCTAssertFalse(offer([.rent], nil).isOnService)
+    XCTAssertFalse(offer([.site], page).isOnService)
+    XCTAssertFalse(offer([.search], page).isOnService)
+    var search = offer([.flatrate], page)
+    search.isSearchLink = true
+    XCTAssertFalse(search.isOnService)
+  }
 }

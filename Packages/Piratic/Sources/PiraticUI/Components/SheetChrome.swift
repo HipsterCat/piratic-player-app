@@ -77,8 +77,17 @@ public extension View {
   /// own — the system bottom bar showed only the first `.confirmationAction` item and
   /// never a `.cancellationAction` one (macOS 27.2, 2026-11-05, with or without a role
   /// or a group). Esc and Return work there through keyboard shortcuts.
-  @ViewBuilder
   func sheetCloseAndSave<Close: View, Save: View>(
+    @ViewBuilder close: () -> Close,
+    @ViewBuilder save: () -> Save
+  ) -> some View {
+    sheetCloseAndSave(leading: { EmptyView() }, close: close, save: save)
+  }
+
+  /// `leading`: what the Mac's bar holds on its other side. iOS has its own bars for that.
+  @ViewBuilder
+  func sheetCloseAndSave<Leading: View, Close: View, Save: View>(
+    @ViewBuilder leading: () -> Leading,
     @ViewBuilder close: () -> Close,
     @ViewBuilder save: () -> Save
   ) -> some View {
@@ -92,10 +101,12 @@ public extension View {
 #elseif os(macOS)
     let close = close()
     let save = save()
+    let leading = leading()
     safeAreaInset(edge: .bottom, spacing: 0) {
       VStack(spacing: 0) {
         Divider()
         HStack(spacing: 12) {
+          leading
           Spacer()
           close.keyboardShortcut(.cancelAction)
           save.keyboardShortcut(.defaultAction)

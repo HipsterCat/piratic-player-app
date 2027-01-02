@@ -27,6 +27,8 @@ public enum ScoreValueTypography {
   public static let percentScale: CGFloat = 0.75
   /// The «/5» after a five-star score, on the digits' baseline.
   public static let unusualScaleSize: CGFloat = 0.55
+  /// The same in a line of text, where half the size would be too small to read.
+  public static let lineScaleSize: CGFloat = 0.75
 
   public static func rounded(size: CGFloat, weight: ScoreFont.Weight) -> ScoreFont {
     let base = ScoreFont.systemFont(ofSize: size, weight: weight)
@@ -69,11 +71,12 @@ public enum ScoreValueTypography {
 
   /// «2.8» and a smaller «/5» after it, each in its own ink.
   public static func nsAttributed(_ text: String, scale: String, font: ScoreFont,
+                                  size: CGFloat = unusualScaleSize,
                                   color: ScoreColor, scaleColor: ScoreColor) -> NSAttributedString {
     let result = NSMutableAttributedString(attributedString: nsAttributed(text, font: font))
     result.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: result.length))
     result.append(NSAttributedString(string: scale, attributes: [
-      .font: font.withSize(font.pointSize * unusualScaleSize), .foregroundColor: scaleColor
+      .font: font.withSize(font.pointSize * size), .foregroundColor: scaleColor
     ]))
     return result
   }

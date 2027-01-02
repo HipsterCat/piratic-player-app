@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "kind": "improved",
+  "platforms": ["mac"],
+  "ru": ["Просмотры Кинопаба при наведении подписаны так же, как оценки рядом"],
+  "en": ["Kinopub views are named on hover the same way as the scores beside them"]
+}

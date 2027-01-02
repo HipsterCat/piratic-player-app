@@ -1143,13 +1143,26 @@ public enum Artwork {
     }
   }
 
+  /// The pipeline decodes at the priority of whoever asked, and the system scales JPEGs in a few
+  /// places shared by the whole app: a picture warmed ahead at Utility held one while the
+  /// picture on screen waited for it (Xcode's «Hang Risk … waiting on a lower QoS thread» at
+  /// `ArtworkSRGB.render`, 2027-01-01; in a probe 8 draws of 20, none at equal priorities).
+  /// So a quiet ask is decoded at the same priority, and is last in the pipeline's own queues
+  /// instead: a picture on screen goes ahead of it there, and raises it when it is the same one.
+  private static func startedTask(_ request: ImageRequest) async -> ImageTask {
+    guard Task.currentPriority <= .utility else { return pipeline.imageTask(with: request) }
+    var quiet = request
+    quiet.priority = .low
+    return await Task.detached(priority: .userInitiated) { [quiet] in pipeline.imageTask(with: quiet) }.value
+  }
+
   private static func tracedResponse(_ url: URL, size: CGSize, mode: ResizeMode) async throws
     -> ImageResponse {
     let imageRequest = request(url, size: size, mode: mode)
     let pixels = pixelSize(forPoints: size, mode: mode)
     let interval = PerfSignpost.beginArtworkRequest(url: url, pixelSize: pixels)
     do {
-      let response = try await pipeline.imageTask(with: imageRequest).response
+      let response = try await startedTask(imageRequest).response
       interval.endArtwork(
         tier: cacheTier(response.cacheType),
         bytes: decodedByteCount(response.image),

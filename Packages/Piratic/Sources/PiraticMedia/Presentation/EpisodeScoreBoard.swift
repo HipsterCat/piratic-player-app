@@ -42,6 +42,28 @@ public struct EpisodeScoreBoard: Hashable, Sendable {
     }
   }
 
+  /// One point of the small chart's line.
+  public struct OverviewPoint: Hashable, Sendable {
+    /// Where it stands among `cells`: an episode's index, or the middle of a group's.
+    public let middle: Double
+    public let score: Double
+  }
+
+  /// The small chart's line: every episode, or averages of neighbours in a long series.
+  public struct Overview: Hashable, Sendable {
+    public let points: [OverviewPoint]
+    /// How many episodes in a row make a point; 1 is every episode by itself.
+    public let groupSize: Int
+    public var isAveraged: Bool { groupSize > 1 }
+    /// As `EpisodeScoreBoard.axisFloor`, for this line alone: an episode left out of it must
+    /// not squeeze it.
+    public var axisFloor: Double { EpisodeScoreBoard.axisFloor(points.map(\.score)) }
+  }
+
+  /// The most episodes the small chart draws one by one: about 5 pt each in a card of the rail.
+  public static let overviewLimit = 60
+  /// The most averages a longer series is drawn with: with 60 One Piece's 1180 were a zigzag.
+  public static let overviewGroups = 40
   /// Fewer rated episodes draw no line worth a card.
   public static let minimumEpisodes = 4
   /// A longer season (daily shows, long anime) reads in rows of ten, not in one column.
@@ -51,6 +73,8 @@ public struct EpisodeScoreBoard: Hashable, Sendable {
   public let average: EpisodeScore
   public let highest: Position?
   public let lowest: Position?
+  /// Worked out once: the card draws it again with every pass over the page.
+  public let overview: Overview
 
   /// - Parameter episodeCount: episodes out so far (`EpisodeHighlights.extremes`).
   /// Nil with too few rated episodes. Specials (season 0) are left out.
@@ -72,6 +96,29 @@ public struct EpisodeScoreBoard: Hashable, Sendable {
       episodeCount: episodeCount)
     highest = extremes.highest.flatMap { ids[$0] }
     lowest = extremes.lowest.flatMap { ids[$0] }
+    overview = Self.overview(of: cells.map(\.score))
+  }
+
+  /// A short series as it is. A longer one in even groups of neighbours, each the average by
+  /// votes: 165 episodes, let alone 1000, drew a comb (Sasha, 2027-01-02). The barely rated
+  /// are left out there (`EpisodeHighlights.minimumVotes`): a single vote of ten drew a tower
+  /// beside episodes with dozens. A group of none but those has no point, the line passes it.
+  static func overview(of scores: [EpisodeScore]) -> Overview {
+    guard scores.count > overviewLimit else {
+      return Overview(points: scores.enumerated().map { OverviewPoint(middle: Double($0.offset), score: $0.element.value) },
+                      groupSize: 1)
+    }
+    let size = (scores.count + overviewGroups - 1) / overviewGroups
+    // Where most episodes have hardly a vote (or nobody counts them), all speak.
+    let rated = scores.filter { $0.votes >= EpisodeHighlights.minimumVotes }.count
+    let minimum = rated * 2 >= scores.count ? EpisodeHighlights.minimumVotes : 0
+    let points = stride(from: 0, to: scores.count, by: size).compactMap { start -> OverviewPoint? in
+      let end = min(start + size, scores.count)
+      return EpisodeScore.average(scores[start..<end].filter { $0.votes >= minimum }).map {
+        OverviewPoint(middle: Double(start + end - 1) / 2, score: $0.value)
+      }
+    }
+    return Overview(points: points, groupSize: size)
   }
 
   private static func id(_ position: Position) -> String { "\(position.season)x\(position.episode)" }
@@ -98,7 +145,9 @@ public struct EpisodeScoreBoard: Hashable, Sendable {
 
   /// The least the chart's axis shows: a whole number under the lowest score, and never
   /// above 6, or a steady show's line would read as a mountain range.
-  public var axisFloor: Double {
-    min(max((cells.map(\.score.value).min() ?? 0).rounded(.down), 0), 6)
+  public var axisFloor: Double { Self.axisFloor(cells.map(\.score.value)) }
+
+  private static func axisFloor(_ scores: [Double]) -> Double {
+    min(max((scores.min() ?? 0).rounded(.down), 0), 6)
   }
 }
