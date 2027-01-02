@@ -3671,9 +3671,15 @@ final class MediaItemModel: PlaybackTitle {
     asking = asking.withDocument(held)
     self.identity = asking
     tmdb.linkedIMDb = tmdb.linkedIMDb ?? asking.imdb
+    // Shown at festivals alone: not out, whatever the list or TMDB's «Released» says, unless
+    // this page already found where to watch it.
+    let festivalOnly = tmdb.isFestivalOnly() && kinoPubCatalogID == nil
+      && watchOffers?.contains(where: \.isOnService) != true
     // The list's dating, when the page was opened from one, stands: no button swap.
-    let unreleased = ExternalTitle.releasedHints[external.itemID].map { !$0 }
-      ?? ExternalTitle.isUnreleased(tmdb, year: mediaItem.year)
+    let unreleased = festivalOnly || (ExternalTitle.releasedHints[external.itemID].map { !$0 }
+      ?? ExternalTitle.isUnreleased(tmdb, year: mediaItem.year))
+    // Festival films are seen, rated and reviewed: every source is asked about them.
+    let unrated = unreleased && !festivalOnly
     if isUnreleased != unreleased { isUnreleased = unreleased }
     // The viewer's own country's day, as «Релиз» has it, over the list's, which is the first anywhere.
     let ownDay = tmdb.releases.isEmpty ? nil : tmdb.releaseDate(in: ReleaseDates.country)
@@ -3683,7 +3689,7 @@ final class MediaItemModel: PlaybackTitle {
     // The other sources are asked next, unless the title is not out yet.
     var drawn = tmdb
     drawn.scoreStates.merge(metadataService.awaitedScores(
-      excluding: ExternalTitle.unaskedSources.union(unreleased ? ExternalTitle.unreleasedUnaskedSources : []).union([.tmdb])
+      excluding: ExternalTitle.unaskedSources.union(unrated ? ExternalTitle.unreleasedUnaskedSources : []).union([.tmdb])
     )) { mine, _ in mine }
     showExternalTitle(interim(drawn), external: external, imdb: asking.imdb)
     // TMDB's genres can make it anime (the page says «Аниме-сериал»): MAL, Simkl's anime
@@ -3707,6 +3713,10 @@ final class MediaItemModel: PlaybackTitle {
     // Only «Где смотреть» shows it, and a title not out yet has none.
     if !unreleased {
       trackPageTask { [weak self] in await self?.findOnKinoPub(external, generation: generation) }
+    } else if festivalOnly {
+      trackPageTask { [weak self] in
+        await self?.findFestivalFilm(tmdb, external: external, generation: generation)
+      }
     } else if kinoPubCatalogID != nil {
       kinoPubCatalogID = nil
     }
@@ -3730,7 +3740,7 @@ final class MediaItemModel: PlaybackTitle {
 
     let waiting = unreleased ? Task { [metadataService, asking] in await metadataService.waiting?.counts(for: asking) } : nil
     var skipped = ExternalTitle.unaskedSources
-    if unreleased { skipped.formUnion(ExternalTitle.unreleasedUnaskedSources) }
+    if unrated { skipped.formUnion(ExternalTitle.unreleasedUnaskedSources) }
     skipped.insert(.tmdb)
     // Each source drawn as it answers (the live ratings from the worker's KV in a fraction
     // of a second), not all of them once the slowest has (Sasha 2026-12-20).
@@ -3742,7 +3752,7 @@ final class MediaItemModel: PlaybackTitle {
         await self?.showExternalProgress(progress, external: external, imdb: imdb, generation: generation)
       }
     )
-    if unreleased, ExternalTitle.isRated(all, card: mediaItem), generation == metadataLoadGeneration {
+    if unrated, ExternalTitle.isRated(all, card: mediaItem), generation == metadataLoadGeneration {
       all = await metadataService.metadata(for: asking, only: ExternalTitle.ratedEarlySources,
                                            excluding: ExternalTitle.unaskedSources, base: all)
     }
@@ -3764,7 +3774,7 @@ final class MediaItemModel: PlaybackTitle {
     // does not ask its sources a second time (Sasha 2026-12-20: «повтор не нужен»).
     // Kinopoisk's reviews load when the ratings and reviews page opens. «Где смотреть» takes
     // Kinopoisk's own list with the id.
-    if !unreleased, (asking.kinopoisk ?? 0) <= 0, let kinopoisk = all.kinopoiskID, kinopoisk > 0 {
+    if !isUnreleased, (asking.kinopoisk ?? 0) <= 0, let kinopoisk = all.kinopoiskID, kinopoisk > 0 {
       asking = asking.withKinopoisk(kinopoisk)
       self.identity = asking
       let shown = all
@@ -3804,6 +3814,22 @@ final class MediaItemModel: PlaybackTitle {
     if found == nil { playback.kinoPubCopy = nil }
     // Play, the episodes' cards and «Где смотреть» all go by what it has.
     loadKinoPubCopy()
+  }
+
+  /// A film shown at festivals alone has no Play (Sasha, 2027-01-01, The Surgeon), unless
+  /// Кинопаб or a streaming service does have it: TMDB's dates lag behind some releases. What
+  /// a search by name finds proves nothing here.
+  private func findFestivalFilm(_ meta: TitleMetadata, external: ExternalTitle, generation: Int) async {
+    await findOnKinoPub(external, generation: generation)
+    guard generation == metadataLoadGeneration else { return }
+    if kinoPubCatalogID == nil {
+      guard let client = metadataService.whereToWatch, let identity,
+            let offers = await client.offers(watchQuery(meta, identity: identity, country: WhereToWatchPreferences.allCountries)),
+            generation == metadataLoadGeneration, offers.contains(where: \.isOnService) else { return }
+    }
+    isUnreleased = false
+    await loadWatchOffers(meta, generation: generation)
+    await loadSkipPreview(generation: generation)
   }
 
   /// The stand-in item takes what TMDB (and after it Kinopoisk) say: the overview, in English

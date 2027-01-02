@@ -35,6 +35,16 @@ public extension TitleMetadata {
     releases.filter { $0.country == country && $0.kind != .premiere && !$0.isRerelease }.map(\.date).min()
       ?? releaseDate
   }
+
+  /// Shown at festivals, in no cinema or service yet. TMDB calls such a film «Released» from
+  /// its first showing. One whose last premiere is over a year old with no date ahead came out
+  /// somewhere TMDB was not told of.
+  func isFestivalOnly(now: Date = Date()) -> Bool {
+    guard let shown = releases.filter({ $0.kind == .premiere && $0.date <= now }).map(\.date).max() else { return false }
+    let others = releases.filter { $0.kind != .premiere }
+    guard others.allSatisfy({ $0.date > now }) else { return false }
+    return !others.isEmpty || now.timeIntervalSince(shown) < 365 * 86_400
+  }
 }
 
 private extension TitleRelease {
