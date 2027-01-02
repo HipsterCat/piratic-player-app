@@ -982,7 +982,6 @@ private struct HeroUnderChrome: ViewModifier {
     content
 #if os(iOS)
       .preference(key: StatusBarOverDarkKey.self, value: isShown && showsArtworkUnderBar && (carriesTitle || topShade?.isBright != true))
-      .preference(key: BarTitleOverBannerKey.self, value: showsArtworkUnderBar)
       .onAppear { isShown = true }
       .onDisappear { isShown = false }
 #endif

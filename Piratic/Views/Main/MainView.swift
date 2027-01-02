@@ -1270,7 +1270,10 @@ private struct PageTitle: ViewModifier {
   let hasHero: Bool
 #if os(iOS)
   /// The banner is under the bar, dark under the title (`heroCarriesBarTitle`).
-  @State private var isOverBanner = false
+  /// Read from `heroPhase`, which the hero's geometry already writes: a bound
+  /// preference for the same Bool logged «tried to update multiple times per
+  /// frame» as a Home place came (iPhone, 2027-01-02).
+  private var isOverBanner: Bool { hasHero && heroPhase.isUnderBar }
   @State private var isNarrow = false
   /// iPad's top bar says only «Сервисы» while its sidebar is closed, and the tabs take the
   /// title's place in its middle: the page names itself at the leading end.
@@ -1303,6 +1306,11 @@ private struct PageTitle: ViewModifier {
 #else
     // The title is always set and only taken off the bar over the hero: a blank title
     // left an empty row for Home in the Back button's long-press menu (Sasha, 2026-11-30).
+#if os(iOS)
+    // Read here so this modifier re-runs when the banner leaves the bar: a toolbar
+    // builder does not always track `@Observable`.
+    let _ = isOverBanner
+#endif
     content
       .navigationTitle(Text(title))
       .toolbar(removing: isBlank || titleReplaced || namesService ? .title : nil)
@@ -1326,7 +1334,6 @@ private struct PageTitle: ViewModifier {
           ToolbarItem(placement: .principal) { barTitle() }
         }
       }
-      .onPreferenceChange(BarTitleOverBannerKey.self) { isOverBanner = $0 }
       .environment(\.heroCarriesBarTitle, drawsPushedTitle)
       .onGeometryChange(for: Bool.self) { $0.size.width < 800 } action: { isNarrow = $0 }
 #endif
