@@ -2,7 +2,7 @@
 //  FaultWitness.swift
 //  PiraticUI
 //
-//  Debug only: names the place of SwiftUI's and UIKit's nameless faults.
+//  Debug only: names the place of SwiftUI's nameless faults.
 //
 //  «glassEffect() tried to update multiple times per frame» and its kin say neither the view
 //  nor the page, and their stacks hold only system frames. This reads the app's own log every
@@ -85,11 +85,11 @@ public enum FaultWitness {
     }
   }
 
-  /// SwiftUI's and UIKit's own, never ours.
+  /// SwiftUI's own. Not UIKit's: the keyboard alone writes dozens as it opens.
   @concurrent
   private nonisolated static func faults(from start: Date, to end: Date) async -> [Fault] {
     guard let store = try? OSLogStore(scope: .currentProcessIdentifier) else { return [] }
-    let predicate = NSPredicate(format: "subsystem IN %@", ["com.apple.SwiftUI", "com.apple.UIKit"])
+    let predicate = NSPredicate(format: "subsystem == %@", "com.apple.SwiftUI")
     guard let entries = try? store.getEntries(at: store.position(date: start), matching: predicate) else { return [] }
     return entries.compactMap { entry in
       guard let entry = entry as? OSLogEntryLog, entry.date >= start, entry.date < end,
