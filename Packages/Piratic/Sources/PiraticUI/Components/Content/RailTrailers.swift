@@ -87,7 +87,7 @@ private struct RailTrailerObserver: ViewModifier {
       } action: { [state] _, index in
         state.settledIndex = index
       }
-      .onScrollVisibilityChange(threshold: 0.7) { [state] visible in
+      .onScrollVisibility(threshold: 0.7) { [state] visible in
         state.isVisible = visible
       }
       .background { RailTrailerDriver(cards: cards, state: state) }

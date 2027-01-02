@@ -109,9 +109,8 @@ struct SettingsRootView: View {
     } detail: {
       NavigationStack(path: $history.path) {
         macDetailRoot
-          // Beside the root, with no inputs: on the root itself every pass of this body (the
-          // profile and the avatar arriving as the window comes back at launch) registered the
-          // pages again, and SwiftUI logged «Update NavigationRequestObserver tried to update
+          // Beside the root, with no inputs: on the root itself every pass of this body
+          // as the window came back at launch registered the pages again, and SwiftUI logged «Update NavigationRequestObserver tried to update
           // multiple times per frame» (2027-01-02). As `RouteStack` does.
           .background { SettingsRouteRegistry() }
       }

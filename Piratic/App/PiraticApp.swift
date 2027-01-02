@@ -115,6 +115,9 @@ struct PiraticApp: App {
     // Before anything reads a flag: the launch-time ones are pinned here for the session.
     MainActor.assumeIsolated {
       FeatureFlag.applyAtLaunch()
+#if DEBUG
+      FaultWitness.start()
+#endif
 #if os(iOS) || os(visionOS)
       // Title pages of the cards on screen, warmed when the scroll stops.
       TitlePagePrefetch.install()

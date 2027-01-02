@@ -1032,12 +1032,12 @@ private struct FootInView: ViewModifier {
 
   func body(content: Content) -> some View {
 #if os(tvOS)
-    content.onScrollVisibilityChange(threshold: 0.01) { report($0) }
+    content.onScrollVisibility(threshold: 0.01) { report($0) }
 #elseif os(iOS)
     if #available(iOS 27, *) {
       lazy(content)
     } else {
-      content.onScrollVisibilityChange(threshold: 0.01) { report($0) }
+      content.onScrollVisibility(threshold: 0.01) { report($0) }
     }
 #else
     lazy(content)

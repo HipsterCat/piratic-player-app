@@ -121,7 +121,7 @@ final class TVScreenSaverViewController: UIViewController {
       let slide = queue.removeFirst()
       queue.append(slide)
       guard slide.id != current.slide.id else { continue }
-      if let loaded = await TVScreenSaverPicture.load(slide) { return loaded }
+      if let loaded = await TVScreenSaverPicture.load(slide, filling: view.bounds.size) { return loaded }
       if Task.isCancelled { return nil }
     }
     return nil
