@@ -64,12 +64,27 @@ final class MediaItemHeroActionAvailabilityTests: XCTestCase {
     XCTAssertEqual(WatchServiceMark.artworkName(id: "collaps", name: "Collaps", viaLampac: true),
                    WatchServiceMark.lampacArtwork)
     for (name, expected) in [
-      ("VK Видео", "vkvideo"), ("Rutube", "rutube"), ("RuDub", "rudub"), ("Filmix", "filmix"),
+      ("Rutube", "rutube"), ("RuDub", "rudub"), ("Filmix", "filmix"),
       ("Kinogo", "kinogo"), ("Rezka", "hdrezka"), ("Zetflix", "zetflix"), ("LostFilm", "lostfilm"),
       ("AniLiberty", "anilibria"), ("AniDub", "anidub"), ("RHS", "redheadsound"),
     ] {
       XCTAssertEqual(WatchServiceMark.artworkName(id: "100", name: name, viaLampac: true), expected, name)
     }
+#if os(tvOS)
+    XCTAssertEqual(WatchServiceMark.artworkName(id: "vkvideo", name: "VK Видео", viaLampac: true), "vkvideo")
+    XCTAssertEqual(WatchServiceMark.artworkName(id: "101", name: "FuboTV"), "app-tvos-fubo")
+#else
+    XCTAssertEqual(WatchServiceMark.artworkName(id: "vkvideo", name: "VK Видео", viaLampac: true), "app-ios-vk-video")
+    for (name, asset) in [
+      ("Animation Digital Network", "animation-digital-network"), ("AMC+", "amc-plus"),
+      ("FOD Channel", "fod"), ("The Roku Channel", "roku"), ("FuboTV", "fubotv"),
+      ("Bilibili International", "bilibili-world"), ("Bilibili (Китай)", "bilibili"),
+      ("Первый канал", "1tv"), ("Кино1ТВ", "kino-1tv"), ("СТС", "sts"),
+    ] {
+      XCTAssertEqual(WatchServiceMark.artworkName(id: "101", name: name), "app-ios-" + asset, name)
+    }
+    XCTAssertEqual(ServiceIDIcon.assetName(key: "rottentomatoes", name: "Rotten Tomatoes"), "app-ios-rotten")
+#endif
     let prime = WatchServiceMark.artworkName(id: "9", name: "Prime Video")
     XCTAssertEqual(prime, prefix + "primevideo")
     XCTAssertEqual(WatchServiceMark.artworkName(id: "10", name: "Amazon Video"), prime)
@@ -107,15 +122,30 @@ final class MediaItemHeroActionAvailabilityTests: XCTestCase {
                                   kinds: [.flatrate, .ads], countries: ["JP", "US"])
     let channel = WatchOffer(provider: WatchProvider(id: "250", name: "dAnime"),
                              kinds: [.flatrate], countries: ["JP"])
+    let amazonFree = WatchOffer(provider: WatchProvider(id: "251", name: "Amazon Prime Video Free"),
+                                kinds: [.ads], countries: ["US"])
+    let primeFree = WatchOffer(provider: WatchProvider(id: "252", name: "Prime Video Free"),
+                               kinds: [.free], countries: ["GB"])
+    let mx = WatchOffer(provider: WatchProvider(id: "253", name: "Amazon MX Player"),
+                        kinds: [.ads], countries: ["IN"])
+    let fubo = WatchOffer(provider: WatchProvider(id: "254", name: "fuboTV"),
+                          kinds: [.flatrate], countries: ["US"])
 
-    let offers = WhereToWatchPreferences.row([subscription, channel, rental], online: [:], onlineProviders: [])
-    XCTAssertEqual(offers.map(\.provider.name), ["Prime Video", "dAnime"])
+    let offers = WhereToWatchPreferences.row([amazonFree, subscription, channel, rental, primeFree, mx, fubo],
+                                             online: [:], onlineProviders: [])
+    XCTAssertEqual(offers.map(\.provider.name), ["Prime Video", "dAnime", "fuboTV"])
     XCTAssertEqual(offers.first?.id, "9")
-    XCTAssertEqual(offers.first?.kinds, [.flatrate, .ads, .rent])
-    XCTAssertEqual(offers.first?.countries, ["JP", "US"])
+    XCTAssertEqual(offers.first?.kinds, [.flatrate, .ads, .rent, .free])
+    XCTAssertEqual(offers.first?.countries, ["JP", "US", "GB", "IN"])
     XCTAssertEqual(offers.first?.price, "¥400")
     XCTAssertEqual(offers.first?.url, rentalURL)
     XCTAssertEqual(WhereToWatchPreferences.mergingBrands([rental]).first?.provider.name, "Prime Video")
+    XCTAssertEqual(WhereToWatchPreferences.mergingBrands([primeFree, mx]).map(\.provider.name), ["Prime Video"])
+    let primeMark = WatchServiceMark.artworkName(id: subscription.id, name: subscription.provider.name)
+    XCTAssertNotNil(primeMark)
+    for offer in [amazonFree, primeFree, mx] {
+      XCTAssertEqual(WatchServiceMark.artworkName(id: offer.id, name: offer.provider.name), primeMark)
+    }
   }
 
   func testAnotherServiceKeepsItsOwnLogo() {

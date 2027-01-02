@@ -125,24 +125,45 @@ public enum WatchServiceMark {
   public static func artworkName(id: String, name: String, viaLampac: Bool = false) -> String? {
     if id == "lampac" { return lampacArtwork }
     let fallback = assetName(id: id, name: name)
-    let aliases = [
-      "kinopoisk_big_colorful": "kinopoisk", "youtube-play": "youtube",
-      "rakutenviki": "viki", "vijutv": "viju", "триколор": "tricolor",
-    ]
-    for candidate in [key(name), fallback ?? "", key(id)] where !candidate.isEmpty {
-      if let artwork = appArtwork(named: aliases[candidate] ?? candidate) { return artwork }
+    // A plus is part of the app brand: AMC and AMC+ have different icons.
+    let nameKey = key(name.replacingOccurrences(of: "+", with: "plus"))
+    let idKey = key(id.replacingOccurrences(of: "+", with: "plus"))
+    for candidate in [nameKey, fallback ?? "", idKey] where !candidate.isEmpty {
+      if let artwork = appArtwork(named: candidate) { return artwork }
     }
     return fallback ?? (viaLampac ? lampacArtwork : nil)
   }
 
   public static func appArtwork(named key: String) -> String? {
+    let canonical = appKeys[key] ?? key
 #if os(tvOS)
-    let name = "app-tvos-\(key)"
+    let name = "app-tvos-\(canonical)"
 #else
-    let name = "app-ios-\(key)"
+    let name = "app-ios-\(squareAppKeys[canonical] ?? canonical)"
 #endif
     return hasAsset(name) ? name : nil
   }
+
+  private static let appKeys: [String: String] = [
+    "kinopoisk_big_colorful": "kinopoisk", "youtube-play": "youtube",
+    "rakutenviki": "viki", "vijutv": "viju", "триколор": "tricolor", "fubotv": "fubo",
+    "amcplus": "amc-plus", "animationdigitalnetwork": "animation-digital-network",
+    "bilibiliworld": "bilibili-world", "bilibiliinternational": "bilibili-world",
+    "canalvod": "canal-vod", "thecriterionchannel": "criterion", "criterionchannel": "criterion",
+    "discoveryplus": "discovery-plus", "fandangostream": "fandango-stream",
+    "fodchannel": "fod", "hallmarkplus": "hallmark-plus", "mgmplus": "mgm-plus",
+    "kino1tv": "kino-1tv", "кино1тв": "kino-1tv", "кино1твпервыйканал": "kino-1tv",
+    "molotovtv": "molotov-tv", "therokuchannel": "roku", "rokuchannel": "roku",
+    "sfrplay": "sfr-play", "shahidvip": "shahid",
+  ]
+
+#if !os(tvOS)
+  private static let squareAppKeys: [String: String] = [
+    "fubo": "fubotv", "fandango": "fandango-stream",
+    "rakutentv": "rakuten-tv", "vkvideo": "vk-video",
+    "watch-1tv": "1tv", "watch-ctc": "sts", "yandex-watch": "yandex",
+  ]
+#endif
 
   public static func isAppArtwork(_ name: String) -> Bool {
     name.hasPrefix("app-ios-") || isWideAppArtwork(name)
@@ -209,6 +230,7 @@ public enum WatchServiceMark {
     "tvigle": "tvigle", "первыйканал": "watch-1tv", "нтв": "watch-ntv", "стс": "watch-ctc", "yummyanime": "yummyanime",
     "appletv": "appletv", "appletvplus": "appletv", "appletvstore": "appletv",
     "amazonprimevideo": "primevideo", "primevideo": "primevideo", "amazonvideo": "primevideo",
+    "amazonprimevideofree": "primevideo", "primevideofree": "primevideo", "amazonmxplayer": "primevideo",
     "disney": "disneyplus", "disneyplus": "disneyplus", "hbomax": "hbomax", "max": "hbomax",
     "hulu": "hulu", "paramount": "paramountplus", "paramountplus": "paramountplus",
     "peacock": "peacock", "peacockpremium": "peacock", "tubi": "tubi", "tubitv": "tubi",
@@ -305,6 +327,7 @@ public struct ServiceIDIcon: View {
     case "imdb_big_color": "imdb"
     case "kinopoisk_big_colorful": "kinopoisk"
     case "myshows_tv": "myshows"
+    case "rotten_tomatoes_critics_big_color": "rotten"
     case "checkmark_csm": "commonsensemedia"
     case "youtube-play": "youtube"
     default: mark
