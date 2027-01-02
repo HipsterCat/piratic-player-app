@@ -3593,6 +3593,11 @@ private struct MacTitlePageToolbar: ViewModifier {
   func body(content: Content) -> some View {
     let past = phase.isHeroPastToolbar
     let isGlassDark = phase.isToolbarGlassDark
+    // The name for the window's Back / Forward menus. Filed here, not in
+    // `onChange`: reopening a title settled the name more than twice in one
+    // frame, and SwiftUI dropped that change («onChange(of: String)», Mac,
+    // 2027-01-02). `remember` writes a dictionary nothing observes.
+    let _ = navigationState.macHistory.remember(title: title, for: itemID)
     content
       // No `toolbarColorScheme`: it draws white glyphs and leaves the glass light,
       // unreadable (Sasha, 2026-11-29), and its flip rebuilt the toolbar's items (~25 ms).
@@ -3613,10 +3618,6 @@ private struct MacTitlePageToolbar: ViewModifier {
       .background {
         MacDarkToolbarGlass(isOn: isGlassDark) { phase.toolbarGlassStaysSystem = true }
           .accessibilityHidden(true)
-      }
-      // The name for the window's Back / Forward menus.
-      .onChange(of: title, initial: true) {
-        navigationState.macHistory.remember(title: title, for: itemID)
       }
   }
 }
