@@ -218,7 +218,8 @@ struct CatalogHub: Hashable, Sendable {
     let from = filter.yearFrom ?? filter.years?.from
     let to = filter.yearTo ?? filter.years?.to
     if from != nil || to != nil {
-      guard let year = title.year, (from ?? .min) <= year, year <= (to ?? .max) else { return false }
+      guard let year = title.year ?? title.releaseDay.flatMap({ Int($0.prefix(4)) }),
+            (from ?? .min) <= year, year <= (to ?? .max) else { return false }
     }
     let genres = (filter.genreIDs + (filter.genreID.map { [$0] } ?? []))
       .compactMap { GenreVocabulary.kinopub(id: $0, title: nil, domain: .video)?.id }
