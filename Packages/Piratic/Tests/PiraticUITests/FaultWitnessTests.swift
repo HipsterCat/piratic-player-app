@@ -29,7 +29,7 @@ final class FaultWitnessTests: XCTestCase {
       readings: [.init(date: start.addingTimeInterval(5), text: "old"),
                  .init(date: start.addingTimeInterval(10.01), text: "Card.swift:1 left the view")])
     XCTAssertEqual(report, """
-    1 × onScrollVisibility action tried at 00:16:50.000
+    1 × onScrollVisibility action tried at \(FaultWitness.clock(start.addingTimeInterval(10)))
       0.10 s before: left Route.item
       10.00 s before: tab home
       same moment: Card.swift:1 left the view

@@ -73,8 +73,9 @@ public enum FaultWitness {
   private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Piratic", category: "Witness")
   /// After a step: the burst it caused is in the log by then.
   private static let delay: Duration = .seconds(3)
-  /// Reading the log back costs the app's own time, so no more often than this.
-  private static let pause: TimeInterval = 10
+  /// No more often than this: one look costs the system's log service about a second of CPU
+  /// (measured 2027-01-02), though the app itself only waits for it.
+  private static let pause: TimeInterval = 30
   private static var isOn = false
   private static var look: Task<Void, Never>?
   private static var since = Date.now
@@ -139,7 +140,7 @@ public enum FaultWitness {
 
   nonisolated static func report(_ burst: [Fault], places: [AppTrail.Step], readings: [AppTrail.Step]) -> String {
     guard let first = burst.first, let last = burst.last else { return "" }
-    var lines = ["\(burst.count) × \(first.text.prefix(120)) at \(first.date.formatted(.iso8601.time(includingFractionalSeconds: true)))"]
+    var lines = ["\(burst.count) × \(first.text.prefix(120)) at \(clock(first.date))"]
     let steps = places.filter { $0.date <= last.date }.suffix(4).reversed()
     lines += steps.map { "\(ago($0.date, before: first.date)) \($0.text)" }
     if steps.isEmpty { lines.append("no page noted before it") }
@@ -148,6 +149,12 @@ public enum FaultWitness {
       .suffix(30)
       .map { "same moment: \($0.text)" }
     return lines.joined(separator: "\n  ")
+  }
+
+  /// The viewer's own clock, as the console beside it shows.
+  nonisolated static func clock(_ date: Date) -> String {
+    date.formatted(.verbatim("\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits).\(secondFraction: .fractional(3))",
+                             timeZone: .current, calendar: Calendar(identifier: .gregorian)))
   }
 
   private nonisolated static func ago(_ date: Date, before fault: Date) -> String {

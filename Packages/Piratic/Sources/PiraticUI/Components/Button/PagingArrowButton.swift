@@ -187,10 +187,11 @@ private struct HorizontalPagingArrows: ViewModifier {
 
   func body(content: Content) -> some View {
     faded(tracked(content))
-      .onScrollReading(for: RailEdges.self) { geo in
+      // Settled: a rail's first layouts change its ends several times in one frame.
+      .onSettledScroll(for: RailEdges.self) { geo in
         geometry.value = geo
         return RailEdges(geo)
-      } action: { _, new in
+      } action: { new in
         edges = new
       }
       .overlay { arrows }
