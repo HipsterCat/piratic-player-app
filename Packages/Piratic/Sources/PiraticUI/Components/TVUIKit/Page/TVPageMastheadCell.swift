@@ -231,9 +231,9 @@ final class TVPageMastheadCell: UICollectionViewCell {
     // A list's name can be a sentence: it takes a second line. A person's shrinks to keep one.
     nameLabel.numberOfLines = isPerson ? 1 : 2
     nameLabel.adjustsFontSizeToFitWidth = isPerson
-    logoRow.isHidden = header.companyLogoURL == nil
+    logoRow.isHidden = header.companyLogoURL == nil && header.companyLogoAsset == nil
     // The name stands under the logo, so the box stays bare until the logo is there.
-    logo.configure(url: header.companyLogoURL, name: "")
+    logo.configure(url: header.companyLogoURL, name: "", asset: header.companyLogoAsset)
     factsLabel.attributedText = header.facts.line(font: Self.lineFont, color: .secondaryLabel)
     factsLabel.accessibilityLabel = header.facts.spoken
     factsLabel.isHidden = header.facts.isEmpty

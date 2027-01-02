@@ -322,6 +322,7 @@ struct StreamingService: Identifiable, Hashable {
   var listsSeriesByProvider = false
   /// Votes a series needs, so that daily local shows nobody rated do not lead the list.
   var minimumVotes = 100
+  var headerPictureURL: URL?
 
   /// The 16:9 card in PiraticUI's `Media.xcassets/streaming`.
   var artwork: String { "streaming-\(id)" }
@@ -329,7 +330,8 @@ struct StreamingService: Identifiable, Hashable {
   static let all: [StreamingService] = [
     StreamingService(id: "netflix", name: "Netflix", networks: "213", provider: 8),
     StreamingService(id: "hbomax", name: "HBO Max", networks: "49%7C3186", provider: 1899),
-    StreamingService(id: "disneyplus", name: "Disney+", networks: "2739", provider: 337),
+    StreamingService(id: "disneyplus", name: "Disney+", networks: "2739", provider: 337,
+                     headerPictureURL: URL(string: "https://is1-ssl.mzstatic.com/image/thumb/Features123/v4/56/c8/d5/56c8d562-8010-f0c6-5fca-f7fdf63b1bd5/pr_source.png/2400x600fa.png")),
     StreamingService(id: "primevideo", name: "Prime Video", networks: "1024", provider: 9),
     StreamingService(id: "appletv", name: "Apple TV", networks: "2552", provider: 350),
     StreamingService(id: "hulu", name: "Hulu", networks: "453", provider: 15),
@@ -360,6 +362,18 @@ struct StreamingService: Identifiable, Hashable {
       return networks.map { "discover/tv?with_networks=\($0)&\(scripted)" }
     default:
       return nil
+    }
+  }
+
+  func recentPaths(days: Int, today: Date = Date()) -> [String] {
+    let lower = HomeCatalog.guestDay(today.addingTimeInterval(-Double(days) * 86_400))
+    let upper = HomeCatalog.guestDay(today)
+    return [MediaType.movie, .serial].compactMap { type in
+      let day = type == .movie ? "primary_release_date" : "first_air_date"
+      return path(for: type).map {
+        $0.replacingOccurrences(of: "sort_by=popularity.desc", with: "sort_by=\(day).desc")
+          + "&\(day).gte=\(lower)&\(day).lte=\(upper)"
+      }
     }
   }
 
