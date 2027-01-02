@@ -127,9 +127,11 @@ struct CatalogHubView: View {
   private func pictureHeader(_ picture: URL) -> some View {
     PagePictureHeader(name: hub.name, pictureURL: picture, width: width, inset: inset, topInset: topInset,
                       nameBottom: $textBottom) {
-      if let logoURL, missingLogo != logoURL {
+      if let logoURL {
         CompanyLogo(company: ProductionCompany(name: hub.name, logoURL: logoURL), ink: .white,
-                    onMissing: { missingLogo = logoURL })
+                    namesMissing: false)
+          // Thin letters over a motley picture.
+          .shadow(color: .black.opacity(0.45), radius: 10)
       }
     } lines: {
       if isWide && !typeSize.isAccessibilitySize {
@@ -161,7 +163,7 @@ struct CatalogHubView: View {
     VStack(alignment: .leading, spacing: Self.spacing) {
       CompanyLogo(company: ProductionCompany(name: hub.name, logoURL: logoURL),
                   nameFont: .title.weight(.bold), namesWhileLoading: true,
-                  onMissing: { missingLogo = logoURL })
+                  onLoaded: { missingLogo = $0 ? nil : logoURL })
         .frame(maxWidth: width * (isWide ? 0.3 : 0.6))
         .padding(.vertical, isWide ? 28 : 20)
         .frame(maxWidth: .infinity)
