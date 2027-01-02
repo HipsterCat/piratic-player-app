@@ -995,6 +995,8 @@ private struct FittedReviewSheet: ViewModifier {
 
   func body(content: Content) -> some View {
     content
+      // On iPhone the sheet is the page one either way.
+      .environment(\.infoPopupReportsHeight, UIDevice.current.userInterfaceIdiom != .phone)
       .onPreferenceChange(InfoPopupContentHeightKey.self) { height = $0 }
       .presentationSizing(FittedPageSizing(contentHeight: height))
   }

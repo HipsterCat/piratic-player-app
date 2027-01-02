@@ -139,16 +139,19 @@ extension View {
 }
 
 extension View {
-  /// Debug: «Page on screen: …» in the log (category `viewCycle`) when a pushed page appears.
+  /// Debug: «Page on screen: …» in the log (category `viewCycle`) when a pushed page appears,
+  /// and a step for `FaultWitness` as it comes and goes.
   /// SwiftUI's navigation faults («Only root-level navigation destinations…», «Update
   /// Navigation…») name neither the page nor the window; the line beside them does. The
   /// route's case alone, without the title in it.
   func logsPage(_ route: some Hashable) -> some View {
 #if DEBUG
-    onAppear {
-      let name = Mirror(reflecting: route).children.first?.label ?? "\(route)"
-      Logger.viewCycle.debug("Page on screen: \(type(of: route), privacy: .public).\(name, privacy: .public)")
+    let name = AppTrail.name(of: route)
+    return onAppear {
+      Logger.viewCycle.debug("Page on screen: \(name, privacy: .public)")
+      AppTrail.place("\(name) came")
     }
+    .onDisappear { AppTrail.place("\(name) left") }
 #else
     self
 #endif

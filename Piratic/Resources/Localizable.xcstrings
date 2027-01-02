@@ -32608,6 +32608,38 @@
         }
       }
     },
+    "PageArt_Picture" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Header Picture"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Картинка в шапке"
+          }
+        }
+      }
+    },
+    "PageArt_RemovePicture" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрать"
+          }
+        }
+      }
+    },
     "Pictures" : {
       "localizations" : {
         "ru" : {
@@ -44237,6 +44269,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Загружено раньше премьеры"
+          }
+        }
+      }
+    },
+    "TitleFind_Card" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The service itself ties it to this title"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сам сервис относит это сюда"
           }
         }
       }

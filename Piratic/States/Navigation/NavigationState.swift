@@ -31,6 +31,9 @@ struct PendingSearch: Equatable {
 final class NavigationState {
   var selectedTab: NavigationTabs = .home {
     didSet {
+#if DEBUG
+      if selectedTab != oldValue { AppTrail.place("\(AppTrail.name(of: selectedTab)) chosen") }
+#endif
 #if os(macOS)
       if selectedTab != oldValue { arrivingTab = selectedTab }
 #endif

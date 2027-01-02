@@ -54,21 +54,31 @@ struct FollowTopicButton: View {
 /// menus with something to do in them (Sasha, 2026-12-23).
 struct GoToMenu: View {
   let links: [(name: String, url: URL)]
+  /// The admin's «Картинки». With something to do in it the menu is «…».
+  var onEditPictures: (() -> Void)?
   @Environment(\.openURL) private var openURL
 
   var body: some View {
     Menu {
+      if let onEditPictures {
+        Button("Pictures", systemImage: "photo.on.rectangle", action: onEditPictures)
+          .accessibilityIdentifier("piratic.page-art.open")
+      }
       Section("Go To") {
         ForEach(links, id: \.name) { link in
           Button(link.name) { openURL(link.url) }
         }
       }
     } label: {
-      Label("Go To", systemImage: "arrow.up.forward")
+      if onEditPictures == nil {
+        Label("Go To", systemImage: "arrow.up.forward")
+      } else {
+        Label("SectionMenuMore", systemImage: "ellipsis")
+      }
     }
 #if os(macOS)
     .menuIndicator(.hidden)
-    .help("Go To")
+    .help(onEditPictures == nil ? "Go To" : "SectionMenuMore")
 #endif
     .accessibilityIdentifier("piratic.go-to")
   }
@@ -121,7 +131,7 @@ struct FollowedTopicsRails: View {
           ForEach(companies) { topic in
             if let hub = topic.hub {
               NavigationLink(value: Route.hub(hub)) {
-                CompanyTile(company: ProductionCompany(name: topic.name, logoURL: topic.pictureURL,
+                CompanyTile(company: ProductionCompany(name: topic.name, logoURL: topic.pictureURL, tmdbID: topic.tmdbID,
                                                        studioID: topic.studioID),
                             isNetwork: topic.kind == .network)
               }

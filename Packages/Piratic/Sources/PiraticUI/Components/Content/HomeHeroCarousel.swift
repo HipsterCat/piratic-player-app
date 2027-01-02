@@ -471,7 +471,7 @@ public struct HomeHeroCarousel: View {
 #if os(macOS)
     .background(WindowSheetProbe(isWindowHeld: $isWindowHeld))
 #endif
-    .onScrollVisibilityChange(threshold: 0.5) { isVisibleInPage = $0 }
+    .onScrollVisibility(threshold: 0.5) { isVisibleInPage = $0 }
     .onAppear {
       isPresented = true
       snap()

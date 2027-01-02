@@ -6126,7 +6126,7 @@ struct MediaItemInfoColumns: View {
 
   /// With the time when the source knows the minute it airs (TVmaze), in the viewer's
   /// time zone: «7 декабря 2026, 05:00».
-  static func longDate(_ date: Date, withTime: Bool = false) -> String {
+  nonisolated static func longDate(_ date: Date, withTime: Bool = false) -> String {
     let locale = AppLanguage.lookupLocale
     let style = Date.FormatStyle.dateTime.day().month(.wide).year()
       .locale(withTime ? locale.systemClock : locale)
@@ -8012,7 +8012,8 @@ struct MediaItemSynopsisPopupContent: View {
     // Who it is on (a series' networks: Netflix, HBO) or who made it (a film's studios),
     // as TMDB names them (Sasha, 2026-12-06: the sheet should carry what we know).
     let all = TitleCompany.companies(metadata, isSeries: item.isEpisodic)
-    let companies = item.isEpisodic ? all.filter(\.isNetwork).map(\.company) : metadata.productionCompanies
+    let companies = (item.isEpisodic ? all.filter(\.isNetwork).map(\.company) : metadata.productionCompanies)
+      .map { $0.withChosenLogo(isNetwork: item.isEpisodic) }
     if !companies.isEmpty {
       let key = item.isEpisodic
         ? (companies.count == 1 ? "SeasonInfo_Network" : "SeasonInfo_Networks")
@@ -8025,7 +8026,7 @@ struct MediaItemSynopsisPopupContent: View {
     // Central, MTV Entertainment Studios, South Park Studios…; Sasha, 2026-12-07). A film's
     // are the row above already.
     if item.isEpisodic {
-      let studios = all.filter { !$0.isNetwork }.map(\.company)
+      let studios = all.filter { !$0.isNetwork }.map { $0.company.withChosenLogo(isNetwork: false) }
       if !studios.isEmpty {
         rows.append(Fact(studios.count == 1 ? "InfoSheet_Studio" : "Studios",
                          studios.map(\.name).joined(separator: ", "), companies: studios))
