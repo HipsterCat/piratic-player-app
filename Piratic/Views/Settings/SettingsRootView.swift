@@ -114,9 +114,6 @@ struct SettingsRootView: View {
           // multiple times per frame» (2027-01-02). As `RouteStack` does.
           .background { SettingsRouteRegistry() }
       }
-      // A stack per pane: one stack whose root changed under an open page emptied the new
-      // pane's path, and a link to its page landed on its root (2027-01-02).
-      .id(history.current.category)
       .background(MacFixedSidebar(width: Self.macSidebarWidth))
     }
     .environment(history)
