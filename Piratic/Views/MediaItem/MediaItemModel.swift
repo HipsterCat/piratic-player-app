@@ -4008,8 +4008,10 @@ final class MediaItemModel: PlaybackTitle {
             let service = catalog.service(found.source), service.isWatch else { continue }
       let name = service.watchName ?? service.name
       guard listed.insert(ServiceCatalog.nameKey(name)).inserted else { continue }
-      result.append(WatchOffer(provider: WatchProvider(id: service.key, name: name),
-                               kinds: [service.access == "free" ? .free : .flatrate], countries: ["RU"], url: url))
+      var offer = WatchOffer(provider: WatchProvider(id: service.key, name: name),
+                             kinds: [service.access == "free" ? .free : .flatrate], countries: ["RU"], url: url)
+      offer.isComing = isUnreleased
+      result.append(offer)
     }
     return result
     #endif
