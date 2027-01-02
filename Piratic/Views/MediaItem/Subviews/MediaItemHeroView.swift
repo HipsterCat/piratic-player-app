@@ -1955,6 +1955,25 @@ struct MediaItemHeroView: View {
     return pageHeight + pageBottomInset
   }
 
+  /// A screen wider than the picture, behind its switch (`FeatureFlags.wideHeroStyle`), as
+  /// the Home banner has it. Only while there is a picture: a poster hero stays as it is.
+  private var stage: WideHeroStage? { stage(width: heroBandSize.width) }
+
+  private func stage(width: CGFloat) -> WideHeroStage? {
+    guard FeatureFlags.wideHeroStyle != .cropped, !phoneHeroGrows, !padPortraitHero,
+          landscapeVariant == .standard, showsPicture || holdsPicturePlace,
+          isPhoneOnItsSide || (pageMargins?.coveredLeading ?? 0) < Self.sidebarOverlayThreshold else { return nil }
+    return WideHeroStage(width: width,
+                         screen: pageHeight > 0 ? pageHeight + pageBottomInset : WideHeroStage.lastScreen,
+                         isPhone: isPhoneOnItsSide)
+  }
+
+  /// The poster beside the words on that screen (`WideHeroStyle.wholeWithPoster`).
+  private var stagePoster: WideHeroPoster? {
+    guard FeatureFlags.wideHeroStyle == .wholeWithPoster, let stage, let url = heroPosterURL else { return nil }
+    return WideHeroPoster(url: url, size: stage.poster)
+  }
+
   /// Under the band's words. A phone on its side: the tab bar's and the home
   /// indicator's inset, which already holds the bar's own clearance, and a line's gap.
   private var bottomContentInset: CGFloat {
@@ -2019,7 +2038,7 @@ struct MediaItemHeroView: View {
         VStack(spacing: 0) {
         // At least the band's aspect, taller when the words need it — the poster hero
         // shows its whole synopsis, and nothing may run off the top (Sasha, 2026-11-08).
-        HeroBandLayout(aspect: resolvedBandAspect, minHeight: bandHeightOnItsSide) {
+        HeroBandLayout(aspect: resolvedBandAspect, minHeight: bandHeightOnItsSide ?? stage?.band.height) {
           // The picture runs under the toolbar; the title starts below it — in portrait,
           // low on the picture, with the rest of the words right under it.
           DetailStackBreak { content }
@@ -2813,25 +2832,44 @@ struct MediaItemHeroView: View {
     return Self.backdropCandidates(for: mediaItem, preferredBackdropURL: preferredBackdropURL)
   }
 
+  /// The whole still at the trailing side, on its own colour (`WideHeroStage`).
+  private func stagePicture(_ stage: WideHeroStage, height: CGFloat) -> some View {
+    WideHeroStagePicture(urls: backdropCandidates, stage: stage, height: height, gallery: pictureGallery,
+                         onLoaded: { noteBackdrop(loaded: true) },
+                         onFailed: { noteBackdrop(loaded: false) },
+                         onMissing: { noteBackdropMissing() },
+                         onGaveUp: { noteBackdropGivenUp() })
+      .id(localCacheEpoch)
+      .onChange(of: stage.picture, initial: true) { _, decode in TitleHeroDecode.size = decode }
+  }
+
 #if os(iOS) || os(visionOS)
+  private func wideDecodeSize(width: CGFloat) -> CGSize {
+    stage(width: width)?.picture ?? WideHeroPicture.decodeSize(width: width)
+  }
+
   /// The picture itself is in, not only expected.
   private func drawsWidePicture(width: CGFloat) -> Bool {
     if let backdropOutcome, backdropOutcome.key == backdropKey { return backdropOutcome.loaded }
     return FallbackRemoteImage.hasCachedImage(urls: backdropCandidates,
-                                              size: WideHeroPicture.decodeSize(width: width),
+                                              size: wideDecodeSize(width: width),
                                               resizeMode: .fillTop)
   }
 
   private func wideScrollingBackdrop(size: CGSize) -> some View {
     // `WideHeroPicture` is black until its picture is in: the wash stands there meanwhile.
     let isDrawn = drawsWidePicture(width: size.width)
+    let stage = stage(width: size.width)
     return ZStack(alignment: .top) {
       if !isDrawn {
         MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:), seed: openingColors)
         Color.black.opacity(!showsPicture && showsWash ? Self.posterWashDim : 0)
         Color.Piratic.posterHeroPlate.opacity(usesAdaptivePosterHero ? 1 : 0)
       }
-      if !backdropCandidates.isEmpty {
+      if !backdropCandidates.isEmpty, let stage {
+        stagePicture(stage, height: size.height)
+          .opacity(isDrawn ? 1 : 0)
+      } else if !backdropCandidates.isEmpty {
         WideHeroPicture(urls: backdropCandidates, width: size.width, height: size.height,
                         coveredLeading: pageMargins?.coveredLeading ?? 0,
                         gallery: pictureGallery,
@@ -2845,7 +2883,11 @@ struct MediaItemHeroView: View {
             TitleHeroDecode.size = decode
           }
       }
-      if let player = trailer.player, trailer.isReady, !trailer.isExpanded {
+      if let player = trailer.player, trailer.isReady, !trailer.isExpanded, let stage {
+        TrailerVideoLayer(player: player, onShowing: { [trailer] in trailer.noteFrameShown($0, of: player) })
+          .modifier(WideHeroStageMask(stage: stage, height: size.height))
+          .transition(.opacity)
+      } else if let player = trailer.player, trailer.isReady, !trailer.isExpanded {
         TrailerVideoLayer(player: player, coveredLeading: pageMargins?.leadingOverlay ?? 0,
                           onShowing: { [trailer] in trailer.noteFrameShown($0, of: player) })
           .allowsHitTesting(false)
@@ -2878,7 +2920,9 @@ struct MediaItemHeroView: View {
       : CGSize.zero
     ZStack {
       MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:), seed: openingColors)
-      if !backdropCandidates.isEmpty {
+      if !backdropCandidates.isEmpty, let stage {
+        stagePicture(stage, height: max(heroBandSize.height, stage.band.height))
+      } else if !backdropCandidates.isEmpty {
         FallbackRemoteImage(urls: backdropCandidates, contentMode: .fill, size: decode,
                             resizeMode: .fillTop, paintsFromMemory: true, fadesInFetched: true,
                             onLoaded: { noteBackdrop(loaded: true) },
@@ -2909,7 +2953,11 @@ struct MediaItemHeroView: View {
 
       // Kept while expanded: this view is the one AVKit took full screen, and shows its
       // «playing in full screen» placeholder meanwhile.
-      if let player = trailer.player, trailer.isReady {
+      if let player = trailer.player, trailer.isReady, let stage {
+        TrailerVideoLayer(player: player, onShowing: { [trailer] in trailer.noteFrameShown($0, of: player) })
+          .modifier(WideHeroStageMask(stage: stage, height: max(heroBandSize.height, stage.band.height)))
+          .transition(.opacity)
+      } else if let player = trailer.player, trailer.isReady {
         TrailerVideoLayer(player: player, onShowing: { [trailer] in trailer.noteFrameShown($0, of: player) })
           .allowsHitTesting(false)
           .transition(.opacity)
@@ -2930,10 +2978,15 @@ struct MediaItemHeroView: View {
   /// iPad takes the Mac's: fading into the page background went muddy grey in the light
   /// appearance, right under the white-on-glass buttons (Sasha, 2026-11-16) — the same
   /// fault the phone hero had, fixed there with a clean edge too.
+  @ViewBuilder
   private var scrollingScrim: some View {
-    ZStack {
-      HeroLegibilityTexture(tone: .black)
+    if stage != nil {
       bottomShade
+    } else {
+      ZStack {
+        HeroLegibilityTexture(tone: .black)
+        bottomShade
+      }
     }
   }
 
@@ -3365,10 +3418,24 @@ struct MediaItemHeroView: View {
   /// Title / logo at the top, synopsis and actions on the bottom — Yellowstone layout.
   @ViewBuilder
   private var standardContentBody: some View {
-    VStack(alignment: columnAlignment, spacing: 0) {
-      heroTitleRow
-      Spacer(minLength: 0)
-      heroBottomBlock
+    Group {
+#if os(tvOS)
+      standardColumn
+#else
+      if let stagePoster {
+        // One block beside the poster, the title over its details.
+        HStack(alignment: .bottom, spacing: WideHeroStage.posterGap) {
+          stagePoster
+          VStack(alignment: columnAlignment, spacing: 0) {
+            heroTitleRow
+            heroBottomBlock
+          }
+        }
+        .frame(maxHeight: .infinity, alignment: .bottom)
+      } else {
+        standardColumn
+      }
+#endif
     }
     // On the page margin every section under the hero starts at — clear of the iPad's
     // sidebar and the iPhone's notch (`PageMargins`), the sections' own inset elsewhere.
@@ -3378,6 +3445,14 @@ struct MediaItemHeroView: View {
     .pageMarginPadding(fallback: Self.horizontalInset)
     .padding(.bottom, bottomContentInset)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: centersColumn ? .top : .topLeading)
+  }
+
+  private var standardColumn: some View {
+    VStack(alignment: columnAlignment, spacing: 0) {
+      heroTitleRow
+      Spacer(minLength: 0)
+      heroBottomBlock
+    }
   }
 
   /// The people end level with the buttons, as the Apple TV app sets them. Their scores'
@@ -3861,7 +3936,7 @@ struct MediaItemHeroView: View {
 #if os(tvOS)
     false
 #else
-    guard isChromeOverArt, !usesAdaptivePosterHero else { return false }
+    guard isChromeOverArt, !usesAdaptivePosterHero, stage == nil else { return false }
     // The trailer, not the still, is under it while it plays: a light still left
     // «En nasjon i sjakk · Норвегия» black over the trailer's dark frames (Sasha,
     // 2026-12-09: «при воспроизведении ролика черные эти приколы белыми делать»).
@@ -4641,6 +4716,7 @@ struct MediaItemHeroView: View {
     let margins = pageMargins.map { $0.leading + $0.trailing } ?? 2 * Self.horizontalInset
     var available = heroBandSize.width - margins - Self.columnGutter
     if posterColumnReachesWords { available -= posterColumnWidth }
+    if let stagePoster { available -= stagePoster.size.width + WideHeroStage.posterGap }
     return available
   }
 

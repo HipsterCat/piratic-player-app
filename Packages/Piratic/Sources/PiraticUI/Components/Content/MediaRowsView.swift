@@ -323,6 +323,9 @@ public struct MediaRowsView: View {
   @Environment(\.dynamicTypeSize) private var typeSize
   @State private var containerWidth: CGFloat = 1920
   @State private var containerHeight: CGFloat = 0
+#if !os(tvOS)
+  @Environment(\.wideHeroStyle) private var wideHeroStyle
+#endif
   /// The bars' insets over the page: the hero's picture runs on under the top one.
   @State private var barInsets = EdgeInsets()
 #if os(macOS)
@@ -419,6 +422,9 @@ public struct MediaRowsView: View {
         if size.width > 0 { containerWidth = size.width }
         if size.height > 0 { containerHeight = size.height }
         barInsets = frame.insets
+#if !os(tvOS)
+        if size.height > 0 { WideHeroStage.lastScreen = size.height + frame.insets.top + frame.insets.bottom }
+#endif
 #if os(macOS)
         if size.width > 0, size.height > 0, frame.insets != EdgeInsets() { isPlaced = true }
 #endif
@@ -581,6 +587,7 @@ public struct MediaRowsView: View {
             isCompact: heroIsCompact,
             logoBasis: heroLogoBasis,
             showsWholePicture: heroShowsWholePicture,
+            stage: heroStage,
             onPlay: { onHeroPlay?($0) },
             onWarmPlay: onHeroWarmPlay,
             onDetails: { onHeroDetails?($0) },
@@ -698,7 +705,7 @@ public struct MediaRowsView: View {
   /// The phone's centred column: a compact width class (iOS), never on a Mac.
   private var heroIsCompact: Bool {
 #if os(iOS) || os(visionOS)
-    horizontalSizeClass == .compact
+    horizontalSizeClass == .compact && heroStage == nil
 #else
     false
 #endif
@@ -721,12 +728,27 @@ public struct MediaRowsView: View {
     // the safe width less the insets a second time (650 pt beside a 280 pt sidebar on a
     // 1210 pt iPad, not 930), and the banner came out 366 pt tall instead of 523.
     let column = pageMargins.map { width - $0.coveredLeading - $0.coveredTrailing }
+    if let heroStage {
+      return CGSize(width: width, height: max(heroStage.band.height - barInsets.top, 0))
+    }
     return CGSize(width: width,
                   height: HomeHeroCarousel.height(width: width, topBleed: barInsets.top,
                                                   screen: screen, isCompact: heroIsCompact,
                                                   contentWidth: column))
 #endif
   }
+
+#if !os(tvOS)
+  /// A screen wider than the picture (`WideHeroStage`), behind its switch. Not beside the
+  /// iPad's sidebar: what it covers is no room for words.
+  private var heroStage: WideHeroStage? {
+    guard wideHeroStyle != .cropped else { return nil }
+    let isPhone = WideHeroStage.isPhoneDevice
+    guard isPhone || (pageMargins?.coveredLeading ?? 0) < 40 else { return nil }
+    return WideHeroStage(width: containerWidth, screen: containerHeight + barInsets.top + barInsets.bottom,
+                         isPhone: isPhone)
+  }
+#endif
 
   /// The window's shorter side, which the iPad banner sizes its logo by
   /// (`HomeHeroCarousel.markBox`); nil elsewhere.

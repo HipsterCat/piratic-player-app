@@ -43,6 +43,7 @@ public struct HomeHeroCarousel: View {
   /// The window's shorter side, which the iPad sizes the wide logo by (`markBox`).
   private let logoBasis: CGFloat?
   private let showsWholePicture: Bool
+  private let stage: WideHeroStage?
   private let onPlay: (MediaCard) -> Void
   private let onWarmPlay: ((MediaCard) -> Void)?
   private let onDetails: (MediaCard) -> Void
@@ -56,6 +57,7 @@ public struct HomeHeroCarousel: View {
   @Binding private var shownIndex: Int
   @Environment(\.heroStepRequest) private var heroStepRequest
   @Environment(\.showsWiderPhoneHero) private var showsWiderPhoneHero
+  @Environment(\.wideHeroStyle) private var wideHeroStyle
   @Environment(\.heroPendingPlayID) private var pendingPlayID
   @State private var didWarmPlay = false
   /// The trailer that plays over the settled title's picture (`HeroVideoSource`).
@@ -144,6 +146,7 @@ public struct HomeHeroCarousel: View {
   ///   - isCompact: the phone's centred column instead of the leading one.
   ///   - logoBasis: the window's shorter side; the iPad's wide logo box is a share of it.
   ///   - showsWholePicture: the wide picture edge to edge (`WideHeroPicture`): an iPad in portrait.
+  ///   - stage: a screen wider than the picture: it stands whole at the trailing side (`WideHeroStage`).
   ///   - isActive: the page is the one on screen — its tab selected and nothing pushed
   ///     over it. A Mac keeps the page under a pushed one alive and "appeared".
   ///   - shownIndex: the title on screen, owned by the page, so back from a pushed page
@@ -155,6 +158,7 @@ public struct HomeHeroCarousel: View {
               isCompact: Bool,
               logoBasis: CGFloat? = nil,
               showsWholePicture: Bool = false,
+              stage: WideHeroStage? = nil,
               onPlay: @escaping (MediaCard) -> Void,
               onWarmPlay: ((MediaCard) -> Void)? = nil,
               onDetails: @escaping (MediaCard) -> Void,
@@ -169,6 +173,7 @@ public struct HomeHeroCarousel: View {
     self.isCompact = isCompact
     self.logoBasis = logoBasis
     self.showsWholePicture = showsWholePicture
+    self.stage = stage
     self.onPlay = onPlay
     self.onWarmPlay = onWarmPlay
     self.onDetails = onDetails
@@ -416,7 +421,7 @@ public struct HomeHeroCarousel: View {
                               presentedID: $artworkID,
                               width: size.width, height: size.height + topBleed,
                               topBleed: topBleed, isCompact: isCompact,
-                              showsWholePicture: showsWholePicture,
+                              showsWholePicture: showsWholePicture, stage: stage,
                               // Under another page the title's page has the player.
                               video: isActive ? heroVideo?.mounted : heroVideo?.playing,
                               isVideoResting: heroVideo?.isWanted != true)
@@ -593,7 +598,8 @@ public struct HomeHeroCarousel: View {
   /// Same box `HeroPagePicture` / `CompactHeroPicture` decode into, so warmup hits the
   /// memory cache on the first paint of a neighbour.
   private var warmupBackdropSize: CGSize {
-    HeroPagePicture.decodeSize(width: size.width, height: size.height + topBleed,
+    if let stage { return stage.picture }
+    return HeroPagePicture.decodeSize(width: size.width, height: size.height + topBleed,
                             topBleed: topBleed, isCompact: isCompact,
                             showsWholePicture: showsWholePicture, wider: showsWiderPhoneHero)
   }
@@ -743,7 +749,8 @@ public struct HomeHeroCarousel: View {
   @ViewBuilder
   private func wordsBlock(_ feature: HomeHeroFeature) -> some View {
     if feature.card.isHeroTitle {
-      HeroWordsLayout(isCompact: isCompact, reservesDots: features.count > 1, sideInset: sideInset) {
+      HeroWordsLayout(isCompact: isCompact, reservesDots: features.count > 1, sideInset: sideInset,
+                      poster: stagePoster(feature.card)) {
         mark(feature)
       } meta: {
         metaLine(feature.card)
@@ -751,6 +758,11 @@ public struct HomeHeroCarousel: View {
         buttons(feature)
       }
     }
+  }
+
+  private func stagePoster(_ card: MediaCard) -> WideHeroPoster? {
+    guard let stage, wideHeroStyle == .wholeWithPoster else { return nil }
+    return WideHeroPoster(url: URL(string: card.coverURL), size: stage.poster)
   }
 
 #if os(macOS) || os(iOS) || os(visionOS)
@@ -787,7 +799,7 @@ public struct HomeHeroCarousel: View {
   /// the name in its place after a confirmed miss. Its slot keeps its height while the
   /// logo loads, so the words under it do not jump.
   private func mark(_ feature: HomeHeroFeature) -> some View {
-    let box = Self.markBox(width: size.width, isCompact: isCompact, logoBasis: logoBasis)
+    let box = stage?.logoBox ?? Self.markBox(width: size.width, isCompact: isCompact, logoBasis: logoBasis)
     // Lettered names get more room than a logo: two lines of the hero's type in a logo's
     // width broke short names (Sasha's TODO, 2026-11-04).
     let textMaxWidth = (size.width * (isCompact ? 0.9 : 0.5)).rounded()
@@ -983,14 +995,38 @@ struct HeroWordsLayout<Mark: View, Meta: View, Buttons: View>: View {
   /// More than one title: the dots run under the buttons, and the words keep clear of them.
   let reservesDots: Bool
   let sideInset: CGFloat
+  /// Beside the words, on a screen wider than the picture (`WideHeroStyle.wholeWithPoster`).
+  var poster: WideHeroPoster? = nil
   @ViewBuilder let mark: Mark
   @ViewBuilder let meta: Meta
   @ViewBuilder let buttons: Buttons
   @Environment(\.pageMargins) private var pageMargins
 
   var body: some View {
+    Group {
+      if let poster {
+        HStack(alignment: .bottom, spacing: WideHeroStage.posterGap) {
+          poster
+          words
+        }
+      } else {
+        words
+      }
+    }
+#if os(iOS)
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+#endif
+    .frame(maxWidth: .infinity, alignment: isCompact ? .center : .leading)
+    // Clear of the iPad's sidebar and the iPhone's notch where the page measured
+    // them (`PageMargins`); the picture still runs under both.
+    .padding(.leading, pageMargins?.leading ?? sideInset)
+    .padding(.trailing, pageMargins?.trailing ?? sideInset)
+    .padding(.bottom, reservesDots ? HomeHeroCarousel.Metrics.dotsReserve : HomeHeroCarousel.Metrics.bottomInset)
+  }
+
+  private var words: some View {
     let alignment: HorizontalAlignment = isCompact ? .center : .leading
-    VStack(alignment: alignment, spacing: HomeHeroCarousel.Metrics.wordSpacing) {
+    return VStack(alignment: alignment, spacing: HomeHeroCarousel.Metrics.wordSpacing) {
       VStack(alignment: alignment, spacing: HomeHeroCarousel.Metrics.wordSpacing) {
         mark
           .padding(.bottom, HomeHeroCarousel.Metrics.markGap)
@@ -1010,15 +1046,6 @@ struct HeroWordsLayout<Mark: View, Meta: View, Buttons: View>: View {
         .fixedSize(horizontal: !isCompact, vertical: true)
         .padding(.top, HomeHeroCarousel.Metrics.buttonsGap)
     }
-#if os(iOS)
-    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-#endif
-    .frame(maxWidth: .infinity, alignment: isCompact ? .center : .leading)
-    // Clear of the iPad's sidebar and the iPhone's notch where the page measured
-    // them (`PageMargins`); the picture still runs under both.
-    .padding(.leading, pageMargins?.leading ?? sideInset)
-    .padding(.trailing, pageMargins?.trailing ?? sideInset)
-    .padding(.bottom, reservesDots ? HomeHeroCarousel.Metrics.dotsReserve : HomeHeroCarousel.Metrics.bottomInset)
   }
 }
 
@@ -1343,6 +1370,7 @@ private struct HeroArtworkTransition: View {
   let topBleed: CGFloat
   let isCompact: Bool
   let showsWholePicture: Bool
+  let stage: WideHeroStage?
   /// The trailer playing over the settled title's picture.
   let video: HeroVideoPlayback?
   /// Paused (scrolled half out, another window in front): its frame stays over the picture.
@@ -1390,7 +1418,7 @@ private struct HeroArtworkTransition: View {
         let isIncoming = feature.card.id != current.card.id
         let waits = isIncoming && !revealsIncoming
         HeroPagePicture(feature: feature, width: width, height: height, topBleed: topBleed,
-                        isCompact: isCompact, showsWholePicture: showsWholePicture,
+                        isCompact: isCompact, showsWholePicture: showsWholePicture, stage: stage,
                         underVideo: hand == nil && !isIncoming && incoming == nil && video?.cardID == feature.card.id,
                         onReady: { pictureReady(feature) })
           // The turn reads as movement, with no edge in the frame: both pictures drift
@@ -1417,13 +1445,17 @@ private struct HeroArtworkTransition: View {
       ZStack(alignment: .top) {
         if let video, incoming == nil, video.cardID == current.card.id {
           HeroVideoLayer(player: video.player, width: width, height: height,
-                         topBleed: topBleed, isCompact: isCompact, isResting: isVideoResting)
+                         topBleed: topBleed, isCompact: isCompact, stage: stage, isResting: isVideoResting)
             .transition(.opacity)
         }
       }
       .frame(width: width, height: height, alignment: .top)
       .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: video?.cardID)
-      HeroScrim(isCompact: isCompact)
+      if stage != nil {
+        WideHeroStageScrim()
+      } else {
+        HeroScrim(isCompact: isCompact)
+      }
 #if os(iOS)
       HeroBarTitleShade(topBleed: topBleed)
         .frame(width: width, height: height, alignment: .top)
@@ -1568,6 +1600,7 @@ private struct HeroVideoLayer: View {
   let height: CGFloat
   let topBleed: CGFloat
   let isCompact: Bool
+  let stage: WideHeroStage?
   let isResting: Bool
   @Environment(\.pageMargins) private var pageMargins
   @Environment(\.heroVideo) private var heroVideo
@@ -1578,6 +1611,16 @@ private struct HeroVideoLayer: View {
   }
 
   var body: some View {
+    if let stage {
+      TrailerVideoLayer(player: player, isResting: isResting, onShowing: onShowing)
+        .modifier(WideHeroStageMask(stage: stage, height: height))
+    } else {
+      fillingVideo
+    }
+  }
+
+  @ViewBuilder
+  private var fillingVideo: some View {
 #if os(iOS) || os(visionOS)
     if isCompact {
       let still = min(CompactHeroStill.height(width: width, topBleed: topBleed, wider: showsWiderPhoneHero),
@@ -1610,6 +1653,7 @@ private struct HeroPagePicture: View {
   let topBleed: CGFloat
   let isCompact: Bool
   let showsWholePicture: Bool
+  let stage: WideHeroStage?
   /// A trailer plays over it: the phone's sharp still steps aside, as on the title page —
   /// both fading out over the same run were a double exposure (Sasha, 2026-11-30).
   var underVideo = false
@@ -1648,6 +1692,16 @@ private struct HeroPagePicture: View {
   /// stays framed in the content column.
   @ViewBuilder
   private var picture: some View {
+    if let stage {
+      WideHeroStagePicture(urls: feature.backdropCandidates, stage: stage, height: height,
+                           onLoaded: onReady, onFailed: onReady)
+    } else {
+      fillingPicture
+    }
+  }
+
+  @ViewBuilder
+  private var fillingPicture: some View {
 #if os(iOS) || os(visionOS)
     if isCompact {
       CompactHeroPicture(urls: feature.backdropCandidates, width: width,
