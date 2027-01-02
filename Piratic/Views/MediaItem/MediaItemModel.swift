@@ -2881,6 +2881,15 @@ final class MediaItemModel: PlaybackTitle {
     TitlePageFactsStore.shared.save(facts, id: mediaItemId)
   }
 
+  /// The page is on screen, or leaves it: search puts the title over strangers (`KnownTitles`).
+  func noteOpened() {
+    guard hasPaintedItem else { return }
+    let tmdbKey = external?.tmdbKey ?? externalMetadata.tmdbId.map {
+      ExternalTitle(tmdbID: $0, isSeries: mediaItem.isSeriesTitle).tmdbKey
+    }
+    RecentTitles.shared.note(.init(mediaItem, tmdbKey: tmdbKey))
+  }
+
   /// No copy of the page in this session: what is on disk of it. Nothing counts as loaded,
   /// every source is asked as on a first visit.
   private func openOnFacts() {
@@ -6112,7 +6121,7 @@ extension MediaItem {
   var isSeriesTitle: Bool { ExternalTitle(itemID: id)?.isSeries ?? isSeries }
 }
 
-private extension String {
+extension String {
   /// «Купертино · S1 E8» as «Купертино»: History's card names the episode after the title.
   var withoutEpisodeReference: String {
     range(of: " · ", options: .backwards).map { String(self[..<$0.lowerBound]) } ?? self

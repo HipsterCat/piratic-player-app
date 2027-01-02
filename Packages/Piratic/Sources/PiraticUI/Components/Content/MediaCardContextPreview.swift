@@ -385,7 +385,7 @@ private struct MediaCardPeekCaption: View {
     card.genres.isEmpty ? (facts?.genres ?? []) : card.genres
   }
 
-  /// «15 июля 2026 · Боевик, Приключения»; one genre when two don't fit (no «Бо…»).
+  /// «15 июля 2026 · Боевик, приключения»; one genre when two don't fit (no «Бо…»).
   private func metaLine(genreLimit: Int) -> String? {
     if let tour = card.concertContinuation {
       return [card.yearLabel, tour].compactMap { $0 }.joined(separator: " · ")
@@ -396,7 +396,7 @@ private struct MediaCardPeekCaption: View {
       if !words.contains(word) { words.append(word) }
       if words.count == genreLimit { break }
     }
-    let parts = [card.yearLabel, words.isEmpty ? nil : words.joined(separator: ", ")].compactMap { $0 }
+    let parts = [card.yearLabel, words.isEmpty ? nil : MediaCard.genreList(words)].compactMap { $0 }
     return parts.isEmpty ? nil : parts.joined(separator: " · ")
   }
 

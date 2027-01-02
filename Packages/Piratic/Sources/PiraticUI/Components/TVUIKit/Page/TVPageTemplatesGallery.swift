@@ -205,7 +205,7 @@ public struct TVPageTemplatesGallery: View {
     [
       .init(id: "imdb", source: .imdb, title: "IMDb", value: "6.5", caption: "1 567 ratings"),
       .init(id: "kp", source: .kinopoisk, title: "Kinopoisk", value: "6.5", caption: "1 034 ratings"),
-      .init(id: "kinopub", source: .kinopub, title: "KinoPub", value: "88%",
+      .init(id: "kinopub", source: .kinopub, title: "Kinopub", value: "88%",
             thumbs: .init(up: "145", down: "19")),
       .init(id: "tmdb", source: .tmdb, title: "TMDB", value: "65%", caption: "25 ratings"),
       .init(id: "letterboxd", source: .letterboxd, title: "Letterboxd", value: "2.8", caption: "244 681 ratings"),

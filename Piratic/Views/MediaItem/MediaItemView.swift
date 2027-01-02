@@ -769,6 +769,7 @@ struct MediaItemView: View {
       // from what the player just wrote locally. No-op until the payload has loaded.
       .onAppear {
         itemModel.repaintFromLocalProgress()
+        itemModel.noteOpened()
         // Navigation already began `page.title`. End on first paint. A
         // re-appear (back from the player) with no open interval is a no-op —
         // it must not stash a leftover that would swallow the next push.
@@ -787,10 +788,13 @@ struct MediaItemView: View {
 #endif
       .onChange(of: itemModel.hasPaintedItem) { _, painted in
         if painted {
+          itemModel.noteOpened()
           PerfSignpost.endTitleOpen(reason: "painted", id: "\(itemModel.mediaItemId)")
         }
       }
       .onDisappear {
+        // Its TMDB id is known by now.
+        itemModel.noteOpened()
         PerfSignpost.cancelTitleOpen(id: "\(itemModel.mediaItemId)")
       }
 #if DEBUG && !os(tvOS)

@@ -62,6 +62,25 @@ struct SearchSuggestion: Identifiable, Hashable {
     return parts.isEmpty ? nil : parts.joined(separator: " · ")
   }
 
+  /// A title of the viewer's own (`KnownTitles`).
+  init(known: KnownTitles.Title, images: TitleImageRoute, posterWidth: Int) {
+    let external = ExternalTitle(itemID: known.itemID)
+    let poster = external.map { images.url(.poster, tmdb: $0.tmdbKey, width: posterWidth) }
+      ?? images.url(.poster, kinopubID: known.itemID, imdb: nil, width: posterWidth)
+    self.init(source: external.map { .tmdb($0.tmdbKey) } ?? .kinopub(known.itemID), title: known.title,
+              originalTitle: known.originalTitle.flatMap { $0.isEmpty || $0 == known.title ? nil : $0 },
+              year: known.year, isSeries: known.isSeries,
+              posterURL: CoverArtwork.editedURL(poster, titleID: known.itemID))
+  }
+
+  /// Its page's id: a TMDB title's is the stand-in one.
+  var itemID: Int? {
+    switch source {
+    case .kinopub(let id): id
+    case .tmdb(let key): ExternalTitle(tmdbKey: key)?.itemID
+    }
+  }
+
   private var names: [String] { [title, originalTitle].compactMap { $0 } }
 
   /// Every typed word begins a word of one of the names. kino.pub's type-ahead is fuzzy:
@@ -87,10 +106,38 @@ struct SearchSuggestion: Identifiable, Hashable {
   /// kino.pub's answer cut to real matches, a title named exactly so first, a film's 3D copy
   /// folded into the film.
   static func relevant(_ rows: [SearchSuggestion], for query: String) -> [SearchSuggestion] {
-    let wanted = UnifiedSearch.normalize(query)
     let kept = unique(rows.filter { matches(query, in: $0.names) })
-    let isExact = { (row: SearchSuggestion) in row.names.contains { UnifiedSearch.normalize($0) == wanted } }
-    return kept.filter(isExact) + kept.filter { !isExact($0) }
+    return kept.filter { $0.isNamed(query) } + kept.filter { !$0.isNamed(query) }
+  }
+
+  func isNamed(_ query: String) -> Bool {
+    let wanted = UnifiedSearch.normalize(query)
+    return names.contains { UnifiedSearch.normalize($0) == wanted }
+  }
+
+  /// Which of several titles of one name matters now is TMDB's to say: kino.pub's type-ahead has
+  /// no dates, and a premiere of tomorrow is not on it yet («Спасатели Малибу», Sasha 2027-01-02).
+  static func waitsForTMDB(_ rows: [SearchSuggestion], for query: String) -> Bool {
+    rows.contains { $0.isNamed(query) }
+  }
+
+  /// A source's answer with the viewer's own titles in it: those it missed are added, and all of
+  /// them go over strangers that match as well.
+  static func withKnown(_ rows: [SearchSuggestion], known: KnownTitles, own: [SearchSuggestion],
+                        for query: String) -> [SearchSuggestion] {
+    KnownTitles.first(unique(rows + own), isKnown: { row in
+      known.contains(row.itemID ?? 0, names: row.names, year: row.year)
+    }, isExact: { $0.isNamed(query) }, matches: { matches(query, in: $0.names) })
+  }
+
+  /// How many of the viewer's own titles are added to a source's answer.
+  static let ownLimit = 3
+
+  /// Both answers at once: the titles named so, TMDB's order first, then TMDB's share of the rest.
+  static func together(tmdb: [SearchSuggestion], kinopub: [SearchSuggestion], for query: String) -> [SearchSuggestion] {
+    let named = tmdb.filter { $0.isNamed(query) } + kinopub.filter { $0.isNamed(query) }
+    let rest = tmdb.filter { !$0.isNamed(query) }
+    return adding(rest.prefix(firstLimit) + kinopub.filter { !$0.isNamed(query) } + rest.dropFirst(firstLimit), to: named)
   }
 
   /// `shown` with what a later source found. Rows on screen never move: a click is on its way.
@@ -127,6 +174,8 @@ final class SearchSuggestions {
 
   /// Long enough that a word typed at speed is one question, short enough not to be felt.
   private static let pause: Swift.Duration = .milliseconds(150)
+  /// How long kino.pub's rows wait for TMDB's order (`waitsForTMDB`).
+  private static let tmdbPatience: Swift.Duration = .milliseconds(700)
   /// One letter is every title there is.
   private static let minimumLength = 2
   /// The row's picture is under 20 pt wide.
@@ -156,6 +205,8 @@ final class SearchSuggestions {
   private enum Answer: Sendable {
     case kinopub([SearchAutocompleteEntry])
     case tmdb(CatalogTitlesClient.SearchPage?)
+    /// `tmdbPatience` is over.
+    case waited
   }
 
   private func load(_ asked: String, signedIn: Bool) async {
@@ -165,8 +216,15 @@ final class SearchSuggestions {
     // Its type-ahead knows names, not links.
     let asksKinopub = signedIn && !ServiceCatalog.namesOneTitle(asked)
     var fuzzy: [SearchSuggestion] = []
+    let known = KnownTitles.current()
+    let own = known.named(asked, limit: SearchSuggestion.ownLimit)
+      .map { SearchSuggestion(known: $0, images: images, posterWidth: Self.posterPixelWidth) }
+    let withKnown = { (rows: [SearchSuggestion]) in
+      SearchSuggestion.withKnown(rows, known: known, own: own, for: asked)
+    }
     var answers = 0
     var first: [SearchSuggestion] = []
+    var isHeld = false
     await withTaskGroup(of: Answer.self) { group in
       // Its titles open on kino.pub, so without an account it is not asked.
       if asksKinopub {
@@ -177,16 +235,21 @@ final class SearchSuggestions {
         guard !Task.isCancelled, asked == query else { return }
         let found: [SearchSuggestion]
         switch answer {
+        case .waited:
+          guard isHeld else { continue }
+          isHeld = false
+          show(first, people: [], for: asked)
+          continue
         case .kinopub(let entries):
           let rows = entries.map { entry in
             SearchSuggestion(entry: entry, posterURL: CoverArtwork.editedURL(
               images.url(.poster, kinopubID: entry.id, imdb: nil, width: Self.posterPixelWidth), titleID: entry.id))
           }
           fuzzy = rows
-          found = SearchSuggestion.relevant(rows, for: asked)
+          found = withKnown(SearchSuggestion.relevant(rows, for: asked))
         case .tmdb(let page):
-          found = (page?.catalog ?? []).compactMap { Self.row($0, images: images) }
-            + (page?.titles ?? []).map { row($0, images: images) }
+          found = withKnown((page?.catalog ?? []).compactMap { Self.row($0, images: images) }
+                            + (page?.titles ?? []).map { row($0, images: images) })
           if let page {
             people = page.people.prefix(3).map { TitleSearch.person($0, images: images) }
           } else {
@@ -196,25 +259,49 @@ final class SearchSuggestions {
         answers += 1
         let isLast = answers == (asksKinopub ? 2 : 1)
         if isLast {
-          // The first source's rows past its share fill what the second left free.
-          let shown = Array(first.prefix(SearchSuggestion.firstLimit))
-          titles = SearchSuggestion.adding(found + first.dropFirst(shown.count), to: shown)
+          if isHeld {
+            // Nothing of it is on screen yet: TMDB's order from the first row.
+            isHeld = false
+            titles = withKnown(SearchSuggestion.together(tmdb: found, kinopub: first, for: asked))
+          } else {
+            // The first source's rows past its share fill what the second left free.
+            let shown = Array(first.prefix(SearchSuggestion.firstLimit))
+            titles = SearchSuggestion.adding(found + first.dropFirst(shown.count), to: shown)
+          }
           if titles.isEmpty, people.isEmpty {
             titles = SearchSuggestion.adding(fuzzy, to: [])
           }
           answeredQuery = asked
           isFinished = true
-        } else {
-          first = found
-          // Nothing yet is no answer: the last one stays until the other source is heard.
-          if !found.isEmpty {
-            titles = Array(found.prefix(SearchSuggestion.firstLimit))
-            if case .kinopub = answer { people = [] }
-            answeredQuery = asked
+          group.cancelAll()
+          return
+        }
+        first = found
+        // Nothing yet is no answer: the last one stays until the other source is heard.
+        guard !found.isEmpty else { continue }
+        if case .kinopub = answer {
+          if SearchSuggestion.waitsForTMDB(found, for: asked) {
+            isHeld = true
+            let patience = Self.tmdbPatience
+            group.addTask {
+              try? await Task.sleep(for: patience)
+              return .waited
+            }
+          } else {
+            show(found, people: [], for: asked)
           }
+        } else {
+          show(found, people: people, for: asked)
         }
       }
     }
+  }
+
+  /// The first source's share, until the other has answered.
+  private func show(_ rows: [SearchSuggestion], people: [TitleSearch.Person], for asked: String) {
+    titles = Array(rows.prefix(SearchSuggestion.firstLimit))
+    self.people = people
+    answeredQuery = asked
   }
 
   /// A title of Кинопаб that TMDB does not have.
@@ -249,7 +336,13 @@ final class SearchSuggestions {
         Self.shared.picked = (id, suggestion, found)
         return .detailsById(id)
       }
-      return item.map { .details($0) }
+      if let item { return .details(item) }
+      // One of the viewer's own, in no answer of TMDB's.
+      return suggestion.itemID.map { id in
+        .detailsById(id, card: MediaCard(id: id, posterURL: suggestion.posterURL?.absoluteString ?? "",
+                                         title: suggestion.title, isSeries: suggestion.isSeries, year: suggestion.year,
+                                         originalTitle: suggestion.originalTitle))
+      }
     }
   }
 

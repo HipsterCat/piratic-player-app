@@ -14841,13 +14841,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Douban, China's largest film community, adds its score to title pages, with how its votes fall over five stars, how many watched the title or want to, and where it ranks in its genres. It works through KinoPub's server; nothing to connect."
+            "value" : "Douban, China's largest film community, adds its score to title pages, with how its votes fall over five stars, how many watched the title or want to, and where it ranks in its genres. It works through Kinopub's server; nothing to connect."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Douban, крупнейшее китайское сообщество о кино, добавит на страницы фильмов и сериалов свою оценку: как распределились голоса по пяти звёздам, сколько человек посмотрели фильм или хотят посмотреть и какое место он занимает в своих жанрах. Работает через сервер KinoPub, подключать ничего не нужно."
+            "value" : "Douban, крупнейшее китайское сообщество о кино, добавит на страницы фильмов и сериалов свою оценку: как распределились голоса по пяти звёздам, сколько человек посмотрели фильм или хотят посмотреть и какое место он занимает в своих жанрах. Работает через сервер Кинопаба, подключать ничего не нужно."
           }
         }
       }
@@ -17068,13 +17068,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "By default TMDB is asked through KinoPub's server. Going direct needs your own key."
+            "value" : "By default TMDB is asked through Kinopub's server. Going direct needs your own key."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "По умолчанию запросы к TMDB идут через сервер KinoPub. Напрямую — только со своим ключом."
+            "value" : "По умолчанию запросы к TMDB идут через сервер Кинопаба. Напрямую — только со своим ключом."
           }
         }
       }
@@ -17697,7 +17697,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Метки интро, рекапа и титров для Пропуска."
+            "value" : "Метки интро, рекапа и титров для пропуска."
           }
         }
       }
@@ -18525,7 +18525,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Прокси KinoPub"
+            "value" : "Прокси Кинопаба"
           }
         }
       }
@@ -37772,7 +37772,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Фильмы и Сериалы из"
+            "value" : "Фильмы и сериалы из"
           }
         }
       }
@@ -46593,7 +46593,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ТВ Шоу"
+            "value" : "ТВ-шоу"
           }
         }
       }
@@ -50727,7 +50727,7 @@
         }
       }
     },
-    "Детективы, Триллеры и Криминал" : {
+    "Детективы, триллеры и криминал" : {
       "comment" : "Home / Movies / Series shelf title.",
       "extractionState" : "manual",
       "localizations" : {
@@ -50740,7 +50740,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Детективы, Триллеры и Криминал"
+            "value" : "Детективы, триллеры и криминал"
           }
         }
       }
@@ -50874,7 +50874,7 @@
         }
       }
     },
-    "Мультфильмы и Семейное кино" : {
+    "Мультфильмы и семейное кино" : {
       "comment" : "Home / Movies / Series shelf title.",
       "extractionState" : "manual",
       "localizations" : {
@@ -50887,7 +50887,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Мультфильмы и Семейное кино"
+            "value" : "Мультфильмы и семейное кино"
           }
         }
       }
@@ -51348,7 +51348,7 @@
         }
       }
     },
-    "Телешоу и Передачи" : {
+    "Телешоу и передачи" : {
       "comment" : "Home / Movies / Series shelf title.",
       "extractionState" : "manual",
       "localizations" : {
@@ -51361,7 +51361,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Телешоу и Передачи"
+            "value" : "Телешоу и передачи"
           }
         }
       }
@@ -51509,7 +51509,7 @@
         }
       }
     },
-    "Фантастика и Фэнтези" : {
+    "Фантастика и фэнтези" : {
       "comment" : "Home / Movies / Series shelf title.",
       "extractionState" : "manual",
       "localizations" : {
@@ -51522,7 +51522,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Фантастика и Фэнтези"
+            "value" : "Фантастика и фэнтези"
           }
         }
       }
@@ -51548,7 +51548,7 @@
         }
       }
     },
-    "Хорроры и Мистика" : {
+    "Хорроры и мистика" : {
       "comment" : "Home / Movies / Series shelf title.",
       "extractionState" : "manual",
       "localizations" : {
@@ -51561,12 +51561,12 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Хорроры и Мистика"
+            "value" : "Хорроры и мистика"
           }
         }
       }
     },
-    "Экшен и Приключения" : {
+    "Экшен и приключения" : {
       "comment" : "Home / Movies / Series shelf title.",
       "extractionState" : "manual",
       "localizations" : {
@@ -51579,7 +51579,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Экшен и Приключения"
+            "value" : "Экшен и приключения"
           }
         }
       }

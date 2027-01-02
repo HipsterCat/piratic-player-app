@@ -34,9 +34,13 @@ final class MediaCardListTextTests: XCTestCase {
     let facts = try XCTUnwrap(MediaCardListText(card, language: .ru).facts)
     XCTAssertTrue(facts.hasPrefix("2013–2020\u{00A0}· Канада, Ирландия\u{00A0}· "), facts)
     XCTAssertTrue(facts.hasSuffix("6\u{00A0}сезонов, 89\u{00A0}серий\u{00A0}· 18+"), facts)
-    for genre in card.genres {
-      XCTAssertTrue(facts.contains(card.genreWord(genre, language: .ru)), facts)
-    }
+    XCTAssertTrue(facts.contains("Боевик, драма"), facts)
+  }
+
+  func testOnlyTheFirstRussianGenreIsCapital() {
+    XCTAssertEqual(MediaCard.genreList(["Драма", "Ёлки", "R&B / соул", "К-поп"]), "Драма, ёлки, R&B / соул, К-поп")
+    XCTAssertEqual(MediaCard.genreList(["Sci-Fi", "Action"]), "Sci-Fi, Action")
+    XCTAssertEqual(MediaCard.genreList([]), "")
   }
 
   func testBothNamesWhicheverIsPreferred() {
