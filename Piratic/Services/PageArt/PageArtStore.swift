@@ -37,6 +37,13 @@ final class PageArtStore {
     self.defaults = defaults
     art = defaults.data(forKey: Self.storageKey)
       .flatMap { try? JSONDecoder().decode([String: PageArt].self, from: $0) } ?? [:]
+#if DEBUG
+    // `-PIRATICPageArtChosen YES`: Lucasfilm with a picture, for a look at the page. Not kept.
+    if UserDefaults.standard.bool(forKey: "PIRATICPageArtChosen") {
+      art["company/1"] = PageArt(picture: PageArtFile(
+        url: "https://image.tmdb.org/t/p/original/8BTsTfln4jlQrLXUBquXJ0ASQy9.jpg"))
+    }
+#endif
   }
 
   /// Whether this device may change them: it has the admin token.
@@ -95,6 +102,9 @@ final class PageArtStore {
 
   private func sync() async {
     if let lastSync, Date().timeIntervalSince(lastSync) < Self.syncInterval { return }
+#if DEBUG
+    if UserDefaults.standard.bool(forKey: "PIRATICPageArtChosen") { return }
+#endif
     guard let worker = AppContext.shared.metadataService.images.baseURL else { return }
     lastSync = Date()
     let before = changes

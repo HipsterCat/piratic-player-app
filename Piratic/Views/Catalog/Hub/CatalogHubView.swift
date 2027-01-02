@@ -674,13 +674,13 @@ struct CatalogHubView: View {
   }
 
   private var masthead: TVPageMasthead {
-    let logo = hub.chosenLogoURL ?? model.company?.logoURL ?? hub.logoURL
     let about = [hub.kindTitleKey.localized, model.place].compactMap { $0 }.map { TVPageFact(value: $0) }
     return TVPageMasthead(style: .collection,
                           title: [hub.emoji, hub.name].compactMap { $0 }.joined(separator: " "),
                           actions: topic.map { [.follow(isFollowed: follows.contains($0))] } ?? [],
-                          companyLogoURL: logo,
-                          facts: about + CollectionCounts.facts(total: model.total))
+                          companyLogoURL: logoURL,
+                          facts: about + CollectionCounts.facts(total: model.total),
+                          pictureURL: hub.chosenPictureURL)
   }
 
   private var status: TVPageStatus {
