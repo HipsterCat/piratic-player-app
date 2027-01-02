@@ -181,6 +181,7 @@ final class StorageSettingsModel: ObservableObject {
     await MetadataCache.clearAll()
     TitlePageMemory.shared.clear()
     TitlePageFactsStore.shared.clear()
+    RecentTitles.shared.clear()
     metadataBytes = 0
     metadataGroups = []
   }
