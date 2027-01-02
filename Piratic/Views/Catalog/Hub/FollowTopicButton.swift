@@ -62,12 +62,12 @@ struct GoToMenu: View {
       if onEditPictures == nil {
         Label("Go To", systemImage: "arrow.up.forward")
       } else {
-        Label("More", systemImage: "ellipsis")
+        Label("SectionMenuMore", systemImage: "ellipsis")
       }
     }
 #if os(macOS)
     .menuIndicator(.hidden)
-    .help(onEditPictures == nil ? "Go To" : "More")
+    .help(onEditPictures == nil ? "Go To" : "SectionMenuMore")
 #endif
     .accessibilityIdentifier("piratic.go-to")
   }
