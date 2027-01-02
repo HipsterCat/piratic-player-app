@@ -42,6 +42,18 @@ struct CollectionSource: Hashable {
     kind == .franchise || id.hasPrefix("franchise-") ? "MediaItem_Franchise" : "Collection_Kind"
   }
 
+  /// What its own logo and picture are kept under.
+  var artSubject: PageArtSubject {
+    switch kind {
+    case .kinopub: PageArtSubject(kind: .kinopubCollection, id: id)
+    case .franchise: PageArtSubject(kind: .tmdbCollection, id: id)
+    case .list: PageArtSubject(kind: .list, id: id)
+    }
+  }
+
+  @MainActor var chosenPictureURL: URL? { PageArtStore.shared.picture(for: artSubject) }
+  @MainActor var chosenLogoURL: URL? { PageArtStore.shared.logo(for: artSubject) }
+
   /// A title's wide picture, for a collection that has none of its own.
   @MainActor
   static func picture(itemID: Int, imdb: Int? = nil) -> URL? {
@@ -65,6 +77,7 @@ struct PictureHeaderLayout: Equatable {
 struct CollectionPageHeader: View {
   let source: CollectionSource
   let title: String
+  /// Its own; the one chosen for it goes first.
   let pictureURL: URL?
   /// nil while it is not known: the line is held, so the titles do not move.
   let count: Int?
@@ -75,8 +88,12 @@ struct CollectionPageHeader: View {
   @Binding var layout: PictureHeaderLayout
 
   var body: some View {
-    PagePictureHeader(name: title, pictureURL: pictureURL, width: layout.width, inset: inset,
-                      topInset: layout.topInset, nameBottom: $layout.nameBottom) {
+    PagePictureHeader(name: title, pictureURL: source.chosenPictureURL ?? pictureURL, width: layout.width,
+                      inset: inset, topInset: layout.topInset, nameBottom: $layout.nameBottom) {
+      if let logo = source.chosenLogoURL {
+        CompanyLogo(company: ProductionCompany(name: title, logoURL: logo), ink: .white)
+      }
+    } lines: {
       Text(LocalizedStringKey(source.kindTitleKey))
         .font(.subheadline)
         .foregroundStyle(Color.Piratic.text)
@@ -103,6 +120,22 @@ struct CollectionPageHeader: View {
     .padding(.bottom, 16)
     // First in the scroll, so its top is the content's.
     .coordinateSpace(.named(ScrolledTitleBar.contentSpace))
+  }
+}
+
+/// The admin's way to the header's logo and picture; nothing for anyone else.
+struct CollectionPicturesButton: View {
+  let source: CollectionSource
+  let title: String
+  let pictureURL: URL?
+  @Binding var target: PageArtTarget?
+
+  var body: some View {
+    Button("Pictures", systemImage: "photo.on.rectangle") {
+      target = PageArtTarget(subject: source.artSubject, title: title, currentPicture: pictureURL)
+    }
+    .help(Text("Pictures"))
+    .accessibilityIdentifier("piratic.page-art.open")
   }
 }
 

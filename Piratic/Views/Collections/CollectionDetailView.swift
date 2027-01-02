@@ -21,6 +21,7 @@ struct CollectionDetailView: View {
 #if !os(tvOS)
   @State private var showingFilters = false
   @State private var headerLayout = PictureHeaderLayout()
+  @State private var editedArt: PageArtTarget?
 #endif
 
   init(model: @autoclosure @escaping () -> CollectionDetailModel) {
@@ -38,9 +39,16 @@ struct CollectionDetailView: View {
 #endif
 #if !os(tvOS) && !os(visionOS)
       .toolbar {
+        if PageArtStore.canEdit {
+          ToolbarItem(placement: .primaryAction) {
+            CollectionPicturesButton(source: source, title: model.title, pictureURL: model.pictureURL,
+                                     target: $editedArt)
+          }
+        }
         LibraryFiltersToolbar(catalog: model, chrome: .sort, showingFilters: $showingFilters)
       }
       .catalogGridChrome()
+      .pageArtEditor(item: $editedArt)
 #endif
       .background(Color.Piratic.background)
       .task {
@@ -52,11 +60,13 @@ struct CollectionDetailView: View {
       .handleError(state: $errorHandler.state)
   }
 
+  private var source: CollectionSource { CollectionSource(kinopub: model.collection.id) }
+
 #if !os(tvOS)
   private var isFirstLoad: Bool { model.isLoading && !model.loadFailed }
 
   private var header: some View {
-    CollectionPageHeader(source: CollectionSource(kinopub: model.collection.id), title: model.title,
+    CollectionPageHeader(source: source, title: model.title,
                          pictureURL: model.pictureURL,
                          count: model.items.isEmpty ? model.collection.itemsCount : model.items.count,
                          watchers: model.collection.watchers, views: model.collection.views,
@@ -169,8 +179,8 @@ struct CollectionDetailView: View {
     }
     let header = TVPageSection.masthead(
       id: "collection-header",
-      TVPageMasthead(style: .collection, title: model.title, facts: facts(total: unhidden.count),
-                     pictureURL: model.pictureURL))
+      TVPageMasthead(style: .collection, title: model.title, companyLogoURL: source.chosenLogoURL,
+                     facts: facts(total: unhidden.count), pictureURL: source.chosenPictureURL ?? model.pictureURL))
     let hasBothKinds = Set(all.map(\.isSeries)).count > 1
     let controls = TVSearchFilters.titleControls(
       catalog: model, works: hasBothKinds ? TVSearchFilters.worksChip(kind) { cards($0).count } : nil,
