@@ -4220,9 +4220,9 @@ struct MediaItemHeroView: View {
   /// The phone line's other audiences (TMDB, MyShows, AniList…) in the order they give way
   /// when the line is full: the fewest voters first, one at a time. Dropped all at once, a
   /// late fifth score left IMDb alone on a line that had held four (Sasha, 2026-12-05).
-  private var phoneOthersByWeight: [MediaScoreLogo.Source] {
-    let core = Set(lineScores.phoneLine(includesOthers: false).map(\.source))
-    return lineScores.phoneLine()
+  private static func phoneOthersByWeight(_ scores: MediaScores) -> [MediaScoreLogo.Source] {
+    let core = Set(scores.phoneLine(includesOthers: false).map(\.source))
+    return scores.phoneLine()
       .filter { !core.contains($0.source) }
       .enumerated()
       .sorted { lhs, rhs in
@@ -4235,16 +4235,22 @@ struct MediaItemHeroView: View {
   @ViewBuilder
   private var scoresLineBody: some View {
     let maxWidth = scoresLineMaxWidth
+    // Worked out once for all the line's variants: each asked for it three times over, and on
+    // an iPhone that was a tenth of a title page's opening (iphone_run.trace, 2027-01-01).
+    let lineScores = lineScores
     // Views alone are no line of their own: they close the playback line (Sasha, 2026-11-16).
     if centersColumn, lineScores.hasDisplayableScore || mediaItem.views > 0 {
       // The phone: IMDb first, scales after numbers that could mislead, no vote counts,
       // the views last; the tail gives way when the line is full (Sasha, 2026-11-16).
       // One flat list with its own ids: a ForEach nested in ForEach under ViewThatFits
       // repeated an id (0 for both passes) and SwiftUI stopped the app (2026-12-06).
+      let others = Self.phoneOthersByWeight(lineScores)
+      let showsViews = mediaItem.views > 0
+      let sourceOrder = scoresPreference.sourceOrder
       ViewThatFits(in: .horizontal) {
-        ForEach(phoneScoresVariants) { variant in
-          phoneScoresRow(limit: variant.limit, views: variant.views, others: variant.others,
-                         votes: variant.votes, totalVotes: variant.totalVotes)
+        ForEach(Self.phoneScoresVariants(others: others, hasViews: showsViews,
+                                         scorePlates: scorePlates)) { variant in
+          phoneScoresRow(lineScores, variant: variant, allOthers: others, sourceOrder: sourceOrder)
         }
       }
       .font(Self.phoneMetaFont)
@@ -4253,11 +4259,11 @@ struct MediaItemHeroView: View {
       .modifier(HeroOpensRatings(action: onOpenRatingsPage))
     } else if lineScores.hasDisplayableScore {
       ViewThatFits(in: .horizontal) {
-        scoresRow(votes: true, views: true)
-        scoresRow(votes: false, views: true)
-        scoresRow(votes: false, views: false)
+        scoresRow(lineScores, votes: true, views: true)
+        scoresRow(lineScores, votes: false, views: true)
+        scoresRow(lineScores, votes: false, views: false)
         ForEach([0, 4, 3, 2, 1], id: \.self) { limit in
-          scoresRow(votes: false, views: false, compactLimit: limit)
+          scoresRow(lineScores, votes: false, views: false, compactLimit: limit)
         }
       }
       .font(scoresFont)
@@ -4289,11 +4295,19 @@ struct MediaItemHeroView: View {
   /// IMDb's and Kinopoisk's own counts, as on the Home banner; then one total. The niche
   /// audiences (Douban, MyShows, Trakt…) give way before the critics and before the
   /// counts — one at a time, the fewest voters first; then the views; then the tail.
-  private var phoneScoresVariants: [PhoneScoresVariant] {
-    let others = phoneOthersByWeight
+  ///
+  /// `hasViews`: a title without a count of views has no variants that differ by it alone,
+  /// each of which would be built and measured to draw the line just tried.
+  static func phoneScoresVariants(others: [MediaScoreLogo.Source], hasViews: Bool,
+                                  scorePlates: Bool) -> [PhoneScoresVariant] {
     var variants: [PhoneScoresVariant] = []
-    func add(limit: Int? = nil, views: Bool, others: Set<MediaScoreLogo.Source>? = nil,
+    func add(limit: Int? = nil, views: Bool, others kept: Set<MediaScoreLogo.Source>? = nil,
              votes: Bool = false, totalVotes: Bool = false) {
+      let views = views && hasViews
+      // Every audience kept is the line with none dropped.
+      let others = kept?.count == others.count ? nil : kept
+      if let last = variants.last, last.limit == limit, last.views == views, last.others == others,
+         last.votes == votes, last.totalVotes == totalVotes { return }
       variants.append(.init(id: variants.count, limit: limit, views: views, others: others,
                             votes: votes, totalVotes: totalVotes))
     }
@@ -4314,21 +4328,21 @@ struct MediaItemHeroView: View {
   }
 
   /// `others`: which of the other audiences stay (nil: all of them).
-  private func phoneScoresRow(limit: Int?, views showsViews: Bool,
-                              others: Set<MediaScoreLogo.Source>? = nil,
-                              votes: Bool = false, totalVotes: Bool = false) -> some View {
+  private func phoneScoresRow(_ lineScores: MediaScores, variant: PhoneScoresVariant,
+                              allOthers: [MediaScoreLogo.Source],
+                              sourceOrder: [MediaScoreLogo.Source]?) -> some View {
     let views = mediaItem.views
     // No scores at all: the views are the line.
-    let viewsShown = showsViews || !lineScores.hasDisplayableScore
+    let viewsShown = variant.views || !lineScores.hasDisplayableScore
     var scores = lineScores
-    if let others {
-      let dropped = Set(phoneOthersByWeight).subtracting(others)
+    if let others = variant.others {
+      let dropped = Set(allOthers).subtracting(others)
       if !dropped.isEmpty { scores = scores.keeping { !dropped.contains($0) } }
     }
     return HStack(spacing: Self.metaSpacing) {
-      MediaScoresView(scores, limit: limit, showsVotes: votes, phoneLine: true,
-                      phoneLineOthers: true, phoneLineTotalVotes: totalVotes,
-                      sourceOrder: scoresPreference.sourceOrder)
+      MediaScoresView(scores, limit: variant.limit, showsVotes: variant.votes, phoneLine: true,
+                      phoneLineOthers: true, phoneLineTotalVotes: variant.totalVotes,
+                      sourceOrder: sourceOrder)
       if viewsShown, views > 0 {
         HStack(spacing: Self.glyphSpacing) {
           Image(systemName: Self.viewsSymbol)
@@ -4342,7 +4356,7 @@ struct MediaItemHeroView: View {
     .fixedSize()
   }
 
-  private func scoresRow(votes: Bool, views showsViews: Bool, compactLimit: Int? = nil,
+  private func scoresRow(_ lineScores: MediaScores, votes: Bool, views showsViews: Bool, compactLimit: Int? = nil,
                          wraps: Bool = false) -> some View {
     let views = heroViews
     return HStack(alignment: wraps ? .top : .center, spacing: Self.metaSpacing) {

@@ -1706,9 +1706,9 @@ struct TabsNavigationView: View {
     Tab(value: phoneSection.tab) {
       Group {
         if let place {
-          padPlaceContent(place)
+          TabPage(inputs: pageInputs(.place(place))) { padPlaceContent(place) }.equatable()
         } else {
-          content(for: .home)
+          TabPage(inputs: pageInputs(.tab(.home))) { content(for: .home) }.equatable()
         }
       }
       .environment(\.phoneSection, phoneSection)
@@ -1719,6 +1719,12 @@ struct TabsNavigationView: View {
         Label("Home".localized, glyph: HomeGlyph.filled)
       }
     }
+  }
+#endif
+
+#if os(iOS) || os(visionOS)
+  private func pageInputs(_ page: TabPageInputs.Page) -> TabPageInputs {
+    TabPageInputs(page: page, hasSource: hasSource, usesKinopub: authState.usesKinopub)
   }
 #endif
 
@@ -1742,7 +1748,7 @@ struct TabsNavigationView: View {
 #if os(macOS)
     content(for: tab).sizeIndependentOfContent()
 #else
-    content(for: tab)
+    TabPage(inputs: pageInputs(.tab(tab))) { content(for: tab) }.equatable()
 #endif
   }
 #endif
@@ -3907,6 +3913,32 @@ extension EnvironmentValues {
   /// Set on the first tab's content only; `RouteStack` puts the menu on its root and
   /// hands its pages nil.
   @Entry var phoneSection: PhoneSection?
+}
+
+/// What a tab's page takes from the shell besides the objects that live as long as the app.
+private struct TabPageInputs: Equatable {
+  enum Page: Equatable {
+    case tab(NavigationTabs)
+    case place(SidebarPlace)
+  }
+
+  let page: Page
+  let hasSource: Bool
+  let usesKinopub: Bool
+}
+
+/// A tab's page apart from the shell that lists the tabs. The shell runs again with every
+/// change of tab, and each page was handed new closures and models with it, so all of them,
+/// with the title pages open in them, were built again behind the one on screen: 200 to
+/// 280 ms a switch on an iPhone (iphone_run.trace, 2027-01-01). Compared by its inputs, a page
+/// runs again only for what it reads itself.
+private struct TabPage<Content: View>: View, Equatable {
+  let inputs: TabPageInputs
+  @ViewBuilder let content: () -> Content
+
+  var body: some View { content() }
+
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.inputs == rhs.inputs }
 }
 
 /// Keeps the first tab and the selection in step: a pick in the menu selects the new

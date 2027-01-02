@@ -13,6 +13,9 @@ import OSLog
 import QuartzCore
 #if os(iOS)
 import WidgetKit
+#if os(iOS)
+import VisionKit
+#endif
 #endif
 
 #if os(macOS)
@@ -485,6 +488,17 @@ struct PiraticApp: App {
               authState.userState == .authorized || raw.contains("/") else { return }
         await PerfWalk.run(raw, navigation: navigation)
       }
+#if os(iOS)
+      // `AVPlayerViewController.init` asks VisionKit what it can recognise in a paused frame,
+      // on the main thread, and the first answer in a run takes its time: 300 of the 520 ms
+      // the first Play of a run hung an iPhone for (iphone_run.trace, 2027-01-01). Asked for
+      // here in the background, once the first page is up, it is on hand by then.
+      .task {
+        try? await Task.sleep(for: .seconds(3))
+        guard !Task.isCancelled else { return }
+        await Task.detached(priority: .utility) { _ = ImageAnalyzer.isSupported }.value
+      }
+#endif
       // `-PIRATICPerfCloud 6`: that many times, iCloud says that another device changed
       // something, and the main thread's stall is logged (`perf cloud` lines).
       .task {

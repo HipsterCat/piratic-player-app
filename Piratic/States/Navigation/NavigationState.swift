@@ -754,10 +754,14 @@ extension View {
   /// tab roots stay mounted. Only the selected tab may expose a stack; classic tab bars
   /// already isolate content on most platforms. Keep the root mounted so `@StateObject`
   /// catalogs survive switches.
+  ///
+  /// `selected` is read on the Mac alone: read elsewhere for nothing, it ran every tab's
+  /// stack again with each change of tab.
   @ViewBuilder
-  func navigationStackActive(for tab: NavigationTabs, selected: NavigationTabs) -> some View {
+  func navigationStackActive(for tab: NavigationTabs,
+                             selected: @autoclosure () -> NavigationTabs) -> some View {
 #if os(macOS)
-    if selected.stackTab == tab.stackTab {
+    if selected().stackTab == tab.stackTab {
       self
     }
 #else
