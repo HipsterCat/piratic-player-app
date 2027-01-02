@@ -351,6 +351,7 @@ public struct InfoPopupView<Content: View>: View {
 
 #if os(iOS) || os(visionOS)
   @State private var iosContentHeight: CGFloat = 0
+  @Environment(\.infoPopupReportsHeight) private var reportsHeight
 
   /// A navigation stack, so the title, the subtitle («Версия 1.0 · Сборка 1», the
   /// original title) and the close button are the system's own bar — as the TV app's
@@ -376,8 +377,11 @@ public struct InfoPopupView<Content: View>: View {
       // The body's height with the bars around it, for a sheet that sizes itself to it
       // (a review on iPad: `FittedPageSizing`). `.form.fitted` read the stack's ideal
       // height as the bar alone and cut every review off at ~140 pt (2026-11-30).
-      .onScrollReading(for: CGFloat.self) {
-        $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
+      // Only for such a sheet: a popup's first layouts run through several heights in one frame,
+      // and SwiftUI logged «OnScrollGeometryChange tried to update multiple times per frame»
+      // over every popup on iPhone for a number nobody read (2027-01-02).
+      .onScrollReading(for: CGFloat.self) { [reportsHeight] in
+        reportsHeight ? $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom : 0
       } action: { _, height in
         iosContentHeight = height
       }
@@ -1591,6 +1595,8 @@ public struct FittedPageSizing: PresentationSizing {
 public extension EnvironmentValues {
   /// Closes the info popup around a view: a row of it that leads to a page closes it first.
   @Entry var closeInfoPopup = CloseInfoPopupAction()
+  /// The sheet around the popup takes its height from `InfoPopupContentHeightKey`.
+  @Entry var infoPopupReportsHeight = false
 }
 
 /// Called as a function, like `dismiss`.

@@ -5563,7 +5563,7 @@ struct EpisodeFramesRow: View {
       .overlay {
         CachedRemoteImage(url: index <= loadedThrough ? url : nil, contentMode: .fill)
       }
-      .onScrollVisibilityChange(threshold: 0.01) { isVisible in
+      .onScrollVisibility(threshold: 0.01) { isVisible in
         if isVisible { loadedThrough = max(loadedThrough, index + Self.loadsAhead) }
       }
       .clipShape(RoundedRectangle(cornerRadius: InfoPopupMetrics.frameCornerRadius, style: .continuous))
