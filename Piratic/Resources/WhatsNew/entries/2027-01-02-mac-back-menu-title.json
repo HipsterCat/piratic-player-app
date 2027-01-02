@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["В меню «Назад» и «Вперёд» снова название открытого фильма или сериала"],
+  "en": ["Back and Forward again show the name of the open film or series"]
+}
