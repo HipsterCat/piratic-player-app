@@ -1030,11 +1030,11 @@ public final class TVPageCollectionViewController: UIViewController {
       let kind = isStripPoster ? TVPageCellKind.poster : section.kind
       let isTile = if case .tile? = self.itemsByID[id] { true } else { false }
       let caption = isStripPoster ? (isTile ? TVPageCaption.always : .onFocus) : section.caption
-      let rail = !isStripPoster && section.flow == .rail
-      let recipe = rail
+      let isArtWide = section.cellsAreArtWide
+      let recipe = isArtWide
         ? TVPageCellMetrics.recipe(kind: kind, artWidth: width, caption: caption)
         : TVPageCellMetrics.recipe(kind: kind, itemWidth: width, caption: caption)
-      cell.usesArtWidth = rail
+      cell.usesArtWidth = isArtWide
       cell.kind = kind
       switch self.itemsByID[id] {
       case .card(let card)?:
@@ -1109,11 +1109,11 @@ public final class TVPageCollectionViewController: UIViewController {
       guard let self else { return }
       let width = self.collectionView.layoutAttributesForItem(at: indexPath)?.size.width
         ?? cell.bounds.width
-      let rail = self.sectionsByID[id.section]?.flow == .rail
-      let recipe = rail
+      let isArtWide = self.sectionsByID[id.section]?.cellsAreArtWide == true
+      let recipe = isArtWide
         ? TVPageCellMetrics.recipe(kind: .card, artWidth: width, caption: .always)
         : TVPageCellMetrics.recipe(kind: .card, itemWidth: width, caption: .always)
-      cell.apply(recipe: recipe, usesArtWidth: rail)
+      cell.apply(recipe: recipe, usesArtWidth: isArtWide)
       switch self.itemsByID[id] {
       case .card(let item)?:
         cell.configure(card: item, match: self.sectionsByID[id.section]?.match,

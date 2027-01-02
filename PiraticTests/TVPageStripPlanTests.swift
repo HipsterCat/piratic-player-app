@@ -55,6 +55,46 @@ final class TVPageStripPlanTests: XCTestCase {
     XCTAssertEqual(plan.insets.leading + frame.minX + card.insets.leading, sideInset, accuracy: 1)
   }
 
+  /// A wide card is drawn in the same place and at the same size in a strip, a rail and a grid.
+  /// Strips took the envelope's width for the art's: neighbours ran over each other and the
+  /// first one started left of its heading (2026-12-26).
+  func testAWideCardIsDrawnAlikeInAStripARailAndAGrid() throws {
+    let people = [person("A"), person("B"), person("C")]
+    let page = TVPageCollectionViewController()
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+    window.rootViewController = page
+    window.isHidden = false
+    defer {
+      window.isHidden = true
+      TVPageCellMetrics.cancelPendingMeasurement()
+    }
+    page.apply(sections: [
+      .strip(id: "strip", title: "Strip", groups: [TVPageGroup(id: "people", title: nil, columns: 3, items: people)]),
+      .cards(id: "rail", title: "Rail", flow: .rail, items: people),
+      .cards(id: "grid", title: "Grid", flow: .grid, items: people)
+    ], status: .content, animated: false)
+    let collection = try XCTUnwrap(page.view.subviews.compactMap { $0 as? UICollectionView }.first)
+    window.layoutIfNeeded()
+    collection.layoutIfNeeded()
+
+    func card(_ item: Int, _ section: Int) throws -> (frame: CGRect, contentSize: CGSize) {
+      let cell = try XCTUnwrap(collection.cellForItem(at: IndexPath(item: item, section: section)))
+      cell.layoutIfNeeded()
+      let card = try XCTUnwrap(cell.contentView.subviews.compactMap { $0 as? TVCardView }.first)
+      return (card.convert(card.bounds, to: collection), card.contentSize)
+    }
+    let width = TVHIGGrid.resolve(columns: 3, contentWidth: contentWidth).cardWidth
+    let recipe = TVPageCellMetrics.recipe(kind: .card, artWidth: width, caption: .always)
+    for section in 0..<3 {
+      let first = try card(0, section)
+      XCTAssertEqual(first.frame.minX + recipe.artInsets.leading, sideInset, accuracy: 1, "row \(section)")
+      XCTAssertEqual(first.frame.width, recipe.itemSize.width, accuracy: 1, "row \(section)")
+      XCTAssertEqual(first.contentSize.width, recipe.posterContentSize.width, accuracy: 1, "row \(section)")
+    }
+    let gap = try card(1, 0).frame.minX - card(0, 0).frame.minX - width
+    XCTAssertEqual(gap, TVPageStripPlan.cardGap, accuracy: 1, "resting cards of a strip stand apart")
+  }
+
   func testTitlesSitOnTheirGroupsFirstCard() {
     let section = credits()
     let plan = plan(section)
