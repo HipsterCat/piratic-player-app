@@ -300,7 +300,7 @@ public struct ServiceIDIcon: View {
     return WatchServiceMark.artworkName(id: key, name: name)
   }
 
-  static func appKey(for mark: String) -> String {
+  nonisolated static func appKey(for mark: String) -> String {
     switch mark {
     case "imdb_big_color": "imdb"
     case "kinopoisk_big_colorful": "kinopoisk"

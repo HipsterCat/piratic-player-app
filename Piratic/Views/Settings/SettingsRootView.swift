@@ -109,11 +109,11 @@ struct SettingsRootView: View {
     } detail: {
       NavigationStack(path: $history.path) {
         macDetailRoot
-          .navigationDestination(for: SettingsDetailRoute.self) { route in
-            detailDestination(route)
-              .settingsMacChrome(title: detailTitle(for: route), isRoot: false)
-              .logsPage(route)
-          }
+          // Beside the root, with no inputs: on the root itself every pass of this body (the
+          // profile and the avatar arriving as the window comes back at launch) registered the
+          // pages again, and SwiftUI logged «Update NavigationRequestObserver tried to update
+          // multiple times per frame» (2027-01-02). As `RouteStack` does.
+          .background { SettingsRouteRegistry() }
       }
       .background(MacFixedSidebar(width: Self.macSidebarWidth))
     }
@@ -226,7 +226,7 @@ struct SettingsRootView: View {
           }
         }
         .navigationDestination(for: SettingsDetailRoute.self) { route in
-          detailDestination(route)
+          Self.detailDestination(route)
         }
       }
     }
@@ -253,11 +253,11 @@ struct SettingsRootView: View {
           .navigationTitle(category.titleKey)
           .navigationBarTitleDisplayMode(.inline)
           .navigationDestination(for: SettingsDetailRoute.self) { route in
-            detailDestination(route)
+            Self.detailDestination(route)
           }
       }
       .navigationDestination(for: SettingsDetailRoute.self) { route in
-        detailDestination(route)
+        Self.detailDestination(route)
       }
       .modifier(SettingsSearchableModifier(
         query: $searchText,
@@ -422,7 +422,7 @@ struct SettingsRootView: View {
   }
 
   @ViewBuilder
-  private func detailDestination(_ route: SettingsDetailRoute) -> some View {
+  fileprivate static func detailDestination(_ route: SettingsDetailRoute) -> some View {
     switch route {
     case .devicesList:
       DevicesListView()
@@ -541,7 +541,7 @@ struct SettingsRootView: View {
   }
 
 #if os(macOS)
-  private func detailTitle(for route: SettingsDetailRoute) -> LocalizedStringKey {
+  fileprivate static func detailTitle(for route: SettingsDetailRoute) -> LocalizedStringKey {
     switch route {
     case .devicesList: return "Devices"
     case .storage: return "Storage & Data"
@@ -616,6 +616,22 @@ struct SettingsRootView: View {
 #endif
   }
 }
+
+#if os(macOS)
+/// The Mac window's pushed pages, registered once: no inputs, so nothing the window learns
+/// (`SettingsRootView`) registers them again.
+private struct SettingsRouteRegistry: View {
+  var body: some View {
+    Color.clear
+      .accessibilityHidden(true)
+      .navigationDestination(for: SettingsDetailRoute.self) { route in
+        SettingsRootView.detailDestination(route)
+          .settingsMacChrome(title: SettingsRootView.detailTitle(for: route), isRoot: false)
+          .logsPage(route)
+      }
+  }
+}
+#endif
 #endif
 
 #if os(iOS) || os(visionOS)
