@@ -982,6 +982,9 @@ private struct HeroUnderChrome: ViewModifier {
       // Over the picture not even the edge.
 #if !os(visionOS)
       // visionOS has no scroll edge effect.
+      // Soft by name: `.automatic` drew a plate with a hairline under an inline title
+      // (a service's page, 2027-01-02).
+      .scrollEdgeEffectStyle(.soft, for: .top)
       .scrollEdgeEffectHidden(showsArtworkUnderBar, for: .top)
 #endif
       // No scheme of our own either: the glass picks light or dark glyphs from what is
