@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "app-ios-amc.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
