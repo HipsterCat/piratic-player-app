@@ -96,4 +96,10 @@ final class EpisodeServiceScoresTests: XCTestCase {
     XCTAssertTrue(all.episodes.allSatisfy { $0.imdbRating == 8 })
     XCTAssertEqual(all.episodes.filter { !$0.serviceScores.isEmpty }.count, 6)
   }
+
+  func testAnAnswerSaysWhenAServiceIsStillMissing() {
+    XCTAssertTrue(EpisodeServiceScores.isPartial(Data(#"{"kinopub":1,"partial":true,"sources":[],"episodes":{}}"#.utf8)))
+    XCTAssertFalse(EpisodeServiceScores.isPartial(Data(#"{"kinopub":1,"sources":[],"episodes":{}}"#.utf8)))
+    XCTAssertFalse(EpisodeServiceScores.isPartial(Data()))
+  }
 }
