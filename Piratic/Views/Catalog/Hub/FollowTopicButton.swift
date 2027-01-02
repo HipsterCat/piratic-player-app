@@ -14,10 +14,24 @@ import PiraticUI
 /// A plus, then a checkmark. The bell is a series' own: new episodes (Sasha, 2026-12-23).
 struct FollowTopicButton: View {
   let topic: TopicFollow
+  var inToolbar = false
   @ObservedObject private var store = TopicFollowStore.shared
 
   var body: some View {
     let isFollowed = store.contains(topic)
+    Group {
+      if inToolbar {
+        button(isFollowed: isFollowed)
+      } else {
+        button(isFollowed: isFollowed)
+          .modifier(LibraryFilterGlassStyle(isProminent: !isFollowed))
+      }
+    }
+    .sensoryFeedback(.selection, trigger: isFollowed)
+    .accessibilityIdentifier("piratic.follow-topic")
+  }
+
+  private func button(isFollowed: Bool) -> some View {
     Button {
       let current = store.current(topic)
       if store.toggle(topic) {
@@ -33,9 +47,6 @@ struct FollowTopicButton: View {
         .contentTransition(.opacity)
     }
     .fixedSize()
-    .modifier(LibraryFilterGlassStyle(isProminent: !isFollowed))
-    .sensoryFeedback(.selection, trigger: isFollowed)
-    .accessibilityIdentifier("piratic.follow-topic")
   }
 }
 

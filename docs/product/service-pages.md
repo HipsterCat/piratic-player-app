@@ -46,6 +46,10 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
   white over the banner, whose top is shaded under it, the system's colour once the banner is scrolled away
   (Sasha, 2027-01-01). The iPhone's section menu button carries the mark too.
 - Shelf titles do not repeat the service's name.
+- Кинопаб's shelves on one page do not open with the same titles (Sasha, 2027-01-02: «Пацаны» led three in
+  a row): a title stays on the first shelf that shows it, the next ones go on to others and ask for further pages
+  before the page is drawn. The list behind «›» is whole. Also on Фильмы, Сериалы and the kinds' pages.
+  Code: `HomeCatalog.fillRowsShortOfTheirOwn`.
 - Кинопаб: banner, its own Продолжить (titles from other sources are left out), one row of light
   capsules («Все» opens the whole catalogue with filters, then genres), its shelves, Подборки last.
 - The rest: the worker's lists of that service; one with no answer in 8 s is left out,
@@ -137,9 +141,11 @@ Under those rows Home goes on for as long as it is scrolled (Sasha, 2026-12-25: 
   cards are, and nothing else (`BrandPlate`; Sasha, 2026-12-26: covers or one main film would look
   the same on all of them). Muted in dark. Under the
   pointer both kinds of card darken as posters and stills do (`CardHoverShade`).
-- **Streaming service pages** open with a header and a Follow button, as company pages do (Sasha, 2027-01-02).
-  The background picture is optional. Disney+ uses the supplied banner. A follow belongs to the streaming
-  service and uses the same library and new-release notifications as other follows.
+- **Streaming service pages** have a Follow button, as company pages do (Sasha, 2027-01-02).
+  A service can have a compact banner, as Disney+ does. On pages with a toolbar, the title and Follow
+  button are in that bar. Over the banner the title is white and the bar is bare. The bar returns to
+  its usual appearance when the banner has scrolled past it. Follows use the same library and
+  new-release notifications as other follows.
 - No year in a row's name unless the row filters by it: Rotten Tomatoes' «Best of 2026» goes by US
   releases, so a fifth of it is dated 2025 on our cards. That row is «Критики в восторге».
 - iOS 26 draws all rows of a page at once, so there the feed stops at 60.
