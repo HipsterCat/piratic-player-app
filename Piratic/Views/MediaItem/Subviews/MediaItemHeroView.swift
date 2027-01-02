@@ -1955,6 +1955,22 @@ struct MediaItemHeroView: View {
     return pageHeight + pageBottomInset
   }
 
+  /// A screen wider than the picture (`WideHeroStage`), as the Home banner has it.
+  /// Only while there is a picture: a poster hero stays as it is.
+  private var stage: WideHeroStage? { stage(width: heroBandSize.width) }
+
+  private func stage(width: CGFloat) -> WideHeroStage? {
+    stageScreen.flatMap { WideHeroStage(width: width, screen: $0, isPhone: isPhoneOnItsSide) }
+  }
+
+  /// The screen's height the stage is measured against; nil where there is no stage.
+  private var stageScreen: CGFloat? {
+    guard !phoneHeroGrows, !padPortraitHero,
+          landscapeVariant == .standard, showsPicture || holdsPicturePlace,
+          isPhoneOnItsSide || (pageMargins?.coveredLeading ?? 0) < Self.sidebarOverlayThreshold else { return nil }
+    return pageHeight > 0 ? pageHeight + pageBottomInset : WideHeroStage.lastScreen
+  }
+
   /// Under the band's words. A phone on its side: the tab bar's and the home
   /// indicator's inset, which already holds the bar's own clearance, and a line's gap.
   private var bottomContentInset: CGFloat {
@@ -2019,7 +2035,8 @@ struct MediaItemHeroView: View {
         VStack(spacing: 0) {
         // At least the band's aspect, taller when the words need it — the poster hero
         // shows its whole synopsis, and nothing may run off the top (Sasha, 2026-11-08).
-        HeroBandLayout(aspect: resolvedBandAspect, minHeight: bandHeightOnItsSide) {
+        HeroBandLayout(aspect: resolvedBandAspect, minHeight: bandHeightOnItsSide,
+                       stageScreen: stageScreen, isPhone: isPhoneOnItsSide) {
           // The picture runs under the toolbar; the title starts below it — in portrait,
           // low on the picture, with the rest of the words right under it.
           DetailStackBreak { content }
@@ -2813,25 +2830,45 @@ struct MediaItemHeroView: View {
     return Self.backdropCandidates(for: mediaItem, preferredBackdropURL: preferredBackdropURL)
   }
 
+  /// The whole still at the trailing side, on its own colour (`WideHeroStage`).
+  private func stagePicture(_ stage: WideHeroStage, height: CGFloat) -> some View {
+    WideHeroStagePicture(urls: backdropCandidates, stage: stage, height: height, gallery: pictureGallery,
+                         isUnderVideo: isTrailerShowing,
+                         onLoaded: { noteBackdrop(loaded: true) },
+                         onFailed: { noteBackdrop(loaded: false) },
+                         onMissing: { noteBackdropMissing() },
+                         onGaveUp: { noteBackdropGivenUp() })
+      .id(localCacheEpoch)
+      .onChange(of: stage.picture, initial: true) { _, decode in TitleHeroDecode.size = decode }
+  }
+
 #if os(iOS) || os(visionOS)
+  private func wideDecodeSize(width: CGFloat) -> CGSize {
+    stage(width: width)?.picture ?? WideHeroPicture.decodeSize(width: width)
+  }
+
   /// The picture itself is in, not only expected.
   private func drawsWidePicture(width: CGFloat) -> Bool {
     if let backdropOutcome, backdropOutcome.key == backdropKey { return backdropOutcome.loaded }
     return FallbackRemoteImage.hasCachedImage(urls: backdropCandidates,
-                                              size: WideHeroPicture.decodeSize(width: width),
+                                              size: wideDecodeSize(width: width),
                                               resizeMode: .fillTop)
   }
 
   private func wideScrollingBackdrop(size: CGSize) -> some View {
     // `WideHeroPicture` is black until its picture is in: the wash stands there meanwhile.
     let isDrawn = drawsWidePicture(width: size.width)
+    let stage = stage(width: size.width)
     return ZStack(alignment: .top) {
       if !isDrawn {
         MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:), seed: openingColors)
         Color.black.opacity(!showsPicture && showsWash ? Self.posterWashDim : 0)
         Color.Piratic.posterHeroPlate.opacity(usesAdaptivePosterHero ? 1 : 0)
       }
-      if !backdropCandidates.isEmpty {
+      if !backdropCandidates.isEmpty, let stage {
+        stagePicture(stage, height: size.height)
+          .opacity(isDrawn ? 1 : 0)
+      } else if !backdropCandidates.isEmpty {
         WideHeroPicture(urls: backdropCandidates, width: size.width, height: size.height,
                         coveredLeading: pageMargins?.coveredLeading ?? 0,
                         gallery: pictureGallery,
@@ -2845,7 +2882,11 @@ struct MediaItemHeroView: View {
             TitleHeroDecode.size = decode
           }
       }
-      if let player = trailer.player, trailer.isReady, !trailer.isExpanded {
+      if let player = trailer.player, trailer.isReady, !trailer.isExpanded, let stage {
+        TrailerVideoLayer(player: player, onShowing: { [trailer] in trailer.noteFrameShown($0, of: player) })
+          .modifier(WideHeroStageMask(stage: stage, height: size.height))
+          .transition(.opacity)
+      } else if let player = trailer.player, trailer.isReady, !trailer.isExpanded {
         TrailerVideoLayer(player: player, coveredLeading: pageMargins?.leadingOverlay ?? 0,
                           onShowing: { [trailer] in trailer.noteFrameShown($0, of: player) })
           .allowsHitTesting(false)
@@ -2878,7 +2919,9 @@ struct MediaItemHeroView: View {
       : CGSize.zero
     ZStack {
       MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:), seed: openingColors)
-      if !backdropCandidates.isEmpty {
+      if !backdropCandidates.isEmpty, let stage {
+        stagePicture(stage, height: max(heroBandSize.height, stage.band.height))
+      } else if !backdropCandidates.isEmpty {
         FallbackRemoteImage(urls: backdropCandidates, contentMode: .fill, size: decode,
                             resizeMode: .fillTop, paintsFromMemory: true, fadesInFetched: true,
                             onLoaded: { noteBackdrop(loaded: true) },
@@ -2909,7 +2952,11 @@ struct MediaItemHeroView: View {
 
       // Kept while expanded: this view is the one AVKit took full screen, and shows its
       // «playing in full screen» placeholder meanwhile.
-      if let player = trailer.player, trailer.isReady {
+      if let player = trailer.player, trailer.isReady, let stage {
+        TrailerVideoLayer(player: player, onShowing: { [trailer] in trailer.noteFrameShown($0, of: player) })
+          .modifier(WideHeroStageMask(stage: stage, height: max(heroBandSize.height, stage.band.height)))
+          .transition(.opacity)
+      } else if let player = trailer.player, trailer.isReady {
         TrailerVideoLayer(player: player, onShowing: { [trailer] in trailer.noteFrameShown($0, of: player) })
           .allowsHitTesting(false)
           .transition(.opacity)
@@ -2930,10 +2977,15 @@ struct MediaItemHeroView: View {
   /// iPad takes the Mac's: fading into the page background went muddy grey in the light
   /// appearance, right under the white-on-glass buttons (Sasha, 2026-11-16) — the same
   /// fault the phone hero had, fixed there with a clean edge too.
+  @ViewBuilder
   private var scrollingScrim: some View {
-    ZStack {
-      HeroLegibilityTexture(tone: .black)
+    if stage != nil {
       bottomShade
+    } else {
+      ZStack {
+        HeroLegibilityTexture(tone: .black)
+        bottomShade
+      }
     }
   }
 
@@ -3861,7 +3913,7 @@ struct MediaItemHeroView: View {
 #if os(tvOS)
     false
 #else
-    guard isChromeOverArt, !usesAdaptivePosterHero else { return false }
+    guard isChromeOverArt, !usesAdaptivePosterHero, stage == nil else { return false }
     // The trailer, not the still, is under it while it plays: a light still left
     // «En nasjon i sjakk · Норвегия» black over the trailer's dark frames (Sasha,
     // 2026-12-09: «при воспроизведении ролика черные эти приколы белыми делать»).
@@ -6759,11 +6811,23 @@ private struct HeroBandLayout: Layout {
   var aspect: CGFloat
   /// Instead of the aspect's height (a phone on its side: the screen's).
   var minHeight: CGFloat? = nil
+  /// A screen wider than the picture (`WideHeroStage`): its height comes from the width laid
+  /// out here. The page knows that width a frame later, and opened at the aspect's height.
+  var stageScreen: CGFloat? = nil
+  var isPhone = false
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     let width = proposal.width ?? subviews.first?.sizeThatFits(.unspecified).width ?? 0
     let natural = subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)).height ?? 0
-    return CGSize(width: width, height: max(natural, minHeight ?? width / aspect))
+    return CGSize(width: width, height: max(natural, minHeight ?? stageHeight(width: width) ?? width / aspect))
+  }
+
+  private func stageHeight(width: CGFloat) -> CGFloat? {
+#if os(tvOS)
+    nil
+#else
+    stageScreen.flatMap { WideHeroStage(width: width, screen: $0, isPhone: isPhone)?.band.height }
+#endif
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
