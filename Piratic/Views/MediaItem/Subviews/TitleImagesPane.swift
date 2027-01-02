@@ -1399,34 +1399,33 @@ enum TitleImagePickerPreviewData {
     ])
   }
 
-  /// Finds by name, as the worker tells of them: a page that fits, and a playlist of an older
-  /// series of the same name (what VK answered for the 2027 «Спасатели Малибу»).
+  /// Finds by name, as the worker tells of them: Film.ru's page (its real answer, 2027-01-02) and a
+  /// playlist with nothing but the name to go by. One that contradicts the title is never offered.
   static var finds: [TitleIDCandidate] {
     var page = TitleIDFacts()
     page.query = "Курс на Ирландию"
     page.name = "Курс на Ирландию"
-    page.original = "Irish Wish"
-    page.about = "мелодрама, комедия, США"
-    page.year = 2024
+    page.original = "A Course Called Ireland"
+    page.about = "Великобритания"
+    page.year = 2026
     page.picture = URL(string: "https://www.film.ru/sites/default/files/movies/posters/51456552-12051657.jpg")
     page.supports = [.originalName, .name, .year]
     var list = TitleIDFacts()
-    list.query = "Спасатели Малибу"
-    list.name = "Спасатели Малибу/Сезон 5"
-    list.owner = "2025_PAMELA ANDERSON_LEGEND_ILovePammy"
+    list.query = "Курс на Ирландию"
+    list.name = "Курс на Ирландию / 1 сезон"
+    list.owner = "Зарубежные сериалы"
     list.picture = URL(string: "https://image.tmdb.org/t/p/w780/fqry4uxJuyFcSR3locllFwxES3K.jpg")
-    list.videos = 22
-    list.uploaded = Date(timeIntervalSince1970: 1_495_200_000)...Date(timeIntervalSince1970: 1_495_301_191)
-    list.updated = Date(timeIntervalSince1970: 1_495_301_191)
-    list.titleYear = 2027
-    list.premiere = Date(timeIntervalSince1970: 1_798_934_400)
+    list.videos = 6
+    list.uploaded = Date(timeIntervalSince1970: 1_797_206_400)...Date(timeIntervalSince1970: 1_798_502_400)
+    list.updated = Date(timeIntervalSince1970: 1_798_502_400)
+    list.titleYear = 2026
     list.supports = [.name]
-    list.doubts = [.unreleased, .beforePremiere, .unknownYear, .nameOnly]
+    list.doubts = [.unknownYear, .nameOnly]
     return [
-      .init(source: "filmru", value: "movies/kurs-na-irlandiyu", origin: .search, via: "Film.ru",
-            url: URL(string: "https://www.film.ru/movies/kurs-na-irlandiyu")!, facts: page),
-      .init(source: "vkvideo_page", value: "playlist/-102814524_5", origin: .search, via: "VK Видео",
-            url: URL(string: "https://vkvideo.ru/playlist/-102814524_5")!, facts: list),
+      .init(source: "filmru", value: "serials/kurs-na-irlandiyu", origin: .search, via: "Film.ru",
+            url: URL(string: "https://www.film.ru/serials/kurs-na-irlandiyu")!, facts: page),
+      .init(source: "vkvideo_page", value: "playlist/-1_1", origin: .search, via: "VK Видео",
+            url: URL(string: "https://vkvideo.ru/playlist/-1_1")!, facts: list),
     ]
   }
 
