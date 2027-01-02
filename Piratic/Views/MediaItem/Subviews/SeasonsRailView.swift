@@ -5479,6 +5479,7 @@ struct EpisodeFramesRow: View {
       .padding(.vertical, Self.liftRoom)
     }
     .contentMargins(.horizontal, InfoPopupMetrics.padding, for: .scrollContent)
+    .modifier(loadsFramesSeen)
     .padding(.horizontal, -InfoPopupMetrics.padding)
     .padding(.vertical, -Self.liftRoom)
     .focusSection()
@@ -5513,6 +5514,7 @@ struct EpisodeFramesRow: View {
       // Edge to edge like every rail: out to the sheet's sides, the first frame on the
       // sheet's margin, cut only by the sheet (Sasha, 2026-11-29).
       .contentMargins(.horizontal, InfoPopupMetrics.padding, for: .scrollContent)
+      .modifier(loadsFramesSeen)
       .padding(.horizontal, -InfoPopupMetrics.padding)
       // The frame the gallery is on stays in view, so it closes back into it.
       .onChange(of: galleryIndex) { _, now in
@@ -5530,6 +5532,30 @@ struct EpisodeFramesRow: View {
                   subtitle: subtitle,
                   transition: galleryNamespace)
 #endif
+  }
+
+  private var loadsFramesSeen: FramesSeen {
+    FramesSeen(count: stills.count) { last in
+      let through = last + Self.loadsAhead
+      if through > loadedThrough { loadedThrough = through }
+    }
+  }
+
+  /// Tells the last frame on screen. One reading for the row, settled: a popup is first laid out
+  /// far too narrow, where every frame is on screen, and each frame's own
+  /// `onScrollVisibilityChange` said so in the same frame it took it back («onScrollVisibility
+  /// action tried to update multiple times per frame», 2027-01-02).
+  private struct FramesSeen: ViewModifier {
+    let count: Int
+    let action: (Int) -> Void
+
+    func body(content: Content) -> some View {
+      content.onSettledScroll(for: Int.self) { [count] geometry in
+        guard count > 0, geometry.contentSize.width > 0 else { return 0 }
+        let frame = geometry.contentSize.width / CGFloat(count)
+        return min(max(Int(geometry.visibleRect.maxX / frame), 0), count - 1)
+      } action: { action($0) }
+    }
   }
 
   /// Frames asked for past the last one seen.
@@ -5562,9 +5588,6 @@ struct EpisodeFramesRow: View {
       .aspectRatio(aspect.ratio, contentMode: .fit)
       .overlay {
         CachedRemoteImage(url: index <= loadedThrough ? url : nil, contentMode: .fill)
-      }
-      .onScrollVisibility(threshold: 0.01) { isVisible in
-        if isVisible { loadedThrough = max(loadedThrough, index + Self.loadsAhead) }
       }
       .clipShape(RoundedRectangle(cornerRadius: InfoPopupMetrics.frameCornerRadius, style: .continuous))
   }
