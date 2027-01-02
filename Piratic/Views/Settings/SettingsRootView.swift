@@ -251,10 +251,11 @@ struct SettingsRootView: View {
         pane(for: category)
           .navigationTitle(category.titleKey)
           .navigationBarTitleDisplayMode(.inline)
-          .navigationDestination(for: SettingsDetailRoute.self) { route in
-            Self.detailDestination(route)
-          }
       }
+      // Once, on the stack root: search replaces the list and still pushes a
+      // category plus a detail route. The same destination on the pushed pane
+      // made SwiftUI log that `SettingsDetailRoute` was declared earlier, and
+      // only the root one was used (iPhone, 2027-01-02).
       .navigationDestination(for: SettingsDetailRoute.self) { route in
         Self.detailDestination(route)
       }

@@ -53,8 +53,9 @@ public struct MediaZoomSourceModifier: ViewModifier {
           ZoomSourceRegistry.onVisibleChange?(id, scoped, false)
         }
         // On screen, not in a lazy stack's near cache: the title page prefetch
-        // (`TitlePagePrefetch`). The system tells only as a card crosses the threshold.
-        .onScrollVisibility(threshold: 0.6) { visible in
+        // (`TitlePagePrefetch`). Settled: Library's first layout crossed 0.6 both
+        // ways in one frame (`onScrollVisibility`, iPhone 2027-01-02).
+        .onSettledCardVisibility(threshold: 0.6) { visible in
           ZoomSourceRegistry.onVisibleChange?(id, scoped, visible)
         }
     } else {
