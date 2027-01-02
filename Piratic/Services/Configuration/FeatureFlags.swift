@@ -282,18 +282,6 @@ enum FeatureFlags {
   /// расширяющим эффектом»; of the windows tried he took the square). Off is as it was.
   static var phoneHeroWiderPicture: Bool { FeatureFlag.phoneHeroWiderPicture.isEnabled }
 
-#if !os(tvOS)
-  /// A screen wider than the picture (a wide Mac window, an iPhone on its side), title page
-  /// and Home banner: the picture stands whole at the right and melts into its own colour
-  /// at the left, with room there for the words, or for the poster too (Sasha, 2027-01-02:
-  /// «чтобы не обрезать картинку надо слева сделать обрезание в средний цвет», «или можно
-  /// попробовать постер туда»). Two variants to compare; the poster's switch wins.
-  static var wideHeroStyle: WideHeroStyle {
-    if FeatureFlag.wideHeroWithPoster.isEnabled { return .wholeWithPoster }
-    return FeatureFlag.wideHeroWholePicture.isEnabled ? .whole : .cropped
-  }
-#endif
-
   /// European-style content pictograms (Finland's KAVI) after the age badge in the facts
   /// line, from Common Sense's and IMDb's scales (Sasha, 2026-11-30: «бейджики иконками
   /// как европейские»). Off: the age badge alone, as before.
@@ -428,8 +416,6 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
   case phoneLandscapeHeroSideColumn
   case phoneLandscapeHeroPortraitStack
   case phoneHeroWiderPicture
-  case wideHeroWholePicture
-  case wideHeroWithPoster
   case addonsByLink
   case tvScreenSaver
 #if DEBUG
@@ -483,7 +469,6 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
          .phoneLandscapeHeroTwoColumns, .phoneLandscapeHeroPictureFirst,
          .phoneLandscapeHeroSideColumn, .phoneLandscapeHeroPortraitStack: false
     case .phoneHeroWiderPicture: true
-    case .wideHeroWholePicture, .wideHeroWithPoster: false
     case .tvScreenSaver: false
     case .addonsByLink:
 #if DEBUG
@@ -544,8 +529,6 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .phoneLandscapeHeroSideColumn: "Landscape iPhone hero: side column (F)"
     case .phoneLandscapeHeroPortraitStack: "Landscape iPhone hero: portrait order (G)"
     case .phoneHeroWiderPicture: "iPhone hero: wider, square picture"
-    case .wideHeroWholePicture: "Wide screen hero: whole picture"
-    case .wideHeroWithPoster: "Wide screen hero: whole picture and poster"
 #if DEBUG
     case .fakeSeasonsOnMovies: "Fake seasons on movies"
 #endif
@@ -596,8 +579,6 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .phoneLandscapeHeroSideColumn: "An iPhone on its side: one narrow column on the left over a dark edge (logo, facts, synopsis, scores, buttons); the trailer clear on the right."
     case .phoneLandscapeHeroPortraitStack: "An iPhone on its side, in the portrait hero's order: a wide logo in the top bar's place with the caption under it; at the picture's foot the year and genres, the buttons, the scores, the synopsis and the runtime line. Wins over A–F."
     case .phoneHeroWiderPicture: "The iPhone's title page and Home banner: a square window of the picture from the top edge, less cut at the sides, sharp down to the title, and carried on under the words as its own blurred mirror (the system's background extension). Off: the taller picture fading into the page."
-    case .wideHeroWholePicture: "Title page and Home banner on a screen wider than the picture (a wide Mac window, an iPhone on its side): the picture is not cut, it stands at the right and melts into its own colour at the left, under the words."
-    case .wideHeroWithPoster: "The same, with the title's poster beside the words. Wins over the switch without it."
     case .youTubeInAppPlayer: "A YouTube card resolves the video's HLS on the device and opens it in the system player, a spinner in a glass Play meanwhile. Off, or when that fails: the YouTube app or site."
     case .tvScreenSaver: "After two minutes without the remote: full-screen pictures of titles from Home with their logos. Select opens the title, any other button goes back. The system's own screen saver takes over after a quarter of an hour, or earlier if it is set to start sooner."
     case .addonsByLink: "Settings › Integrations takes a link to a plugin: a server that is told what is watched or gives streams. Off: no section, and plugins already added are told nothing."
@@ -631,7 +612,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
 #else
       false
 #endif
-    case .heroAmbientTrailer, .homeHeroTrailer, .wideHeroWholePicture, .wideHeroWithPoster:
+    case .heroAmbientTrailer, .homeHeroTrailer:
 #if os(tvOS)
       false
 #else

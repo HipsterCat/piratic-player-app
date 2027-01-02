@@ -57,7 +57,6 @@ public struct HomeHeroCarousel: View {
   @Binding private var shownIndex: Int
   @Environment(\.heroStepRequest) private var heroStepRequest
   @Environment(\.showsWiderPhoneHero) private var showsWiderPhoneHero
-  @Environment(\.wideHeroStyle) private var wideHeroStyle
   @Environment(\.heroPendingPlayID) private var pendingPlayID
   @State private var didWarmPlay = false
   /// The trailer that plays over the settled title's picture (`HeroVideoSource`).
@@ -750,7 +749,7 @@ public struct HomeHeroCarousel: View {
   private func wordsBlock(_ feature: HomeHeroFeature) -> some View {
     if feature.card.isHeroTitle {
       HeroWordsLayout(isCompact: isCompact, reservesDots: features.count > 1, sideInset: sideInset,
-                      footInset: stage?.footInset ?? 0, poster: stagePoster(feature.card)) {
+                      footInset: stage?.footInset ?? 0) {
         mark(feature)
       } meta: {
         metaLine(feature.card)
@@ -758,11 +757,6 @@ public struct HomeHeroCarousel: View {
         buttons(feature)
       }
     }
-  }
-
-  private func stagePoster(_ card: MediaCard) -> WideHeroPoster? {
-    guard let stage, wideHeroStyle == .wholeWithPoster else { return nil }
-    return WideHeroPoster(url: URL(string: card.coverURL), size: stage.poster)
   }
 
 #if os(macOS) || os(iOS) || os(visionOS)
@@ -998,38 +992,14 @@ struct HeroWordsLayout<Mark: View, Meta: View, Buttons: View>: View {
   /// Under the words on top of their own inset: an iPhone's tab bar over a hero as tall as
   /// its screen (`WideHeroStage.footInset`).
   var footInset: CGFloat = 0
-  /// Beside the words, on a screen wider than the picture (`WideHeroStyle.wholeWithPoster`).
-  var poster: WideHeroPoster? = nil
   @ViewBuilder let mark: Mark
   @ViewBuilder let meta: Meta
   @ViewBuilder let buttons: Buttons
   @Environment(\.pageMargins) private var pageMargins
 
   var body: some View {
-    Group {
-      if let poster {
-        HStack(alignment: .bottom, spacing: WideHeroStage.posterGap) {
-          poster
-          words
-        }
-      } else {
-        words
-      }
-    }
-#if os(iOS)
-    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-#endif
-    .frame(maxWidth: .infinity, alignment: isCompact ? .center : .leading)
-    // Clear of the iPad's sidebar and the iPhone's notch where the page measured
-    // them (`PageMargins`); the picture still runs under both.
-    .padding(.leading, pageMargins?.leading ?? sideInset)
-    .padding(.trailing, pageMargins?.trailing ?? sideInset)
-    .padding(.bottom, footInset + (reservesDots ? HomeHeroCarousel.Metrics.dotsReserve : HomeHeroCarousel.Metrics.bottomInset))
-  }
-
-  private var words: some View {
     let alignment: HorizontalAlignment = isCompact ? .center : .leading
-    return VStack(alignment: alignment, spacing: HomeHeroCarousel.Metrics.wordSpacing) {
+    VStack(alignment: alignment, spacing: HomeHeroCarousel.Metrics.wordSpacing) {
       VStack(alignment: alignment, spacing: HomeHeroCarousel.Metrics.wordSpacing) {
         mark
           .padding(.bottom, HomeHeroCarousel.Metrics.markGap)
@@ -1049,6 +1019,15 @@ struct HeroWordsLayout<Mark: View, Meta: View, Buttons: View>: View {
         .fixedSize(horizontal: !isCompact, vertical: true)
         .padding(.top, HomeHeroCarousel.Metrics.buttonsGap)
     }
+#if os(iOS)
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+#endif
+    .frame(maxWidth: .infinity, alignment: isCompact ? .center : .leading)
+    // Clear of the iPad's sidebar and the iPhone's notch where the page measured
+    // them (`PageMargins`); the picture still runs under both.
+    .padding(.leading, pageMargins?.leading ?? sideInset)
+    .padding(.trailing, pageMargins?.trailing ?? sideInset)
+    .padding(.bottom, footInset + (reservesDots ? HomeHeroCarousel.Metrics.dotsReserve : HomeHeroCarousel.Metrics.bottomInset))
   }
 }
 

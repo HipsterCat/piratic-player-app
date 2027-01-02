@@ -1350,9 +1350,6 @@ struct MediaItemHeroView: View {
   /// lettered title and then swap it for a logo. Previews that want the name pass
   /// `true`. Text appears only after a confirmed miss.
   var externalMetadataLoaded: Bool = false
-  /// The sources have answered, or were not asked: a poster missing now stays missing.
-  /// (`externalMetadataLoaded` above is only about the logo.)
-  var posterSettled: Bool = true
   /// «+ ещё N»: the page moves focus into the versions rail.
   var onShowMoreVersions: (() -> Void)? = nil
   /// tvOS: called whenever one of the hero's own controls takes focus, including moves
@@ -1958,25 +1955,17 @@ struct MediaItemHeroView: View {
     return pageHeight + pageBottomInset
   }
 
-  /// A screen wider than the picture, behind its switch (`FeatureFlags.wideHeroStyle`), as
-  /// the Home banner has it. Only while there is a picture: a poster hero stays as it is.
+  /// A screen wider than the picture (`WideHeroStage`), as the Home banner has it.
+  /// Only while there is a picture: a poster hero stays as it is.
   private var stage: WideHeroStage? { stage(width: heroBandSize.width) }
 
   private func stage(width: CGFloat) -> WideHeroStage? {
-    guard FeatureFlags.wideHeroStyle != .cropped, !phoneHeroGrows, !padPortraitHero,
+    guard !phoneHeroGrows, !padPortraitHero,
           landscapeVariant == .standard, showsPicture || holdsPicturePlace,
           isPhoneOnItsSide || (pageMargins?.coveredLeading ?? 0) < Self.sidebarOverlayThreshold else { return nil }
     return WideHeroStage(width: width,
                          screen: pageHeight > 0 ? pageHeight + pageBottomInset : WideHeroStage.lastScreen,
                          isPhone: isPhoneOnItsSide)
-  }
-
-  /// The poster beside the words on that screen (`WideHeroStyle.wholeWithPoster`).
-  private var stagePoster: WideHeroPoster? {
-    guard FeatureFlags.wideHeroStyle == .wholeWithPoster, let stage else { return nil }
-    // Its place is kept while the page loads: a late poster pushed the words aside.
-    guard heroPosterURL != nil || !posterSettled else { return nil }
-    return WideHeroPoster(url: heroPosterURL, size: stage.poster)
   }
 
   /// Under the band's words. A phone on its side: the tab bar's and the home
@@ -3424,24 +3413,10 @@ struct MediaItemHeroView: View {
   /// Title / logo at the top, synopsis and actions on the bottom — Yellowstone layout.
   @ViewBuilder
   private var standardContentBody: some View {
-    Group {
-#if os(tvOS)
-      standardColumn
-#else
-      if let stagePoster {
-        // One block beside the poster, the title over its details.
-        HStack(alignment: .bottom, spacing: WideHeroStage.posterGap) {
-          stagePoster
-          VStack(alignment: columnAlignment, spacing: 0) {
-            heroTitleRow
-            heroBottomBlock
-          }
-        }
-        .frame(maxHeight: .infinity, alignment: .bottom)
-      } else {
-        standardColumn
-      }
-#endif
+    VStack(alignment: columnAlignment, spacing: 0) {
+      heroTitleRow
+      Spacer(minLength: 0)
+      heroBottomBlock
     }
     // On the page margin every section under the hero starts at — clear of the iPad's
     // sidebar and the iPhone's notch (`PageMargins`), the sections' own inset elsewhere.
@@ -3451,14 +3426,6 @@ struct MediaItemHeroView: View {
     .pageMarginPadding(fallback: Self.horizontalInset)
     .padding(.bottom, bottomContentInset)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: centersColumn ? .top : .topLeading)
-  }
-
-  private var standardColumn: some View {
-    VStack(alignment: columnAlignment, spacing: 0) {
-      heroTitleRow
-      Spacer(minLength: 0)
-      heroBottomBlock
-    }
   }
 
   /// The people end level with the buttons, as the Apple TV app sets them. Their scores'
@@ -4738,7 +4705,6 @@ struct MediaItemHeroView: View {
     let margins = pageMargins.map { $0.leading + $0.trailing } ?? 2 * Self.horizontalInset
     var available = heroBandSize.width - margins - Self.columnGutter
     if posterColumnReachesWords { available -= posterColumnWidth }
-    if let stagePoster { available -= stagePoster.size.width + WideHeroStage.posterGap }
     return available
   }
 

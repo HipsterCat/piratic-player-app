@@ -5,28 +5,13 @@
 //  The Home banner and the title page on a screen wider than a 16:9 picture (a wide Mac
 //  window, an iPhone on its side): the picture is not zoomed and cut to fill the width but
 //  stands whole at the trailing side, and melts into its own dimmed colour toward the words.
-//  An experiment behind a switch (Sasha, 2027-01-02). Both pages take their sizes from here,
+//  Sasha's pick of three, without a poster beside the words (2027-01-02). Both pages take their sizes from here,
 //  or the picture jumps in scale as the banner opens.
 //
 
 import SwiftUI
 
 #if !os(tvOS)
-/// What a hero does with a screen wider than its picture.
-public enum WideHeroStyle: Equatable, Sendable {
-  /// The picture fills the width, as everywhere else.
-  case cropped
-  /// The whole picture at the trailing side, the words on its colour beside it.
-  case whole
-  /// The same, with the title's poster beside the words.
-  case wholeWithPoster
-}
-
-public extension EnvironmentValues {
-  /// The app's switch, for the Home banner.
-  @Entry var wideHeroStyle: WideHeroStyle = .cropped
-}
-
 public struct WideHeroStage: Equatable, Sendable {
   /// The hero, bars included.
   public let band: CGSize
@@ -55,14 +40,6 @@ public struct WideHeroStage: Equatable, Sendable {
   static func screenShare(aspect: CGFloat) -> CGFloat {
     max(0.8, 0.92 - (aspect - minimumAspect) * 0.3)
   }
-
-  /// 2:3, half the band tall.
-  public var poster: CGSize {
-    let height = (band.height * 0.5).rounded()
-    return CGSize(width: (height * CardAspect.poster.ratio).rounded(), height: height)
-  }
-  public static let posterGap: CGFloat = 24
-  public static let posterCornerRadius: CGFloat = 12
 
   /// An iPhone's logo box, the title page's on its side, so the logo keeps its size.
   var logoBox: CGSize? {
@@ -225,27 +202,6 @@ public struct WideHeroStageScrim: View {
       .init(color: .black.opacity(foot), location: 1)
     ], startPoint: .top, endPoint: .bottom)
     .allowsHitTesting(false)
-  }
-}
-
-/// The poster beside the words.
-public struct WideHeroPoster: View {
-  let url: URL?
-  public let size: CGSize
-
-  public init(url: URL?, size: CGSize) {
-    self.url = url
-    self.size = size
-  }
-
-  public var body: some View {
-    CachedRemoteImage(url: url, contentMode: .fill)
-      // The banner turns to another title: never the last one's poster while this one loads.
-      .id(url)
-      .frame(width: size.width, height: size.height)
-      .clipShape(RoundedRectangle(cornerRadius: WideHeroStage.posterCornerRadius, style: .continuous))
-      .allowsHitTesting(false)
-      .accessibilityHidden(true)
   }
 }
 

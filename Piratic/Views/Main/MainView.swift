@@ -277,9 +277,6 @@ struct MainView: View {
       // reads it in its own modifier.
       .environment(\.heroVideo, homeTrailer)
       .environment(\.showsWiderPhoneHero, FeatureFlags.phoneHeroWiderPicture)
-#if !os(tvOS)
-      .environment(\.wideHeroStyle, FeatureFlags.wideHeroStyle)
-#endif
       .environment(\.railVideo, rowTrailer)
       .environment(\.railVideoIsActive, isFront)
 #if !os(tvOS)

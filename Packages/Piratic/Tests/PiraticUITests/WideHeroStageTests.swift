@@ -26,7 +26,7 @@ final class WideHeroStageTests: XCTestCase {
     let stage = try XCTUnwrap(WideHeroStage(width: 2400, screen: 1000, isPhone: false))
     XCTAssertEqual(stage.band.height, 800)
     XCTAssertEqual(stage.picture.width, 1422)
-    XCTAssertLessThan(stage.poster.width + stage.picture.width, stage.band.width)
+    XCTAssertLessThan(stage.picture.width, stage.band.width)
   }
 
   func testPictureIsNeverWiderThanTheHero() throws {

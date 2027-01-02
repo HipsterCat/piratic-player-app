@@ -332,9 +332,6 @@ public struct MediaRowsView: View {
   @Environment(\.dynamicTypeSize) private var typeSize
   @State private var containerWidth: CGFloat = 1920
   @State private var containerHeight: CGFloat = 0
-#if !os(tvOS)
-  @Environment(\.wideHeroStyle) private var wideHeroStyle
-#endif
   /// The bars' insets over the page: the hero's picture runs on under the top one.
   @State private var barInsets = EdgeInsets()
 #if os(macOS)
@@ -755,10 +752,9 @@ public struct MediaRowsView: View {
   }
 
 #if !os(tvOS)
-  /// A screen wider than the picture (`WideHeroStage`), behind its switch. Not beside the
-  /// iPad's sidebar: what it covers is no room for words.
+  /// A screen wider than the picture (`WideHeroStage`). Not beside the iPad's sidebar: what
+  /// it covers is no room for words.
   private var heroStage: WideHeroStage? {
-    guard wideHeroStyle != .cropped else { return nil }
     let isPhone = WideHeroStage.isPhoneDevice
     guard isPhone || (pageMargins?.coveredLeading ?? 0) < 40 else { return nil }
     var stage = WideHeroStage(width: containerWidth, screen: containerHeight + barInsets.top + barInsets.bottom,
