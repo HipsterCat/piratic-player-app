@@ -1641,6 +1641,8 @@ class HomeCatalog {
 
     guard !Task.isCancelled, generation == fetchGeneration else { return }
     seedCursorsFromStore()
+    await fillRowsShortOfTheirOwn()
+    guard !Task.isCancelled, generation == fetchGeneration else { return }
     assembleRows()
     isLoaded = true
     if !hasFetched {
@@ -1699,29 +1701,12 @@ class HomeCatalog {
       var next = next
       do {
         while true {
-          let items = try await self.fetchPage(next, ofRow: rowID)
-          guard !Task.isCancelled else { return }
-          let key = try self.storeKey(forRow: rowID)
-          // The row went back to page 1 while this page was out: it follows nothing now.
-          // Or the account changed: the page carries the last viewer's marks.
-          guard self.store.fetchedAt(key) == pageOneAt, self.store.accountEpoch == account else {
-            self.reconcileCursor(rowID: rowID, key: key)
-            return
-          }
-          guard !items.isEmpty else {
-            // Server says there is another page and hands back nothing: stop asking,
-            // rather than retrying on every scroll to the end for the rest of the session.
-            self.cursors[rowID]?.total = self.cursors[rowID]?.loaded ?? next
-            return
-          }
-          let before = self.shownCards(key).count
-          self.store.appendItems(items, for: key)
-          self.cursors[rowID]?.loaded = next
-          self.cursors[rowID]?.didFail = false
+          let before = self.drawnCount(ofRow: rowID)
+          guard try await self.appendPage(next, ofRow: rowID, pageOneAt: pageOneAt, account: account) else { return }
           self.assembleRows()
-          // A page of nothing but hidden anime leaves the row's end where it was, and the row
-          // asks again only on a new last card.
-          guard self.hidesAnime, self.shownCards(key).count == before, self.cursors[rowID]?.hasMore == true else { return }
+          // A page of nothing but hidden anime, or of what the rows above show, leaves the
+          // row's end where it was, and the row asks again only on a new last card.
+          guard self.drawnCount(ofRow: rowID) == before, self.cursors[rowID]?.hasMore == true else { return }
           next += 1
         }
       } catch {
@@ -1734,6 +1719,105 @@ class HomeCatalog {
       }
     }
   }
+
+  private func drawnCount(ofRow rowID: String) -> Int {
+    rows.first { $0.id == rowID }?.cards.count ?? 0
+  }
+
+  /// One more page of a kino.pub row into the store. False when it added nothing: the list
+  /// is over, or the row is no longer the one the page was asked for.
+  private func appendPage(_ page: Int, ofRow rowID: String, pageOneAt: Date?, account: Int,
+                          byViewer: Bool = true) async throws -> Bool {
+    let items = try await fetchPage(page, ofRow: rowID)
+    guard !Task.isCancelled else { return false }
+    let key = try storeKey(forRow: rowID)
+    // The row went back to page 1 while this page was out: it follows nothing now.
+    // Or the account changed: the page carries the last viewer's marks.
+    guard store.fetchedAt(key) == pageOneAt, store.accountEpoch == account else {
+      reconcileCursor(rowID: rowID, key: key)
+      return false
+    }
+    guard !items.isEmpty else {
+      // Server says there is another page and hands back nothing: stop asking,
+      // rather than retrying on every scroll to the end for the rest of the session.
+      cursors[rowID]?.total = cursors[rowID]?.loaded ?? page
+      return false
+    }
+    store.appendItems(items, for: key, byViewer: byViewer)
+    cursors[rowID]?.loaded = page
+    cursors[rowID]?.didFail = false
+    return true
+  }
+
+  // MARK: - Shelves of one page without repeats
+
+  /// Rows drawn with what the rows above show: their list is over, or did not answer, before
+  /// it gave enough titles of its own.
+  @ObservationIgnored private var rowsWithRepeats: Set<String> = []
+
+  /// How long the page waits for further pages of its shelves before it is drawn.
+  private static let fillingPatience: Swift.Duration = .seconds(4)
+
+  /// Shelves sorted alike begin alike: «Фантастика», «Драмы» and «Комедии» by subscribers all
+  /// opened with «Пацаны» (Sasha, 2027-01-02). A title stays on the first shelf that shows
+  /// it; one left with less than a screenful asks for its next pages here, before the page is
+  /// drawn, so no shelf is short or changes under the viewer.
+  private func fillRowsShortOfTheirOwn() async {
+    let clock = ContinuousClock()
+    let deadline = clock.now + Self.fillingPatience
+    while !Task.isCancelled {
+      let short = rowsShortOfTheirOwn()
+      let asked = short.filter { id in
+        guard let cursor = cursors[id] else { return false }
+        return cursor.hasMore && !cursor.isLoading && !cursor.didFail
+      }
+      guard !asked.isEmpty, clock.now < deadline else {
+        rowsWithRepeats = Set(short)
+        return
+      }
+      await withTaskGroup(of: Void.self) { group in
+        for id in asked {
+          group.addTask { [weak self] in await self?.appendNextPage(ofRow: id) }
+        }
+      }
+    }
+  }
+
+  private func appendNextPage(ofRow rowID: String) async {
+    guard let cursor = cursors[rowID] else { return }
+    cursors[rowID]?.isLoading = true
+    defer { cursors[rowID]?.isLoading = false }
+    do {
+      let added = try await appendPage(cursor.loaded + 1, ofRow: rowID, pageOneAt: cursor.pageOneAt,
+                                       account: store.accountEpoch, byViewer: false)
+      Logger.app.debug("HomeCatalog: \(rowID) repeats the rows above, page \(cursor.loaded + 1) added: \(added)")
+    } catch {
+      guard !error.isCancellation, !Task.isCancelled else { return }
+      cursors[rowID]?.didFail = true
+      Logger.app.debug("HomeCatalog: page \(cursor.loaded + 1) of \(rowID) failed: \(error)")
+    }
+  }
+
+  private func rowsShortOfTheirOwn() -> [String] {
+    let all = storedRows()
+    let drawn = withoutRepeatsOnPage(all, repeating: [])
+    return zip(all, drawn).compactMap { row, drawn in
+      drawn.cards.count < min(Self.firstSight, row.cards.count) ? row.id : nil
+    }
+  }
+
+  /// Compared with every row above, not the last few: these are the same titles cut by genre.
+  private func withoutRepeatsOnPage(_ rows: [MediaRow], repeating: Set<String>) -> [MediaRow] {
+    // The mixes have been compared with each other already (`mixedRow`) and ask for nothing here.
+    let mixes = Set(HomeMix.allCases.map(\.rowID))
+    return Self.withoutRepeats(rows, rowsAbove: rows.count, aside: Self.rowsOfTheirOwnKind,
+                               whole: repeating.union(mixes))
+  }
+
+  /// The viewer's own rows, and those that are not of titles to choose from.
+  private static let rowsOfTheirOwnKind: Set<String> = [
+    continueWatchingRowID, topBookmarksRowID, collectionsRowID, trailersRowID,
+  ]
 
   private func fetchPage(_ page: Int, ofRow rowID: String) async throws -> [RowItem] {
     if rowID == Self.collectionsRowID {
@@ -1888,6 +1972,24 @@ class HomeCatalog {
       publishGuestTopShelf()
       return
     }
+    // A shelf with nothing of its own yet is filled by the fetch under way.
+    let assembled = withoutRepeatsOnPage(storedRows(), repeating: rowsWithRepeats).filter { !$0.cards.isEmpty }
+
+    rows = assembled
+    refreshBannerCards(from: assembled)
+#if os(tvOS)
+    // Watch Now is what the Top Shelf mirrors; a typed catalog is not.
+    if includesWatchNowExtras, service == nil { Self.screenSaverHome = self }
+    if includesWatchNowExtras, service == nil, authState.userState == .authorized {
+      TopShelfPublisher.publish(rows: assembled, store: store)
+    }
+#elseif os(iOS) || os(macOS)
+    if includesWatchNowExtras, service == nil { WidgetPublisher.setNeedsUpdate() }
+#endif
+  }
+
+  /// The page's rows as the store holds them, whole.
+  private func storedRows() -> [MediaRow] {
     var assembled = continueWatchingRow.map { [$0] } ?? []
 
     for spec in activeHomeSections {
@@ -1928,17 +2030,7 @@ class HomeCatalog {
       }
     }
 
-    rows = assembled
-    refreshBannerCards(from: assembled)
-#if os(tvOS)
-    // Watch Now is what the Top Shelf mirrors; a typed catalog is not.
-    if includesWatchNowExtras, service == nil { Self.screenSaverHome = self }
-    if includesWatchNowExtras, service == nil, authState.userState == .authorized {
-      TopShelfPublisher.publish(rows: assembled, store: store)
-    }
-#elseif os(iOS) || os(macOS)
-    if includesWatchNowExtras, service == nil { WidgetPublisher.setNeedsUpdate() }
-#endif
+    return assembled
   }
 
   /// Continue Watching as the page shows it: a typed page only its own kind; nil when empty.
@@ -3705,15 +3797,22 @@ class HomeCatalog {
 
   /// Several services call the same titles popular: a row leaves out what the few rows above
   /// it begin with, where it has enough besides. Its page still has them all (`guestSeedCards`).
-  static func withoutRepeats(_ rows: [MediaRow]) -> [MediaRow] {
+  ///
+  /// - Parameters:
+  ///   - rowsAbove: how many rows above are looked at.
+  ///   - aside: rows left alone, and not looked at from below.
+  ///   - whole: the rows that keep their repeats; nil is those with too little besides.
+  static func withoutRepeats(_ rows: [MediaRow], rowsAbove: Int = 6, aside: Set<String> = [trailersRowID],
+                             whole: Set<String>? = nil) -> [MediaRow] {
     var above: [Set<Int>] = []
     return rows.map { row in
       // Another thing about the title, not the same shelf again.
-      guard row.id != trailersRowID else { return row }
+      guard !aside.contains(row.id) else { return row }
       let shown = above.reduce(into: Set<Int>()) { $0.formUnion($1) }
       let rest = row.cards.filter { !shown.contains($0.id) }
-      let cards = rest.count >= firstSight ? rest : row.cards
-      above = Array((above + [Set(cards.prefix(firstSight).map(\.id))]).suffix(6))
+      let isWhole = whole.map { $0.contains(row.id) } ?? (rest.count < firstSight)
+      let cards = isWhole ? row.cards : rest
+      above = Array((above + [Set(cards.prefix(firstSight).map(\.id))]).suffix(rowsAbove))
       guard cards.count != row.cards.count else { return row }
       return row.holding(cards)
     }

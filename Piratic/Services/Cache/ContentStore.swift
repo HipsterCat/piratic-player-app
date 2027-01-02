@@ -261,7 +261,10 @@ final class ContentStore {
   /// Deduplicates by id — kino.pub can repeat an item across page boundaries when the
   /// catalog shifts under the cursor, and a duplicate id in a `ForEach` is a silent
   /// SwiftUI defect, not a cosmetic one.
-  func appendItems(_ items: [RowItem], for key: RowKey) {
+  ///
+  /// `byViewer`: scrolled to, so the row keeps its pages past the TTL (`pagedKeys`). A page
+  /// asked for by the screen itself leaves the row to go stale as usual.
+  func appendItems(_ items: [RowItem], for key: RowKey, byViewer: Bool = true) {
     guard var state = rows[key] else {
       setItems(items, for: key)
       return
@@ -271,7 +274,7 @@ final class ContentStore {
     guard !fresh.isEmpty else { return }
     state.entries.append(contentsOf: fresh)
     rows[key] = state
-    pagedKeys.insert(key)
+    if byViewer { pagedKeys.insert(key) }
     save()
   }
 

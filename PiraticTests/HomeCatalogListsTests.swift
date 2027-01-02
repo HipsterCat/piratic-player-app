@@ -371,6 +371,63 @@ final class HomeCatalogListsTests: XCTestCase {
     XCTAssertEqual(rows[2].cards.map(\.id), Array(1...10))
   }
 
+  /// Кинопаб's shelves by genre (Sasha, 2027-01-02: «Пацаны» opened three in a row): every
+  /// row above counts, and a row that can be filled keeps only its own titles however few.
+  func testShelvesOfOnePageShareNoOpenings() {
+    func row(_ id: String, _ ids: [Int]) -> MediaRow {
+      MediaRow(id: id, title: "", cards: ids.map { MediaCard(id: $0, posterURL: "", title: "\($0)") })
+    }
+    let fillers = (1...7).map { n in row("filler\(n)", Array(n * 100..<n * 100 + 8)) }
+    let page = [row("continue", [3]), row("top", Array(1...12))] + fillers
+      + [row("drama", Array(1...12)), row("over", [1, 2, 9]), row("comedy", [1, 9, 30])]
+    let drawn = HomeCatalog.withoutRepeats(page, rowsAbove: page.count, aside: ["continue"], whole: ["over"])
+    XCTAssertEqual(drawn[0].cards.map(\.id), [3])
+    XCTAssertEqual(drawn[1].cards.map(\.id), Array(1...12))
+    XCTAssertEqual(drawn[9].cards.map(\.id), [9, 10, 11, 12])
+    XCTAssertEqual(drawn[10].cards.map(\.id), [1, 2, 9])
+    XCTAssertEqual(drawn[11].cards.map(\.id), [30])
+  }
+
+  /// Every list of the page is the same one: each shelf goes on where the ones above stopped,
+  /// with a screenful of its own on the first drawing, and its next pages follow.
+  func testAPageOfAlikeListsFillsEveryShelf() async throws {
+    let directory = FileManager.default.temporaryDirectory
+      .appendingPathComponent("HomeCatalogListsTests-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = ContentStore(disk: RowSnapshotStore(directory: directory),
+                             records: MediaRecordStore(disk: MediaRecordDisk(directory: directory)))
+    var content = VideoContentServiceMock()
+    content.catalogItems = { _, page, perPage in
+      let page = page ?? 1, size = perPage ?? 12
+      let ids = Array(1...200).dropFirst((page - 1) * size).prefix(size)
+      return PaginatedData(items: ids.map { MediaItem.mock(id: $0, type: "movie") },
+                           pagination: Pagination(total: (200 + size - 1) / size, current: page, perpage: size))
+    }
+    let auth = AuthState(authService: AuthorizationServiceMock(), accessTokenService: AccessTokenServiceMock())
+    auth.userState = .authorized
+    let catalog = HomeCatalog(itemsService: content, authState: auth, errorHandler: ErrorHandler(),
+                              store: store, kind: .standup, watchesHome: false)
+    await catalog.fetch()
+
+    let rows = catalog.rows
+    XCTAssertGreaterThanOrEqual(rows.count, 3, "\(rows.map(\.id))")
+    let openings = rows.map { $0.cards.prefix(8).map(\.id) }
+    XCTAssertTrue(openings.allSatisfy { $0.count == 8 }, "\(openings)")
+    XCTAssertEqual(Set(openings.flatMap { $0 }).count, rows.count * 8, "\(openings)")
+    // The list behind the shelf stays whole, and the shelf goes stale as any other.
+    let last = try XCTUnwrap(rows.last)
+    let kept = store.cards(.homeSection(last.id)).map(\.id)
+    XCTAssertEqual(kept, Array(1...kept.count))
+
+    catalog.loadMore(rowID: last.id)
+    for _ in 0..<100 where catalog.rows.last?.cards.count == last.cards.count {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    let longer = try XCTUnwrap(catalog.rows.last).cards.map(\.id)
+    XCTAssertGreaterThan(longer.count, last.cards.count)
+    XCTAssertEqual(Array(longer.prefix(last.cards.count)), last.cards.map(\.id))
+  }
+
   func testGuestRowsOpenAsRows() {
     XCTAssertNotEqual(Route.tmdbList(path: "tv/popular", title: "", coming: false, fromRow: true),
                       Route.tmdbList(path: "tv/popular", title: "", coming: false))
