@@ -29,9 +29,6 @@ final class LibraryModel: ObservableObject {
   /// New-folder alert state, driven from the sidebar's "Create bookmark" row.
   @Published var isCreatingFolder = false
   @Published var newFolderName = ""
-  /// Rename alert: the folder being renamed, and the field.
-  @Published var folderToRename: Bookmark?
-  @Published var renameFolderName = ""
   /// Delete confirmation: the folder waiting on "Delete".
   @Published var folderToDelete: Bookmark?
 
@@ -46,11 +43,11 @@ final class LibraryModel: ObservableObject {
 
   private static let selectionKey = "libraryLastSection"
   /// «Моё» without Кинопаб (Apple TV): the same shell, its rows this device's own
-  /// Закладки and История (Sasha, 2026-12-16: «Моё» stays the page he knows).
+  /// Подписки, Недосмотрено, Закладки and История (Sasha, 2026-12-16: «Моё» stays the page he knows).
   let isGuest: Bool
 
   /// The rows of «Моё» without Кинопаб.
-  static let guestSections: [LibrarySection] = [.allBookmarks, .history]
+  static let guestSections: [LibrarySection] = [.watchlist, .unwatched, .allBookmarks, .history]
 
   init(contentService: VideoContentService,
        actionsService: UserActionsService,
@@ -136,7 +133,7 @@ final class LibraryModel: ObservableObject {
   /// among several, none of them «Закладки», do they need that row beside them.
   static func bookmarkRows(_ folders: [Bookmark], hasLocalBookmarks: Bool = false) -> [LibrarySection] {
     guard !folders.isEmpty else { return [.allBookmarks] }
-    let needsOwnRow = hasLocalBookmarks && LocalBookmarkHome.folder(in: folders) == nil
+    let needsOwnRow = LocalBookmarkHome.needsOwnRow(beside: folders, hasLocalBookmarks: hasLocalBookmarks)
     return (needsOwnRow ? [.localBookmarks] : []) + folders.map { .folder($0.id) }
   }
 
@@ -182,7 +179,8 @@ final class LibraryModel: ObservableObject {
     case .watchlist:
       return NewEpisodesCount.shared.known.flatMap { $0 > 0 ? "\($0)" : nil }
     case .unwatched:
-      return WatchingListCache.shared.unfinishedTotal.flatMap { $0 > 0 ? "\($0)" : nil }
+      // Кинопаб's number; the device's own list says its own in the header.
+      return isGuest ? nil : WatchingListCache.shared.unfinishedTotal.flatMap { $0 > 0 ? "\($0)" : nil }
     case .history, .downloads, .savedTitles:
       return nil
     }
@@ -257,6 +255,8 @@ final class LibraryModel: ObservableObject {
       foldersFailed = false
       foldersError = nil
     } catch {
+      // Dropped with its page or by a newer ask, not failed.
+      guard !error.isCancellation else { return }
       Logger.app.debug("Library folders failed: \(error)")
       // Keep whatever we already knew rather than emptying the sidebar.
       foldersFailed = true
@@ -332,34 +332,6 @@ final class LibraryModel: ObservableObject {
         // Land the user in the folder they just made — it is empty, and that is the
         // clearest confirmation that it exists.
         select(.folder(id))
-      } catch {
-        errorHandler.setError(error)
-      }
-    }
-  }
-
-  func promptRenameFolder(id: Int) {
-    guard let folder = folder(with: id) else { return }
-    folderToRename = folder
-    renameFolderName = folder.title
-  }
-
-  func confirmRenameFolder() {
-    let title = renameFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
-    let folder = folderToRename
-    folderToRename = nil
-    renameFolderName = ""
-    guard let folder, !title.isEmpty, title != folder.title else { return }
-    Task {
-      do {
-        try await actionsService.renameBookmarkFolder(id: folder.id, title: title)
-        store.invalidate(family: .bookmarks)
-        await refreshFolders()
-        // Кинопаб documents no rename and its own apps have none: a success answer alone
-        // proves nothing, the folder read back does.
-        if !foldersFailed, self.folder(with: folder.id)?.title == folder.title {
-          errorHandler.setMessage("Bookmark_RenameFailed".localized)
-        }
       } catch {
         errorHandler.setError(error)
       }

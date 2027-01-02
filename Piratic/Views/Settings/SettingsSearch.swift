@@ -366,6 +366,9 @@ enum SettingsSearchCatalog {
     .init("sections-exclude-concerts", titleKey: "Settings_Sections_NoConcerts",
           keywords: "concerts концерты главная",
           category: .sidebar),
+    .init("sections-hide-anime", titleKey: "Settings_Sections_HideAnime",
+          keywords: "hide anime скрыть аниме главная каталог подборки",
+          category: .sidebar),
     .init("sections-home", titleKey: "Settings_Sections_Home",
           keywords: "home sections секции главная",
           category: .sidebar),
@@ -481,6 +484,9 @@ enum SettingsSearchCatalog {
           category: .network),
     .init("network-check", titleKey: "Settings_Network_Check",
           keywords: "ping test check проверить отклик",
+          category: .network),
+    .init("network-encrypted-dns", titleKey: "EncryptedDNS_Title",
+          keywords: "dns doh https provider днс провайдер блокировка не открывается",
           category: .network),
 
     // Sync

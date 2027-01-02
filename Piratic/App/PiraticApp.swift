@@ -138,6 +138,8 @@ struct PiraticApp: App {
       // setting a test tries («covers in English») would go to all their devices.
       if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
         SettingsCloudSync.shared.start()
+        // Which network this is: a DNS that lied here before is left at once.
+        EncryptedDNS.shared.start()
       }
       // Plays of earlier accounts, before the first lists ask for them.
       ImportedLibrary.load()
@@ -592,19 +594,26 @@ struct PiraticApp: App {
       // `-PIRATICSettingsCategory <pane>`: the Settings window opens on that pane.
       .modifier(SettingsCategoryLaunchHost())
 #endif
-      // `-PIRATICPushCycle history|unfinished|downloads` (with `-PIRATICInitialTab library`):
-      // pushes that page onto Library and pops it, three times, so a screen recording
+      // `-PIRATICPushCycle history|unfinished|downloads|plex|…` (with `-PIRATICInitialTab library`):
+      // pushes that page onto Library (Home with no tab named) and pops it, three times, so a screen recording
       // shows the push and pop transitions without a finger on the simulator.
       .task {
         let pages: [String: Route] = ["history": .history, "unfinished": .unfinished,
-                                      "downloads": .downloads]
+                                      "downloads": .downloads, "plex": .savedTitles(.plex),
+                                      "jellyfin": .savedTitles(.jellyfin), "watchlist": .watchlist,
+                                      "continue": .continueWatching, "bookmarks": .localBookmarks,
+                                      "collections": .collections,
+                                      "service": .homePlace(.streaming(StreamingService.all[5])),
+                                      "section": .homePlace(.section(.onAir)),
+                                      "shelf": .filteredShelf(LibraryFilter(), title: "Shelf")]
         guard let raw = UserDefaults.standard.string(forKey: "PIRATICPushCycle"),
               let route = pages[raw] else { return }
         for _ in 0..<3 {
           try? await Task.sleep(for: .seconds(2.5))
-          navigation.libraryRoutes = [route]
+          let isHome = navigation.selectedTab == .home
+          if isHome { navigation.mainRoutes = [route] } else { navigation.libraryRoutes = [route] }
           try? await Task.sleep(for: .seconds(2.5))
-          navigation.libraryRoutes = []
+          if isHome { navigation.mainRoutes = [] } else { navigation.libraryRoutes = [] }
         }
       }
 #if !os(tvOS)

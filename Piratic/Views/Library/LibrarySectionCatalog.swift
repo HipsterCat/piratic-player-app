@@ -77,7 +77,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   /// The cards are this device's own list: a guest's sections, and its bookmarks when no
   /// folder of the account takes them in.
   var isLocal: Bool { isGuest || section == .localBookmarks }
-  /// The section starts with the device's own bookmarks, Кинопаб's titles after them.
+  /// The section has the device's own bookmarks among Кинопаб's titles.
   private var listsLocalBookmarks: Bool {
     switch section {
     case .allBookmarks: return true
@@ -93,6 +93,13 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   /// comes after it.
   private var hasEveryPage: Bool {
     pagination.map { $0.current >= $0.total } ?? (isLoaded && !hasServerCards)
+  }
+  /// Кинопаб's bookmarks, one folder's or every folder's: in the order they were added.
+  private var listsByDateAdded: Bool {
+    switch section {
+    case .allBookmarks, .folder: return true
+    case .watchlist, .unwatched, .history, .downloads, .savedTitles, .localBookmarks: return false
+    }
   }
   private var localBase: [MediaCard] = []
   private var pagination: Pagination?
@@ -184,7 +191,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
       NotificationCenter.default.publisher(for: .localWatchProgressDidChange)
         .debounce(for: .seconds(1), scheduler: RunLoop.main)
         .sink { [weak self] _ in
-          guard self?.section == .history else { return }
+          guard self?.section == .history || self?.section == .unwatched else { return }
           self?.loadLocal()
         }
         .store(in: &bag)
@@ -306,7 +313,13 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     case .history:
       localBase = KinoPubKeptLibrary.shared.guestHistory(
         local: HistoryView.localCards(from: AppContext.shared.localProgressStore.allEntries()))
-    default:
+    case .watchlist:
+      // The device's own follows are added by the page (`SubscriptionCalendar.followedCards`).
+      localBase = KinoPubKeptLibrary.shared.unplacedFollows
+    case .unwatched:
+      let titles = KinoPubKeptLibrary.guestUnfinished.map(HomeCatalog.guestUnfinishedCard)
+      localBase = titles.filter { !$0.isSeries } + titles.filter(\.isSeries)
+    case .downloads, .savedTitles, .folder:
       localBase = []
     }
     publishCards()
@@ -343,9 +356,17 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     // Page 2 can return while the store is still refreshing page 1, and the two
     // lists then share an id. The grid's identity is that id, so the first copy wins.
     var seen = Set<Int>()
-    let local = listsLocalBookmarks ? LocalBookmarkHome.items.map(MediaCard.init) : []
+    var server = cached + pagedCards.map(WorkerTitles.known)
+    if listsByDateAdded {
+      let folder: Int? = if case .folder(let id) = section { id } else { nil }
+      // After a failed page nothing waits for it.
+      server = LocalBookmarkHome.byDateAdded(server.filter { seen.insert($0.id).inserted }, folder: folder,
+                                             isWhole: hasEveryPage || paginationFailed,
+                                             id: \.itemID, device: MediaCard.init)
+      seen = []
+    }
     let older = listsLocalBookmarks && hasEveryPage ? LocalBookmarkHome.importedItems.map(MediaCard.init) : []
-    let cards = (local + cached + pagedCards.map(WorkerTitles.known) + older).filter { seen.insert($0.id).inserted }
+    let cards = (server + older).filter { seen.insert($0.id).inserted }
     guard section == .history else { return cards }
     return ImportedLibrary.current.joined(to: cards, isComplete: hasEveryPage,
                                           clearedAt: AppContext.shared.localProgressStore.clearedAt)
@@ -381,7 +402,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   // MARK: - What the chips offer
 
   /// Bookmarks are sorted on the device: by the facts a card carries, or kino.pub's
-  /// order (`recentlyAdded`, the folders as listed). Views, watchers, kino.pub's rating
+  /// order (`recentlyAdded`, `BookmarkDateOrder`). Views, watchers, kino.pub's rating
   /// and «updated» are not on a card, so they are not offered.
   /// The watching lists and History carry no year or scores, a device's own bookmark no scores.
   var sortOrders: [MediaSortOrder] {
@@ -595,8 +616,9 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
         paginationFailed = false
         publishCards()
 
-        // A page that went whole into series already listed shows nothing new either.
-        let joinedWhole = joinsShows && !fresh.isEmpty && cards.last?.id == lastBefore
+        // A page that went whole into series already listed shows nothing new either, nor does
+        // one of bookmarks that all go above the last card.
+        let joinedWhole = (joinsShows || listsByDateAdded) && !fresh.isEmpty && cards.last?.id == lastBefore
         guard fresh.isEmpty || joinedWhole else { return }
         // Nothing new, and the threshold card is unchanged — no further `onAppear`
         // will fire, so the grid would sit there looking finished. Walk forward
@@ -610,6 +632,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
         guard section == self.section else { return }
         // The footer says it failed and offers Try Again — no toast on top of it.
         paginationFailed = true
+        if listsByDateAdded { publishCards() }
         Logger.app.debug("Library section page \(page) failed, keeping loaded cards: \(error)")
         return
       }

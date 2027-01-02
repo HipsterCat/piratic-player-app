@@ -9,9 +9,11 @@ import SwiftUI
 #if canImport(UIKit)
 import UIKit
 public typealias ScoreFont = UIFont
+public typealias ScoreColor = UIColor
 #elseif canImport(AppKit)
 import AppKit
 public typealias ScoreFont = NSFont
+public typealias ScoreColor = NSColor
 #endif
 
 /// How a score is drawn when it carries a percent sign.
@@ -23,6 +25,10 @@ public typealias ScoreFont = NSFont
 /// the same character, set smaller and lifted so it centres on the digits' cap height.
 public enum ScoreValueTypography {
   public static let percentScale: CGFloat = 0.75
+  /// The «/5» after a five-star score, on the digits' baseline.
+  public static let unusualScaleSize: CGFloat = 0.55
+  /// The same in a line of text, where half the size would be too small to read.
+  public static let lineScaleSize: CGFloat = 0.75
 
   public static func rounded(size: CGFloat, weight: ScoreFont.Weight) -> ScoreFont {
     let base = ScoreFont.systemFont(ofSize: size, weight: weight)
@@ -63,6 +69,18 @@ public enum ScoreValueTypography {
     return result
   }
 
+  /// «2.8» and a smaller «/5» after it, each in its own ink.
+  public static func nsAttributed(_ text: String, scale: String, font: ScoreFont,
+                                  size: CGFloat = unusualScaleSize,
+                                  color: ScoreColor, scaleColor: ScoreColor) -> NSAttributedString {
+    let result = NSMutableAttributedString(attributedString: nsAttributed(text, font: font))
+    result.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: result.length))
+    result.append(NSAttributedString(string: scale, attributes: [
+      .font: font.withSize(font.pointSize * size), .foregroundColor: scaleColor
+    ]))
+    return result
+  }
+
   private static func smallerPercent(of font: ScoreFont) -> (font: ScoreFont, offset: CGFloat) {
     let small = font.withSize(font.pointSize * percentScale)
     let offset = (font.capHeight - small.capHeight) / 2
@@ -71,20 +89,33 @@ public enum ScoreValueTypography {
 }
 
 /// Digits at the surrounding score size, percent sign smaller. A string with no
-/// percent is the font as given.
+/// percent is the font as given. `scale` («/5») follows smaller, in secondary ink.
 public struct ScoreValueText: View {
   public let text: String
   public let font: ScoreFont
+  public let scale: String?
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-  public init(_ text: String, font: ScoreFont) {
+  public init(_ text: String, font: ScoreFont, scale: String? = nil) {
     self.text = text
+    self.scale = scale
     self.font = font
   }
 
   public var body: some View {
     let _ = dynamicTypeSize
-    Text(ScoreValueTypography.attributed(text, font: font))
-      .accessibilityLabel(text)
+    Text(attributed)
+      .accessibilityLabel(text + (scale ?? ""))
+  }
+
+  private var attributed: AttributedString {
+    var string = ScoreValueTypography.attributed(text, font: font)
+    if let scale {
+      var suffix = AttributedString(scale)
+      suffix.font = Font(font.withSize(font.pointSize * ScoreValueTypography.unusualScaleSize))
+      suffix.foregroundColor = Color.Piratic.subtitle
+      string += suffix
+    }
+    return string
   }
 }

@@ -1075,6 +1075,55 @@ final class MediaItemTVSectionsTests: XCTestCase {
     }
   }
 
+  /// Letterboxd's «2.8» says «/5»; IMDb's out of ten stays bare (Sasha, 2027-01-01).
+  /// `PIRATIC_SNAPSHOT_DIR=/some/dir` also writes the cards there as a PNG to look at.
+  func testFiveStarCardSaysItsScale() throws {
+    let stack = UIStackView()
+    stack.spacing = 24
+    for (logo, text, label, focused) in [(.letterboxd, "2.8", "2.8/5", false), (.letterboxd, "2.8", "2.8/5", true),
+                                         (.myShows, "4.3", "4.3/5", false), (.imdb, "6.2", "6.2", false)]
+      as [(MediaScoreLogo.Source, String, String, Bool)] {
+      let score = RatingSources.Score(id: "\(logo)", logo: logo, value: 5.6, votes: 244_681, display: text, url: nil)
+      let rating = MediaItemTVSections.rating(score, input())
+      let cell = TVPageRatingCell(frame: .zero)
+      cell.configure(rating)
+      XCTAssertTrue(try XCTUnwrap(cell.accessibilityLabel).contains("\(label), "), "\(logo)")
+
+      let content = TVPageRatingContent(frame: .zero)
+      content.configure(rating)
+      content.applyFocusLook(focused)
+      content.backgroundColor = focused ? .white : .darkGray
+      content.widthAnchor.constraint(equalToConstant: TVPageRatingContent.fittingWidth).isActive = true
+      content.heightAnchor.constraint(equalToConstant: TVPageRatingContent.height).isActive = true
+      stack.addArrangedSubview(content)
+    }
+    guard let dir = ProcessInfo.processInfo.environment["PIRATIC_SNAPSHOT_DIR"] else { return }
+    stack.overrideUserInterfaceStyle = .dark
+    stack.frame.size = stack.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+    stack.layoutIfNeeded()
+    let image = UIGraphicsImageRenderer(bounds: stack.bounds).image { stack.layer.render(in: $0.cgContext) }
+    try image.pngData()?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("tv-cards.png"))
+  }
+
+  /// The same «/5» in the lines: a banner's digits keep it in its own ink when the cell
+  /// repaints them, and the line under a poster has it too.
+  func testFiveStarLinesSayTheirScale() throws {
+    let label = TVScoreNumberLabel()
+    label.font = .preferredFont(forTextStyle: .body)
+    label.show("3.5", scale: "/5")
+    label.textColor = .white
+    let text = try XCTUnwrap(label.attributedText)
+    XCTAssertEqual(text.string, "3.5/5")
+    XCTAssertEqual(text.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor, .white)
+    XCTAssertEqual(text.attribute(.foregroundColor, at: 4, effectiveRange: nil) as? UIColor,
+                   UIColor.white.withAlphaComponent(0.6))
+    label.show("7.4", scale: nil)
+    XCTAssertEqual(label.text, "7.4")
+
+    let fact = TVPageFact(score: MediaScoreItem(source: .letterboxd, score: 7, votes: 451), style: .color)
+    XCTAssertTrue([fact].line(font: label.font, color: .white).string.hasSuffix("3.5/5"))
+  }
+
   /// Rotten Tomatoes counts its audience in bands: «100+ Ratings» is not 100 (Sasha, 2026-12-25).
   func testAudienceBandKeepsItsPlusUnderTheScore() throws {
     var metadata = TitleMetadata()

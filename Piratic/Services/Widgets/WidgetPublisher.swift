@@ -65,8 +65,9 @@ enum WidgetPublisher {
     let watching = HomeCatalog.paintedContinueWatchingCards(store: context.contentStore,
                                                             localProgressStore: context.localProgressStore)
     // The list as last fetched, a background look included; before that, the covers on disk.
-    let followed = WatchingListCache.shared.lastFollowed.map { $0.map(WatchlistView.card(for:)) }
-      ?? context.contentStore.cards(.watchlist)
+    // Without an account, what it left behind (`SubscriptionCalendar.listed`).
+    let fetched = KinoPubKeptLibrary.shared.isSignedOut ? nil : WatchingListCache.shared.lastFollowed
+    let followed = fetched.map { $0.map(WatchlistView.card(for:)) } ?? SubscriptionCalendar.listed
     return WidgetFeed(
       language: MediaLanguage.current.rawValue,
       continueWatching: watching.prefix(titles).map { card in

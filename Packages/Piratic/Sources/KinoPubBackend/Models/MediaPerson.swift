@@ -47,6 +47,8 @@ public struct MediaPerson: Hashable, Identifiable, Sendable {
   /// (Kinopoisk's placeholder under a TMDB portrait).
   public let photoFallbackURL: URL?
   public let tmdbPersonId: Int?
+  /// MyAnimeList's id, for a voice actor whose TMDB id is not known yet.
+  public let malPersonId: Int?
   /// Spellings to try for `/v1/items` `cast=` / `director=`. First is preferred.
   /// Always includes at least `name` after init normalization.
   public let catalogNames: [String]
@@ -77,12 +79,14 @@ public struct MediaPerson: Hashable, Identifiable, Sendable {
               tmdbPersonId: Int? = nil,
               catalogNames: [String] = [],
               sourceItemID: Int? = nil,
-              photoFallbackURL: URL? = nil) {
+              photoFallbackURL: URL? = nil,
+              malPersonId: Int? = nil) {
     self.name = name
     self.role = role
     self.photoURL = photoURL
     self.photoFallbackURL = photoFallbackURL == photoURL ? nil : photoFallbackURL
     self.tmdbPersonId = tmdbPersonId
+    self.malPersonId = malPersonId
     self.sourceItemID = sourceItemID
     var seen = Set<String>()
     var names: [String] = []
@@ -102,7 +106,8 @@ public struct MediaPerson: Hashable, Identifiable, Sendable {
                 tmdbPersonId: tmdbPersonId,
                 catalogNames: catalogNames + extras,
                 sourceItemID: sourceItemID,
-                photoFallbackURL: photoFallbackURL)
+                photoFallbackURL: photoFallbackURL,
+                malPersonId: malPersonId)
   }
 
   /// Copy that remembers the title this person was opened from.
@@ -113,7 +118,20 @@ public struct MediaPerson: Hashable, Identifiable, Sendable {
                 tmdbPersonId: tmdbPersonId,
                 catalogNames: catalogNames,
                 sourceItemID: id,
-                photoFallbackURL: photoFallbackURL)
+                photoFallbackURL: photoFallbackURL,
+                malPersonId: malPersonId)
+  }
+
+  /// Copy with the TMDB person found for it.
+  public func withTMDBPersonID(_ id: Int) -> MediaPerson {
+    MediaPerson(name: name,
+                role: role,
+                photoURL: photoURL,
+                tmdbPersonId: id,
+                catalogNames: catalogNames,
+                sourceItemID: sourceItemID,
+                photoFallbackURL: photoFallbackURL,
+                malPersonId: malPersonId)
   }
 
   /// Copy with a different display name; catalog spellings stay put (and still
@@ -125,7 +143,8 @@ public struct MediaPerson: Hashable, Identifiable, Sendable {
                 tmdbPersonId: tmdbPersonId,
                 catalogNames: catalogNames,
                 sourceItemID: sourceItemID,
-                photoFallbackURL: photoFallbackURL)
+                photoFallbackURL: photoFallbackURL,
+                malPersonId: malPersonId)
   }
 
   /// 🔴 **One name per request.** `/v1/items` matches `cast` / `director` against the

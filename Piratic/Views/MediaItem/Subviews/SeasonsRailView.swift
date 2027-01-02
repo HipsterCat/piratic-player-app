@@ -417,6 +417,8 @@ struct SeasonsRailView: View {
   var onDownloadSeason: ((Season) -> Void)? = nil
   /// The title the rail belongs to, for the viewer's ratings (`UserRatingStore`).
   var itemID: Int = 0
+  /// «серия», or a TV show's «выпуск».
+  var noun: EpisodeNoun { .of(itemID) }
   /// «Оценить» of an episode or a season. Nil: no such row.
   var onRate: ((RatingTarget) -> Void)? = nil
   /// Downloads one episode (its best file), from the episode's menu, right under Play.
@@ -1238,11 +1240,12 @@ struct SeasonsRailView: View {
                          selectedID: showsBest ? SeasonTab.best.id : selectedTab?.id,
                          inset: pageInset,
                          title: stripTitle,
-                         count: stripCount,
+                         count: stripCount, noun: noun,
                          onSelect: { tab in pick(tab, proxy: proxy) },
                          tabMenu: { tab in tabMenu(tab) },
-                         block: blockEngagement)
-            .modifier(SeasonLineMenu(inset: pageMargins?.trailing ?? MediaItemLayout.horizontalInset,
+                         block: blockEngagement,
+                         edge: MediaItemPhoneSections.isOn ? .fades : .clips)
+            .modifier(SeasonLineMenu(inset: pageMargins?.trailing ?? MediaItemLayout.horizontalInset, noun: noun,
                                      showsList: { episodeListStart = .next }) {
               episodeListMenuItems
               if !showsBest, let selectedTab { tabMenu(selectedTab) }
@@ -1378,6 +1381,7 @@ struct SeasonsRailView: View {
   /// iPad / Mac: all episodes as a list, in the same place; the rest is a right click away.
   private struct SeasonLineMenu<Items: View>: ViewModifier {
     let inset: CGFloat
+    let noun: EpisodeNoun
     let showsList: () -> Void
     @ViewBuilder let items: () -> Items
 
@@ -1385,15 +1389,6 @@ struct SeasonsRailView: View {
       if MediaItemPhoneSections.isOn {
         HStack(spacing: 0) {
           content
-            // The strip draws past its bounds for a focused pill; here that is under «…». Pills
-            // fade out before it: a last word cut mid-letter read as broken («Лучши»).
-            .mask {
-              HStack(spacing: 0) {
-                Rectangle()
-                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                  .frame(width: 20)
-              }
-            }
           Menu {
             DeferredMenuContent { items() }
           } label: {
@@ -1402,7 +1397,7 @@ struct SeasonsRailView: View {
               .font(SeasonTabMetrics.font)
               .foregroundStyle(Color.Piratic.text)
               .frame(width: SeasonTabMetrics.menuSide, height: SeasonTabMetrics.menuSide)
-              .background(Circle().fill(.fill.tertiary))
+              .background(Circle().fill(SeasonTabMetrics.restingFill))
               .contentShape(Circle().inset(by: -6))
           }
           .buttonStyle(.plain)
@@ -1413,18 +1408,17 @@ struct SeasonsRailView: View {
       } else {
         HStack(spacing: 0) {
           content
-            .clipShape(Rectangle())
           Button(action: showsList) {
-            Label("TitleStatus_AllEpisodes", systemImage: "list.bullet")
+            Label("TitleStatus_AllEpisodes".localized(noun), systemImage: "list.bullet")
               .labelStyle(.iconOnly)
               .font(TypeScale.rowCount.weight(.semibold))
               .foregroundStyle(Color.Piratic.text)
               .frame(width: SeasonTabMetrics.menuSide, height: SeasonTabMetrics.menuSide)
-              .background(Circle().fill(.fill.tertiary))
+              .background(Circle().fill(SeasonTabMetrics.restingFill))
               .contentShape(Circle().inset(by: -4))
           }
           .buttonStyle(.plain)
-          .help(Text("TitleStatus_AllEpisodes"))
+          .help(Text(verbatim: "TitleStatus_AllEpisodes".localized(noun)))
           .accessibilityIdentifier("piratic.title.episodeList")
           .padding(.leading, 8)
           .padding(.trailing, inset)
@@ -1554,26 +1548,26 @@ struct SeasonsRailView: View {
     let useCount = info.episodes == nil && count > 0
     return SeasonCardInfo(seasonID: info.seasonID, number: info.number, title: info.title,
                           overview: info.overview,
-                          episodes: useCount ? EpisodesLeftText(count)?.formatted() : info.episodes,
+                          episodes: useCount ? EpisodesLeftText(count, noun: noun)?.formatted() : info.episodes,
                           episodesShort: useCount
-                            ? "\(count) \("MediaItem_EpisodesShort".localized)" : info.episodesShort,
+                            ? "\(count) \("MediaItem_EpisodesShort".localized(noun))" : info.episodesShort,
                           years: tab.status == .soon ? (tab.premiereDateLabel ?? info.years) : info.years,
                           posterURL: info.posterURL, fallbackPosterURL: info.fallbackPosterURL,
-                          scores: info.scores, premiere: info.premiere)
+                          scores: info.scores, premiere: info.premiere, noun: noun)
   }
 #endif
 
   /// The line's word. Several seasons: «Сезон» before the tabs. One: its own name when TMDB
   /// gives it one, else «Все серии»: the only season is not named on the series' own page
   /// (Sasha, 2026-12-26).
-  static func stripTitle(tabs: [SeasonTab], metadata: TitleMetadata) -> String {
+  static func stripTitle(tabs: [SeasonTab], metadata: TitleMetadata, noun: EpisodeNoun) -> String {
     guard tabs.count == 1, let only = tabs.first else { return "Season".localized }
     let name = metadata.seasonSummaries.first { $0.seasonNumber == only.first }?.name
     if seasonName(name, number: only.first) != seasonName(nil, number: only.first) {
       return seasonName(name, number: only.first)
     }
     // A later season alone is worth naming: the earlier ones are not here.
-    return only.first == 1 ? "TitleStatus_AllEpisodes".localized : seasonName(nil, number: only.first)
+    return only.first == 1 ? "TitleStatus_AllEpisodes".localized(noun) : seasonName(nil, number: only.first)
   }
 
   /// Seasons known of the series, an announced one too: one, and its number goes unsaid
@@ -1595,7 +1589,7 @@ struct SeasonsRailView: View {
   }
 
 #if !os(tvOS)
-  private var stripTitle: String { Self.stripTitle(tabs: tabs, metadata: externalMetadata) }
+  private var stripTitle: String { Self.stripTitle(tabs: tabs, metadata: externalMetadata, noun: noun) }
 
   /// A season tab's menu: the season card's own. Only seasons kino.pub has get one.
   @ViewBuilder
@@ -1641,8 +1635,8 @@ struct SeasonsRailView: View {
       let collapsed = rail.collapsedSeasonIDs.contains(season.id)
       Button { toggleCollapsed(season.id) } label: {
         collapsed
-          ? Label("Expand Episodes", systemImage: "rectangle.expand.vertical")
-          : Label("Collapse Episodes", systemImage: "rectangle.compress.vertical")
+          ? Label("Expand Episodes".localized(noun), systemImage: "rectangle.expand.vertical")
+          : Label("Collapse Episodes".localized(noun), systemImage: "rectangle.compress.vertical")
       }
     }
     if let mark = mark ?? (inList ? nil : pageSeasonMark(season)) {
@@ -1651,7 +1645,8 @@ struct SeasonsRailView: View {
     if let onRate, let target = seasonRatingTarget(info()) {
       Button { leaveEpisodeList { onRate(target) } } label: { RateLabel(score: ownScore(target)) }
     }
-    if FeatureFlags.downloadsEnabled, let onDownloadSeason, !Self.isGapSeason(season.id) {
+    if FeatureFlags.downloadsEnabled, let onDownloadSeason, !Self.isGapSeason(season.id),
+       AppContext.shared.downloadsCenter.lacksSome(of: season.episodes, itemID: itemID, season: season.number) {
       Button { onDownloadSeason(season) } label: {
         Label("Download Season", systemImage: "arrow.down.circle")
       }
@@ -1753,6 +1748,7 @@ struct SeasonsRailView: View {
     /// The first episode's day as its card has it. TMDB's own is the network's day, one
     /// before the viewer's for an evening premiere in the US.
     var premiere: Date? = nil
+    var noun: EpisodeNoun = .episode
 
     var id: Int { seasonID }
     /// «2 сезон»: what the plate of a season not in view says first.
@@ -1789,9 +1785,9 @@ struct SeasonsRailView: View {
                           title: title,
                           overview: (summary?.overview?.trimmingCharacters(in: .whitespacesAndNewlines))
                             .flatMap { $0.isEmpty ? nil : $0 },
-                          episodes: EpisodesLeftText(episodeCount)?.formatted(),
+                          episodes: EpisodesLeftText(episodeCount, noun: noun)?.formatted(),
                           episodesShort: episodeCount == 0 ? nil
-                            : "\(episodeCount) \("MediaItem_EpisodesShort".localized)",
+                            : "\(episodeCount) \("MediaItem_EpisodesShort".localized(noun))",
                           years: Self.yearsText(first: dates.min() ?? summary?.airDate, last: dates.max()),
                           posterURL: worker ?? summary?.poster,
                           fallbackPosterURL: worker == nil ? nil : summary?.poster,
@@ -1897,11 +1893,11 @@ struct SeasonsRailView: View {
   enum InfoTab: Hashable, CaseIterable {
     case series, season, episode
 
-    var title: String {
+    func title(_ noun: EpisodeNoun) -> String {
       switch self {
       case .series: "MediaItem_InfoTabSeries".localized
       case .season: "Season".localized
-      case .episode: "Episode".localized
+      case .episode: "Episode".localized(noun)
       }
     }
   }
@@ -1932,7 +1928,7 @@ struct SeasonsRailView: View {
     return AnyView(
       Picker("Show", selection: Binding(get: { shownInfoTab }, set: { infoTab = $0 })) {
         ForEach(tabs, id: \.self) { tab in
-          Text(verbatim: tab.title).tag(tab)
+          Text(verbatim: tab.title(noun)).tag(tab)
         }
       }
       .pickerStyle(.segmented)
@@ -2142,7 +2138,8 @@ struct SeasonsRailView: View {
       guard !Self.clocksOut(episode, schedule) else { return nil }
       let shown = card(for: episode, in: season, schedule: schedule)
       let number = tabs.first { $0.id == season.id }?.first ?? KinoPubMediaMapping.seasonNumber(season)
-      let numbers = EpisodeText(season: number, number: episode.number, seasonCount: knownSeasonCount).formatted(.long)
+      let numbers = EpisodeText(season: number, number: episode.number, seasonCount: knownSeasonCount,
+                                noun: noun).formatted(.long)
       let name = EpisodeSpoilers.hidesTitle(of: episode) ? nil
         : Self.displayTitle(episode: episode, schedule: schedule).nilIfEmpty
       return RatingTarget(itemID: itemID, isSeries: true, season: season.number, episode: episode.number,
@@ -2155,7 +2152,7 @@ struct SeasonsRailView: View {
       guard isOut(schedule),
             !season.episodes.contains(where: { $0.number == schedule.episodeNumber }) else { return nil }
       let numbers = EpisodeText(season: schedule.seasonNumber, number: schedule.episodeNumber,
-                                seasonCount: knownSeasonCount).formatted(.long)
+                                seasonCount: knownSeasonCount, noun: noun).formatted(.long)
       let name = EpisodeTitle.meaningful(schedule.name, number: schedule.episodeNumber)
       return RatingTarget(itemID: itemID, isSeries: true, season: season.number, episode: schedule.episodeNumber,
                           official: EpisodeNumber(season: schedule.seasonNumber, episode: schedule.episodeNumber),
@@ -2460,7 +2457,7 @@ struct SeasonsRailView: View {
     let schedule = scored(Self.enrichedSchedule(schedule, from: officialEpisodes)) ?? schedule
     let seasonNumber = tabs.first { $0.id == season.id }?.first ?? schedule.seasonNumber
     episodeInfoTitle = EpisodeText(season: seasonNumber, number: schedule.episodeNumber,
-                                   seasonCount: knownSeasonCount).formatted(.long)
+                                   seasonCount: knownSeasonCount, noun: noun).formatted(.long)
     var date = isOutUndated(schedule) ? nil
       : MissingEpisodeAirState(airDate: schedule.airDate).caption(withTime: schedule.hasAirTime)
     if schedule.isSeasonFinale {
@@ -2519,15 +2516,15 @@ struct SeasonsRailView: View {
     let name = Self.displayTitle(episode: episode, schedule: schedule)
     let seasonNumber = tabs.first { $0.id == season.id }?.first ?? KinoPubMediaMapping.seasonNumber(season)
     episodeInfoTitle = EpisodeText(season: seasonNumber, number: episode.number,
-                                   seasonCount: knownSeasonCount).formatted(.long)
+                                   seasonCount: knownSeasonCount, noun: noun).formatted(.long)
     let durationSeconds: Int? = {
       if episode.duration >= 60 { return episode.duration }
       if let minutes = schedule?.runtime, minutes > 0 { return minutes * 60 }
       return nil
     }()
-    let still = schedule?.still
-      ?? stillURL(episode: episode, schedule: schedule, seasonNumber: season.number)
-      ?? (episode.thumbnail.isEmpty ? nil : URL(string: episode.thumbnail))
+    // The card's own picture, not TMDB's first choice of today: our worker keeps the still it
+    // took first, and the sheet opened on another one than the card that was pressed.
+    let still = stillURL(episode: episode, schedule: schedule, seasonNumber: season.number)
     // Settings › Spoilers, for an episode not started yet: no synopsis, no name, a blurred frame.
     let synopsis = EpisodeSpoilers.hidesDescription(of: episode) ? nil : schedule?.overview?
       .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2552,7 +2549,9 @@ struct SeasonsRailView: View {
       durationSeconds: durationSeconds,
       isWatched: episode.showsWatched,
       stills: still.map { [blursStill ? EpisodeSpoilers.blurred($0) : $0] } ?? [],
-      stillNames: Set([still, schedule?.still].compactMap { $0?.lastPathComponent }),
+      stillNames: Set([still].compactMap { $0?.lastPathComponent }),
+      cardStillFile: still.flatMap(Artwork.servedFile(of:)),
+      kinopubStillFile: URL(string: episode.thumbnail).map(StillImage.workerFileName(of:)),
       kinopubStill: episode.thumbnail.isEmpty ? nil
         : URL(string: blursStill ? EpisodeSpoilers.blurred(episode.thumbnail) : episode.thumbnail),
       synopsis: synopsis,
@@ -2756,13 +2755,13 @@ struct SeasonsRailView: View {
     let cardSeason = { (id: Int) in seasons.first { Self.seasonCardItemID($0.id) == id } }
     return TVSeasonRail(
       id: "episodes",
-      title: Self.stripTitle(tabs: tabs, metadata: externalMetadata),
+      title: Self.stripTitle(tabs: tabs, metadata: externalMetadata, noun: noun),
       count: stripCount,
       tabs: tabs.map { tab in
         TVSeasonTab(id: tab.id, label: tab.label, selectedLabel: tab.selectedLabel,
                     symbol: tab.status.symbol,
                     detail: tab.status == .soon ? tab.premiereDateLabel : nil,
-                    isAvailable: tab.status != .soon, accessibilityLabel: tab.spokenLabel)
+                    isAvailable: tab.status != .soon, accessibilityLabel: tab.spokenLabel(noun))
       },
       items: railItems.items,
       tabOfItem: railItems.tabOfItem,
@@ -2821,7 +2820,7 @@ struct SeasonsRailView: View {
       sections: [
         .masthead(id: "all-episodes-header",
                   TVPageMasthead(style: .collection, eyebrow: seriesTitle,
-                                 title: Self.stripTitle(tabs: tabs, metadata: externalMetadata),
+                                 title: Self.stripTitle(tabs: tabs, metadata: externalMetadata, noun: noun),
                                  count: stripCount)),
         .media(id: "all-episodes", columns: MainView.stillColumns, items: tvRailItems(entries, tabs: tabs).items)
       ],
@@ -2877,7 +2876,7 @@ struct SeasonsRailView: View {
     if showsSeasonCards {
       let collapsed = rail.collapsedSeasonIDs.contains(season.id)
       result.append(.action(.init(id: "season.fold",
-                                  title: (collapsed ? "Expand Episodes" : "Collapse Episodes").localized,
+                                  title: (collapsed ? "Expand Episodes" : "Collapse Episodes").localized(noun),
                                   systemImage: collapsed ? "rectangle.expand.vertical"
                                     : "rectangle.compress.vertical") { [self] in
         toggleCollapsed(season.id)
@@ -2890,7 +2889,8 @@ struct SeasonsRailView: View {
                                   handler: mark.toggle)))
     }
     if let rate = rateEntry(seasonRatingTarget(info)) { result.append(rate) }
-    if FeatureFlags.downloadsEnabled, let onDownloadSeason, !Self.isGapSeason(season.id) {
+    if FeatureFlags.downloadsEnabled, let onDownloadSeason, !Self.isGapSeason(season.id),
+       AppContext.shared.downloadsCenter.lacksSome(of: season.episodes, itemID: itemID, season: season.number) {
       result.append(.action(.init(id: "season.download", title: "Download Season".localized,
                                   systemImage: "arrow.down.circle") {
         onDownloadSeason(season)
@@ -2973,7 +2973,7 @@ struct SeasonsRailView: View {
       // One line: «7. Name» / «7 серия». Do not park the number in secondaryText —
       // it does not render on these cells (TVUIKitCardText).
       var caption = EpisodeText(season: nil, number: episode.number,
-                                name: title.isEmpty ? nil : title)
+                                name: title.isEmpty ? nil : title, noun: noun)
         .text(for: .episodeTile)
       if let finaleMark {
         caption = "\(caption) · \(finaleMark)"
@@ -3026,7 +3026,7 @@ struct SeasonsRailView: View {
         backdrop: seriesBackdropURLs.first,
         fallbackBackdrop: seriesBackdropURLs.dropFirst().first,
         caption: [EpisodeText(season: nil, number: schedule.episodeNumber,
-                              name: schedule.name)
+                              name: schedule.name, noun: noun)
                     .text(for: .episodeTile),
                   schedule.isSeasonFinale ? "MediaItem_SeasonFinale".localized : nil]
           .compactMap { $0 }.joined(separator: " · "),
@@ -3041,7 +3041,7 @@ struct SeasonsRailView: View {
       // changed, the words must not.
       var caption = String(format: "MediaItem_SeasonsRange".localized, from, to)
       if let episodes {
-        caption += " · \(episodes) \("MediaItem_EpisodesShort".localized)"
+        caption += " · \(episodes) \("MediaItem_EpisodesShort".localized(noun))"
       }
       return TVUIKitMediaItem(id: entry.id,
                               tint: TVUIKitTileArtwork.tint(for: "seasons-\(from)"),
@@ -3054,7 +3054,7 @@ struct SeasonsRailView: View {
       // No tint: the tile draws an episode's empty plate itself (KP-23).
       return TVUIKitMediaItem(id: entry.id,
                               symbol: "play.rectangle.on.rectangle",
-                              caption: EpisodeText(season: nil, number: episode.number).formatted(.short),
+                              caption: EpisodeText(season: nil, number: episode.number, noun: noun).formatted(.short),
                               status: .ready)
     }
   }
@@ -3359,7 +3359,7 @@ struct SeasonsRailView: View {
     } else {
       awaitsEpisodeGrid ? .awaited : .none
     }
-    return EpisodeCardCaption(number: number, name: name, isFinale: schedule?.isSeasonFinale == true,
+    return EpisodeCardCaption(number: number, name: name, noun: noun, isFinale: schedule?.isSeasonFinale == true,
                               season: season, summary: summary,
                               score: Self.cardScore(schedule, scores: scoresPreference),
                               comments: Self.commentCount(schedule), durationSeconds: durationSeconds,
@@ -3713,8 +3713,9 @@ struct SeasonsRailView: View {
       let day = state.caption(withTime: false)
       let base = MediaCard(unavailableEpisodeID: entry.id,
                            number: schedule.episodeNumber,
+                           noun: noun,
                            title: schedule.name,
-                           episodeLabel: Self.episodeLabel(number: schedule.episodeNumber),
+                           episodeLabel: episodeLabel(number: schedule.episodeNumber),
                            // The card says the day only; the minute is in the episode Info
                            // (Sasha, 2026-12-01).
                            // …and the finale, as a Kinopub episode's caption says it.
@@ -3751,6 +3752,7 @@ struct SeasonsRailView: View {
                          episodes: episodes,
                          firstAir: firstAir,
                          lastAir: lastAir,
+                         noun: noun,
                          stillHeight: stillHeight)
 
     case .placeholder(let season, let episode):
@@ -3768,8 +3770,9 @@ struct SeasonsRailView: View {
       let day = state?.caption(withTime: false)
       let card = MediaCard(unavailableEpisodeID: episode.id,
                            number: episode.number,
+                           noun: noun,
                            title: nil,
-                           episodeLabel: Self.episodeLabel(number: episode.number),
+                           episodeLabel: episodeLabel(number: episode.number),
                            dateLabel: day,
                            stillURL: nil,
                            backdropURLs: pending == nil ? [] : seriesBackdropURLs.map(\.absoluteString))
@@ -4133,7 +4136,8 @@ struct SeasonsRailView: View {
     // question before a download fails, and Downloads asks it then (Sasha, 2026-12-27).
     // On the Mac, where a press on the still plays, there is no Play and these come first.
     let afterPlay = entries.firstIndex(where: { $0.id == "play" }).map { $0 + 1 } ?? 0
-    if FeatureFlags.downloadsEnabled, let onDownloadEpisode {
+    if FeatureFlags.downloadsEnabled, let onDownloadEpisode,
+       !AppContext.shared.downloadsCenter.holds(itemID: itemID, season: season.number, video: episode.number) {
       entries.insert(.action(MediaCardContextAction(id: "download", title: "Download".localized,
                                                     systemImage: "arrow.down") {
         onDownloadEpisode(episode, season)
@@ -4300,7 +4304,7 @@ struct SeasonsRailView: View {
     var card = MediaCard(episode: episode,
               in: season,
               title: Self.displayTitle(episode: episode, schedule: schedule),
-              episodeLabel: Self.episodeLabel(number: episode.number,
+              episodeLabel: episodeLabel(number: episode.number,
                                              seasonNumber: seasons.count > 1
                                                ? (tabs.first { $0.id == season.id }?.first
                                                   ?? KinoPubMediaMapping.seasonNumber(season))
@@ -4375,9 +4379,9 @@ struct SeasonsRailView: View {
     return nil
   }
 
-  private static func episodeLabel(number: Int, seasonNumber: Int? = nil) -> String {
+  private func episodeLabel(number: Int, seasonNumber: Int? = nil) -> String {
     // Multi-season shows put the season in the grey line («1 сезон, 6 серия»).
-    EpisodeText(season: seasonNumber, number: number).formatted(.short)
+    EpisodeText(season: seasonNumber, number: number, noun: noun).formatted(.short)
   }
 
   /// Inside a week either way the date is relative — "in 3 days", "7 days ago", and
@@ -4526,6 +4530,7 @@ extension SeasonsRailView {
   /// series opened from it, is on the line at once (Sasha, 2026-12-25).
   struct Placeholder: View {
     var metadata = TitleMetadata()
+    var noun: EpisodeNoun = .episode
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.pageMargins) private var pageMargins
@@ -4577,7 +4582,7 @@ extension SeasonsRailView {
             .hidden()
         } else {
           SeasonTabStrip(tabs: tabs, selectedID: Self.openingTab(tabs, metadata)?.id, inset: pageInset,
-                         title: tabs.count == 1 ? SeasonsRailView.stripTitle(tabs: tabs, metadata: metadata) : nil,
+                         title: tabs.count == 1 ? SeasonsRailView.stripTitle(tabs: tabs, metadata: metadata, noun: noun) : nil,
                          count: tabs.count == 1 ? Self.episodeCount(tabs[0], metadata).map(String.init) : nil,
                          onSelect: { _ in })
         }
@@ -4718,6 +4723,7 @@ private struct MissingSeasonsCard: View {
   let episodes: Int?
   let firstAir: Date?
   let lastAir: Date?
+  var noun: EpisodeNoun = .episode
   /// Artwork height of the neighbouring episode cards, so the slot lines up with them.
   let stillHeight: CGFloat
 
@@ -4728,7 +4734,7 @@ private struct MissingSeasonsCard: View {
   private var subtitle: String? {
     var parts: [String] = []
     if let yearsText { parts.append(yearsText) }
-    if let episodes { parts.append("\(episodes) \("MediaItem_EpisodesShort".localized)") }
+    if let episodes { parts.append("\(episodes) \("MediaItem_EpisodesShort".localized(noun))") }
     return parts.isEmpty ? nil : parts.joined(separator: " · ")
   }
 
@@ -4786,11 +4792,16 @@ struct EpisodeInfoContent: Equatable {
   /// What `fullRuntime` is worked out from.
   var durationSeconds: Int? = nil
   var isWatched = false
-  /// Frames: the rail's still, then TMDB's when they come.
+  /// Frames: the rail card's picture, then TMDB's others when they come.
   var stills: [URL]
   /// File names already in `stills` — the worker's still is usually TMDB's first frame
   /// under another URL.
   var stillNames: Set<String> = []
+  /// The worker's name for the file behind the rail card's picture, which the row starts with
+  /// (`X-Piratic-File`). Nil when the card's copy came without one.
+  var cardStillFile: String? = nil
+  /// The same name for kino.pub's frame: the card may be showing that one.
+  var kinopubStillFile: String? = nil
   /// kino.pub's own frame of the episode. It joins the row after TMDB's frames, so both
   /// are there to look at (Sasha 2026-12-02); before they come the worker's still stands
   /// in, and that may be this very frame.
@@ -4837,10 +4848,16 @@ struct EpisodeInfoContent: Equatable {
   var blursStills = false
 
   mutating func addStills(_ frames: [URL]) {
-    // The worker's still is TMDB's frame under the worker's URL (`/img/thumbnail/…`):
-    // once TMDB's own frames are here it would be the same picture twice.
-    stills.removeAll { $0.path.contains("/img/thumbnail/") }
-    for frame in frames where stillNames.insert(frame.lastPathComponent).inserted {
+    // The card's picture is usually one of these under the worker's URL (`/img/thumbnail/…`):
+    // that frame takes its place at the head of the row, and the picture is not there twice.
+    let twin = cardStillFile.flatMap { file in
+      frames.first { StillImage.workerFileName(of: $0) == file }
+    }
+    // A picture TMDB does not have (TheTVDB's, a service's) stays, first as on the card.
+    let isOnlyOnCard = cardStillFile != nil && twin == nil && cardStillFile != kinopubStillFile
+    if !isOnlyOnCard { stills.removeAll { $0.path.contains("/img/thumbnail/") } }
+    let ordered = [twin].compactMap { $0 } + frames.filter { $0 != twin }
+    for frame in ordered where stillNames.insert(frame.lastPathComponent).inserted {
       stills.append(blursStills ? EpisodeSpoilers.blurred(frame) : frame)
     }
     if let kinopubStill, !stills.contains(kinopubStill) {
@@ -5046,7 +5063,8 @@ struct EpisodeInfoPopupContent: View {
       // The hero opens this popup while it shows the episode's words: the series' own are here.
       if let series, !series.plot.isEmpty {
         InfoPopupSection(Text("MediaItem_InfoTabSeries")) {
-          InfoPopupDescription(text: series.plot, source: series.source)
+          InfoPopupDescription(text: series.plot, source: series.source,
+                               extras: series.summary.mediaItem.plotExtras)
         }
         .infoPopupStop()
       }
@@ -5263,7 +5281,7 @@ struct SeasonInfoPopupContent: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .clipped()
             if info.scores.imdb != nil {
-              Text("MediaItem_SeasonIMDbByEpisodes")
+              Text(verbatim: "MediaItem_SeasonIMDbByEpisodes".localized(info.noun))
                 .font(.caption)
                 .foregroundStyle(Color.Piratic.subtitle)
             }
@@ -5296,7 +5314,7 @@ struct SeasonInfoPopupContent: View {
           .infoPopupStop()
       }
       if !info.episodeLines.isEmpty {
-        InfoPopupSection(Text("Episodes")) {
+        InfoPopupSection(Text(verbatim: "Episodes".localized(info.noun))) {
           VStack(alignment: .leading, spacing: 8) {
             // A few rows to a stop on tvOS: a long season is taller than the popup.
             ForEach(Array(stride(from: 0, to: info.episodeLines.count, by: Self.linesPerStop)), id: \.self) { start in
@@ -5373,7 +5391,7 @@ struct SeasonInfoPopupContent: View {
         .monospacedDigit()
         .foregroundStyle(Color.Piratic.subtitle)
         .frame(minWidth: 24, alignment: .trailing)
-      Text(verbatim: line.name ?? EpisodeText(season: nil, number: line.number).formatted(.long))
+      Text(verbatim: line.name ?? EpisodeText(season: nil, number: line.number, noun: info.noun).formatted(.long))
         .foregroundStyle(Color.Piratic.text)
         .frame(maxWidth: .infinity, alignment: .leading)
       if let date = line.date {
@@ -5449,7 +5467,7 @@ struct EpisodeFramesRow: View {
           Button {
             galleryIndex = index
             galleryOpen = true
-          } label: { frame(stills[index]) }
+          } label: { frame(stills[index], at: index) }
             .buttonStyle(.card)
             .focused($focusedFrame, equals: index)
             .containerRelativeFrame(.horizontal, count: Self.visibleFrames, span: Self.frameSpan,
@@ -5481,7 +5499,7 @@ struct EpisodeFramesRow: View {
             Button {
               galleryIndex = index
               galleryOpen = true
-            } label: { frame(stills[index]) }
+            } label: { frame(stills[index], at: index) }
               .buttonStyle(.plain)
               .imageGallerySource(index: index, in: galleryNamespace,
                                   cornerRadius: InfoPopupMetrics.frameCornerRadius)
@@ -5514,6 +5532,13 @@ struct EpisodeFramesRow: View {
 #endif
   }
 
+  /// Frames asked for past the last one seen.
+  private static let loadsAhead = 2
+  /// The last frame whose picture is asked for: those the sheet opens on and the next ones.
+  /// The whole row used to go out at once, 17 pictures over one connection with the first
+  /// frames behind the ones off screen: those timed out and stood grey until the sheet was
+  /// closed (Sasha's Mac, 2027-01-01).
+  @State private var loadedThrough = 4
   @State private var galleryOpen = false
   @State private var galleryIndex = 0
 #if os(tvOS)
@@ -5532,11 +5557,14 @@ struct EpisodeFramesRow: View {
       of: #"/t/p/w\d+/"#, with: "/t/p/original/", options: .regularExpression)) ?? url
   }
 
-  private func frame(_ url: URL) -> some View {
+  private func frame(_ url: URL, at index: Int) -> some View {
     ArtworkPlate()
       .aspectRatio(aspect.ratio, contentMode: .fit)
       .overlay {
-        CachedRemoteImage(url: url, contentMode: .fill)
+        CachedRemoteImage(url: index <= loadedThrough ? url : nil, contentMode: .fill)
+      }
+      .onScrollVisibilityChange(threshold: 0.01) { isVisible in
+        if isVisible { loadedThrough = max(loadedThrough, index + Self.loadsAhead) }
       }
       .clipShape(RoundedRectangle(cornerRadius: InfoPopupMetrics.frameCornerRadius, style: .continuous))
   }
@@ -5897,7 +5925,7 @@ private struct SeasonRailCard: View {
     .buttonStyle(MediaCardButtonStyle())
     .accessibilityLabel(Text(verbatim: [info.title, info.episodes, info.years]
       .compactMap { $0 }.joined(separator: ", ")))
-    .accessibilityHint(isCollapsed ? Text("Expand Episodes") : Text("Collapse Episodes"))
+    .accessibilityHint(Text(verbatim: (isCollapsed ? "Expand Episodes" : "Collapse Episodes").localized(info.noun)))
   }
 
   private var plateContent: some View {

@@ -143,11 +143,16 @@ enum HLSDownloadRecovery {
     gained || (wasContinued && attempt < (cause == .refused ? 2 : 3))
   }
 
-  static func muxedURL(after error: NSError, current: URL, files: [FileInfo], quality: String?) -> URL? {
+  /// Both links carry one dub: `hls` can be asked for any of them by number, `hls2` only has
+  /// the first. So `audio`, the dub this download is for, goes first when it isn't the first.
+  static func muxedURL(after error: NSError, current: URL, files: [FileInfo], quality: String?,
+                       audio: Int? = nil) -> URL? {
     guard error.code == -12938 || error.localizedDescription.contains("HTTP 404") else { return nil }
     let matches = files.filter { $0.url.hls4 == current.absoluteString }
     guard let file = matches.first(where: { $0.honestQualityLabel == quality }) ?? matches.first else { return nil }
-    for value in [file.url.hls2, file.url.hls] {
+    let voiced = URL(string: file.url.hls).map { SingleVoiceStream.link($0, audio: audio).absoluteString }
+    let links = voiced.map { $0 != file.url.hls ? [$0, file.url.hls2] : [file.url.hls2, $0] } ?? [file.url.hls2]
+    for value in links {
       guard let url = URL(string: value), let scheme = url.scheme, ["https", "http"].contains(scheme),
             url.host != nil, !files.contains(where: { $0.url.hls4 == value }) else { continue }
       return url
@@ -572,8 +577,12 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
       activeDownloads.append(HLSActiveDownload(id: key, meta: meta, progress: 0,
                                                isPaused: startPaused))
     }
-    // A created task is suspended until resumed: a queued download (one at a time) waits so.
-    if !startPaused { task.resume() }
+    // A queued download (one at a time) waits suspended, but started first: a task never
+    // started is started by the system itself as soon as the app quits («not resumed but client
+    // disconnected, resuming it implicitly»), and the next launch logs «Failed to decode task
+    // additional properties … requested key: 'root'» for it (2027-01-01).
+    task.resume()
+    if startPaused { task.suspend() }
 #if os(macOS)
     if !startPaused { watchStart(of: task, key: key) }
     Logger.kit.notice("[HLS] task \(task.taskIdentifier) made, app active: \(NSApplication.shared.isActive), paused: \(startPaused)")
@@ -883,6 +892,8 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
             self.tasks[entry.key] = task
             let paused = entry.isPaused == true
             if !paused, task.state == .suspended { task.resume() }
+            // Queued by a build that never started it: the system did, on quitting.
+            if paused, task.state == .running { task.suspend() }
             if !self.activeDownloads.contains(where: { $0.id == entry.key }) {
               self.activeDownloads.append(HLSActiveDownload(id: entry.key, meta: entry.meta, progress: 0,
                                                             isPaused: paused))
@@ -1061,7 +1072,10 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
       let package = keeps ? ctx.downloadURL.map { HLSDownloadsStore.homeRelativePath(of: $0) } : nil
       if package == nil, let partial = ctx.downloadURL { store.removeBundle(at: partial) }
       if let url = HLSDownloadRecovery.muxedURL(after: error, current: ctx.hlsURL,
-                                                files: ctx.meta.files, quality: ctx.meta.quality) {
+                                                files: ctx.meta.files, quality: ctx.meta.quality,
+                                                audio: PlaybackPreflight.shared.decision(
+                                                  for: ctx.meta, profile: PlaybackSession.trackProfile(for: ctx.meta)
+                                                ).audio?.index) {
         Logger.kit.notice("[HLS] missing segment for key \(key), trying muxed audio once")
         replace(ctx.meta, key: key, url: url, retryCount: ctx.retryCount + 1)
         return

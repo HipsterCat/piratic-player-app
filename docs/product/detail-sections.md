@@ -265,7 +265,8 @@ card's rounded corners. There is no chevron cell: Select opens a full-screen gal
 turn its pages; Menu closes it.
 
 **prd — A press on the hero's picture, iPhone, iPad and Mac (Sasha, 2026-12-30).** The trailer
-playing there opens full screen, as the bar's button does. A still opens the image gallery, zooming
+playing there opens full screen; the bar has no button for it, only the speaker, here and over
+Home's banner (2027-01-01). The speaker's choice holds for every trailer until the app is closed. A still opens the image gallery, zooming
 out of its place and back into it: that picture first, then every TMDB backdrop (textless, then
 lettered), or the title's stills where TMDB has none. A title without a wide picture opens from its
 poster. The words and buttons over the picture keep their own presses; the trailer waits meanwhile.
@@ -414,6 +415,9 @@ below are Claude's reading of «в рамках овервью», not Sasha's wo
   `EpisodeHighlights`; the page never works out its own.
 - A season's and the series' average are by votes (`EpisodeScore.average`). Specials don't count.
 - The number is always printed in the cell; the colour (5 red … 9.5 green) only helps.
+- The card's small line shows up to 60 episodes one by one (2027-01-02). A longer series is drawn there as at
+  most 40 averages by votes of even groups of neighbours, without episodes under 5 votes (one vote of ten stood as a
+  tower); VoiceOver says that they are averages. The page's chart keeps every episode as it is.
 - A season longer than 40 episodes is laid out in rows of ten instead of a column.
 - Fewer than 4 rated episodes: no card. Not on Apple TV: hundreds of stops for a remote.
 - Debug: `-PIRATICOpenEpisodeScores YES` with `-PIRATICOpenTMDB …` or `-PIRATICOpenItem …`.

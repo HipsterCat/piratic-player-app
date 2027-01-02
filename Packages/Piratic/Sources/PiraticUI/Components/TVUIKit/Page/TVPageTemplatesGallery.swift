@@ -208,6 +208,7 @@ public struct TVPageTemplatesGallery: View {
       .init(id: "kinopub", source: .kinopub, title: "KinoPub", value: "88%",
             thumbs: .init(up: "145", down: "19")),
       .init(id: "tmdb", source: .tmdb, title: "TMDB", value: "65%", caption: "25 ratings"),
+      .init(id: "letterboxd", source: .letterboxd, title: "Letterboxd", value: "2.8", caption: "244 681 ratings"),
       // Voters but no score yet: a dash in secondary ink, and how many voted.
       .init(id: "kp-pending", source: .kinopoisk, title: "Kinopoisk", value: nil, caption: "44 ratings")
     ]

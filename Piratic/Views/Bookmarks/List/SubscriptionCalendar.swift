@@ -33,6 +33,7 @@ final class SubscriptionCalendar {
   /// The followed series as «Подписки» last had them, for the calendar's own page.
   var following: [MediaCard] = []
   @ObservationIgnored private var didReadStored = false
+  @ObservationIgnored private var followChange: Task<Void, Never>?
   @ObservationIgnored private var confirmation: Task<Void, Never>?
   /// Past the burst of requests a launch into «Подписки» makes.
   private static let confirmationDelay: Swift.Duration = .seconds(20)
@@ -41,9 +42,15 @@ final class SubscriptionCalendar {
     let center = NotificationCenter.default
     center.addObserver(forName: .localFollowDidChange, object: nil, queue: .main) { [weak self] _ in
       MainActor.assumeIsolated {
-        guard let self else { return }
-        self.countLocalEpisodes()
-        Task { await self.refreshLocalFollows() }
+        // Many come at once when an account leaves its follows here: counted and asked once.
+        self?.followChange?.cancel()
+        self?.followChange = Task { [weak self] in
+          guard !Task.isCancelled else { return }
+          self?.countLocalEpisodes()
+          try? await Task.sleep(for: .milliseconds(300))
+          guard !Task.isCancelled else { return }
+          await self?.refreshLocalFollows()
+        }
       }
     }
     // Posted from any thread: with `queue: .main` the poster would wait for the main thread.
@@ -98,13 +105,23 @@ final class SubscriptionCalendar {
                                            force: force)
   }
 
+  /// Кинопаб's part of «Подписки»: its list signed in, and without an account only what the
+  /// last one left that the device's own follows have not taken over yet.
+  static var listed: [MediaCard] {
+    let kept = KinoPubKeptLibrary.shared
+    return kept.isSignedOut ? kept.unplacedFollows : AppContext.shared.contentStore.cards(.watchlist)
+  }
+
   /// At launch and after a follow: «Подписки»'s badge counts these before the page is opened.
   func refreshLocalFollows() async {
     await prepare(client: AppContext.shared.metadataService.catalogTitles)
-    guard !LocalFollowStore.shared.follows.isEmpty else { return }
+    if KinoPubKeptLibrary.shared.isSignedOut { following = Self.listed }
+    guard !LocalFollowStore.shared.follows.isEmpty || !following.isEmpty else {
+      countLocalEpisodes()
+      return
+    }
     // The whole list: an answer keeps only the series it was asked about.
-    let listed = following.isEmpty ? AppContext.shared.contentStore.cards(.watchlist) : following
-    await refresh(cards: listed, client: AppContext.shared.metadataService.catalogTitles)
+    await refresh(cards: following.isEmpty ? Self.listed : following, client: AppContext.shared.metadataService.catalogTitles)
   }
 
   // MARK: - Series Кинопаб lacks
@@ -138,7 +155,7 @@ final class SubscriptionCalendar {
       return WidgetFeed.Series(itemID: id, title: title, poster: poster.flatMap(URL.init(string:)), left: left,
                                newest: answer?.newestOut(now: now),
                                coming: isLocal ? answer?.comingOut(after: now) ?? [] : [],
-                               link: TopShelfLink.title(id).url)
+                               link: TopShelfLink.title(id).url, isShow: EpisodeNoun.of(id) == .issue)
     }
     let follows = LocalFollowStore.shared.follows
     let refs = Dictionary(follows.map { ($0.itemID, Self.ref($0)) }, uniquingKeysWith: { a, _ in a })
@@ -187,10 +204,27 @@ final class SubscriptionCalendar {
   private func countLocalEpisodes() {
     var next: [Int: Int] = [:]
     // Followed on Кинопаб too, with episodes left: its own cover is in the list and counts them.
-    let listed = Set(AppContext.shared.contentStore.cards(.watchlist).map(\.itemID))
+    let listed = Set(Self.listed.map(\.itemID))
+    let isSignedOut = KinoPubKeptLibrary.shared.isSignedOut
+    let followed = isSignedOut ? [] : Set(FollowedSeriesStore.shared.followed.map(\.itemID))
     for follow in LocalFollowStore.shared.follows {
-      if let copy = LocalFollowCopies.shared.copies[follow.itemID], listed.contains(copy.kinopubID) { continue }
-      guard let answer = Self.ref(follow).flatMap({ known[$0] }) else { continue }
+      if let copy = LocalFollowCopies.shared.copies[follow.itemID] {
+        if listed.contains(copy.kinopubID) { continue }
+        // Followed there and not in its list: watched to the end, until Кинопаб names the episodes.
+        if copy.askedAt == nil, followed.contains(copy.kinopubID) { continue }
+      }
+      let answer = Self.ref(follow).flatMap { known[$0] }
+      if let handed = LocalFollowCopies.shared.unsettled(follow.itemID) {
+        // With no answer yet, or one from long before, which would name the wrong episodes for
+        // good, the number alone is right: the series stays in the list while the calendar loads.
+        guard let answer, answer.askedAt > handed.at.addingTimeInterval(-24 * 60 * 60),
+              let released = answer.released(now: handed.at) else {
+          if handed.left > 0 { next[follow.itemID] = handed.left }
+          continue
+        }
+        LocalFollowCopies.shared.settle(follow.itemID, released: released)
+      }
+      guard let answer else { continue }
       let progress = AppContext.shared.localProgressStore
       // Marked in the episode list or played to the end, on its page or on Кинопаб's.
       let watched = LocalFollowCopies.shared.watched(itemID: follow.itemID, progress: progress)
@@ -213,6 +247,7 @@ final class SubscriptionCalendar {
   private func followMarks() {
     withObservationTracking {
       _ = EpisodeMarkStore.shared.marks
+      _ = LocalFollowCopies.shared.copies
     } onChange: { [weak self] in
       Task { @MainActor in
         self?.countLocalEpisodes()
@@ -223,6 +258,8 @@ final class SubscriptionCalendar {
 
   /// Followed series Кинопаб's list no longer has: watched to the end.
   private static func finished(besides cards: [MediaCard]) -> [MediaCard] {
+    // Without the account they are the device's own follows.
+    guard !KinoPubKeptLibrary.shared.isSignedOut else { return [] }
     let listed = Set(cards.map(\.itemID))
     return FollowedSeriesStore.shared.followed.filter { !listed.contains($0.itemID) }.map(\.card)
   }
@@ -407,7 +444,7 @@ final class SubscriptionCalendar {
                          itemID: itemID, isSeries: true, viewerState: ViewerState(isFollowing: true),
                          primaryAction: .openDetail)
     card.fallbackLandscapeURL = posterURL
-    card.release = cardRelease(release)
+    card.release = cardRelease(release, noun: card.episodeNoun)
     return card
   }
 
@@ -422,23 +459,23 @@ final class SubscriptionCalendar {
 #endif
   }
 
-  static func cardRelease(_ release: CalendarRelease) -> MediaCardRelease? {
+  static func cardRelease(_ release: CalendarRelease, noun: EpisodeNoun = .episode) -> MediaCardRelease? {
     guard let first = release.episodes.first else { return nil }
     guard release.episodes.count > 1 else {
       // Settings › Spoilers: an episode ahead keeps its name to itself (its frame is held
       // back by the card, `EpisodeSpoilers.hidesPointerStill`).
       let name = EpisodeSpoilers.hidesTitles ? nil : first.title()
       return MediaCardRelease(day: release.day,
-                              episode: EpisodeText(season: first.season, number: first.episode).formatted(.short),
+                              episode: EpisodeText(season: first.season, number: first.episode, noun: noun).formatted(.short),
                               name: name,
-                              shortEpisode: EpisodeText(season: nil, number: first.episode).formatted(.short))
+                              shortEpisode: EpisodeText(season: nil, number: first.episode, noun: noun).formatted(.short))
     }
     // «1–8 серии»: which ones, not how many. «8 серий» was read as the eighth (Sasha, 2026-12-23).
     let last = release.episodes[release.episodes.count - 1]
     let isRun = first.season == last.season && last.episode - first.episode == release.episodes.count - 1
     let count = isRun
-      ? String(format: "Library_EpisodeRange".localized, first.episode, last.episode)
-      : String.localizedStringWithFormat("NewEpisodesCount".localized, release.episodes.count)
+      ? String(format: "Library_EpisodeRange".localized(noun), first.episode, last.episode)
+      : String.localizedStringWithFormat("NewEpisodesCount".localized(noun), release.episodes.count)
     return MediaCardRelease(day: release.day,
                             episode: "\(SeasonText(first.season).formatted(.short)), \(count)",
                             shortEpisode: count)

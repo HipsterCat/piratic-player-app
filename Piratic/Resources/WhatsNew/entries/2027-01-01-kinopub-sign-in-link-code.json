@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["При входе в Кинопаб страница активации открывается сразу с кодом"],
+  "en": ["Signing in to Kinopub opens the activation page with the code already in the link"]
+}

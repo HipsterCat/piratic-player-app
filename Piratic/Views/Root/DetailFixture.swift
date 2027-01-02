@@ -215,6 +215,7 @@ enum DetailFixture: String, CaseIterable, Identifiable {
       json["posters"] = posters
       json["videos"] = [filmVideo]
     }
+    if let plot = DebugLaunch.fixturePlot { json["plot"] = plot }
     do {
       let data = try JSONSerialization.data(withJSONObject: json)
       return try JSONDecoder().decode(MediaItem.self, from: data)
@@ -1138,16 +1139,19 @@ enum LibraryFixture {
     let name = "PiraticLibraryFixtureLocalBookmarks"
     let defaults = UserDefaults(suiteName: name) ?? .standard
     defaults.removePersistentDomain(forName: name)
-    let store = LocalBookmarkStore(defaults: defaults, cloud: nil, mirrorsToSources: false)
     let titles: [(tmdbID: Int, title: String, year: Int, isSeries: Bool)] = [
       (1_003_596, "Мстители: Судный день", 2026, false), (1_170_608, "Дюна: Часть третья", 2026, false),
       (94_997, "Дом Дракона", 2022, true)
     ]
-    for title in titles.prefix(UserDefaults.standard.integer(forKey: "PIRATICLibraryFixtureLocalBookmarks")) {
-      store.toggle(LocalBookmark(itemID: ExternalTitle(tmdbID: title.tmdbID, isSeries: title.isSeries).itemID,
-                                 title: title.title, year: title.year, posterURL: nil, isSeries: title.isSeries))
+    // Bookmarked yesterday and before: after the folder's newest title, above its old ones.
+    let shown = titles.prefix(UserDefaults.standard.integer(forKey: "PIRATICLibraryFixtureLocalBookmarks"))
+    let bookmarks = shown.enumerated().map { index, title in
+      LocalBookmark(itemID: ExternalTitle(tmdbID: title.tmdbID, isSeries: title.isSeries).itemID,
+                    title: title.title, year: title.year, posterURL: nil, isSeries: title.isSeries,
+                    changedAt: Date(timeIntervalSinceNow: -86_400 * Double(index + 1)))
     }
-    return store
+    defaults.set(try? JSONEncoder().encode(bookmarks), forKey: LocalBookmarkStore.storageKey)
+    return LocalBookmarkStore(defaults: defaults, cloud: nil, mirrorsToSources: false)
   }
 
   /// Bookmark folders: a short name, and one too long for the sidebar to hug.
@@ -1294,7 +1298,7 @@ struct LibraryFixtureRoot: View {
       onToggleWatched: {},
       watchedSubmenu: isEpisode
         ? .init(season: 2, episode: 1, seasonCount: 2, onMarkEpisode: {}, onMarkSeason: {},
-                onMarkUnwatchedInSeason: {}, onMarkAllEpisodes: {})
+                onMarkAllEpisodes: {})
         : nil,
       onHide: card.isLandscape ? {} : nil,
       showsImageURLs: false

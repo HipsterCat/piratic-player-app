@@ -43,8 +43,12 @@ struct WatchlistView: View {
   /// The kept list from the page's first pass: waiting for `load` opened it empty, with the
   /// covers coming a moment later (Sasha, 2026-12-25: «моргает»).
   private var cards: [MediaCard] {
-    loadedCards ?? appContext.contentStore.cards(.watchlist)
+    isSignedOut ? KinoPubKeptLibrary.shared.unplacedFollows
+      : loadedCards ?? appContext.contentStore.cards(.watchlist)
   }
+
+  /// Without Кинопаб the page lists the series followed on the device: nothing to fetch.
+  private var isSignedOut: Bool { authState.phase == .signedOut }
 
   var body: some View {
     if embedded {
@@ -71,7 +75,7 @@ struct WatchlistView: View {
         // Rows as tall as their own captions: no blank year/score line reserved under
         // posters that have only «N серий» or nothing (Sasha, 2026-12-17).
         .environment(\.mediaCardPadsCaption, false)
-        .task {
+        .task(id: isSignedOut) {
           cardMenu.bind(errorHandler: errorHandler)
           await load()
         }
@@ -86,7 +90,7 @@ struct WatchlistView: View {
         }
         .task(id: calendarKey) {
           await calendar.refresh(cards: cards, client: appContext.metadataService.catalogTitles)
-          if isLoaded, !loadFailed { calendar.confirmFollows(listed: cards, service: appContext.contentService) }
+          if isLoaded, !loadFailed, !isSignedOut { calendar.confirmFollows(listed: cards, service: appContext.contentService) }
         }
         .mediaCardNewFolderAlert(cardMenu)
         .handleError(state: $errorHandler.state)
@@ -119,14 +123,17 @@ struct WatchlistView: View {
 #endif
     if shown.isEmpty && !isLoaded {
       LoadingIndicatorView()
+        .pageStateScrollRoot()
     } else if shown.isEmpty && loadFailed {
       UnavailableView(loadError: loadError) {
         Task { await load(force: true) }
       }
+      .pageStateScrollRoot()
     } else if shown.isEmpty, coming.isEmpty, topics.isEmpty {
       UnavailableView(title: "Library_EmptySubscriptions", systemImage: "bell",
                       message: "Library_EmptySubscriptionsMessage".localized,
                       takesFocus: true)
+        .pageStateScrollRoot()
     } else {
       MediaCardsListView(
         cards: shown,
@@ -175,6 +182,19 @@ struct WatchlistView: View {
   }
 
   private func load(force: Bool = false) async {
+    guard !isSignedOut else {
+      await calendar.prepare(client: appContext.metadataService.catalogTitles)
+      // Another account's list must not come back with the next sign-in.
+      loadedCards = nil
+      loadFailed = false
+      loadError = nil
+      isLoaded = true
+      calendar.following = cards
+      if force {
+        await calendar.refresh(cards: cards, client: appContext.metadataService.catalogTitles, force: true)
+      }
+      return
+    }
     let store = appContext.contentStore
     loadedCards = store.cards(.watchlist)
     // A later pass over a list that is loaded and empty keeps saying so; after a failure
@@ -217,7 +237,7 @@ struct WatchlistView: View {
   /// (`WatchingListCache.followedEpisodeTotal`); before the list is fetched this launch,
   /// what the covers from disk paint, summed. The series Кинопаб lacks on top, as the badge.
   private var newEpisodesSubtitle: String {
-    let total = Self.newEpisodesTotal(cached: WatchingListCache.shared.followedEpisodeTotal,
+    let total = Self.newEpisodesTotal(cached: isSignedOut ? nil : WatchingListCache.shared.followedEpisodeTotal,
                                       cards: cards) + calendar.localUnwatchedTotal
     return total > 0 ? String.localizedStringWithFormat("NewEpisodesCount".localized, total) : ""
   }

@@ -419,7 +419,7 @@ public struct HomeHeroCarousel: View {
                               showsWholePicture: showsWholePicture,
                               // Under another page the title's page has the player.
                               video: isActive ? heroVideo?.mounted : heroVideo?.playing,
-                              isVideoShown: heroVideo?.playing != nil)
+                              isVideoResting: heroVideo?.isWanted != true)
 #if os(macOS)
           .modifier(HeroStretchEffect(stretch: heroStretch, height: size.height + topBleed))
 #endif
@@ -1213,6 +1213,62 @@ private struct HeroWordsHandFade: ViewModifier {
   }
 }
 
+#if os(iOS)
+/// Whether the banner's picture is light under the clock: white was lost on «Дюна»'s sky
+/// (iPad, 2027-01-01). Written once per picture by the banner, read only by the page's bar
+/// (`HeroUnderChrome`), so a turn of the banner redraws nothing else.
+@MainActor
+@Observable
+final class HeroTopShade {
+  var isBright = false
+
+  /// Above this black is easier to read than white (the contrasts meet at about 0.46).
+  private static let brightLuminance = 0.5
+
+  /// The clock's corner decides: the bar has one colour, and over its whole width a light
+  /// corner was averaged away (Spider-Man, Harry Potter: white on light, contrast 1.6).
+  /// `isCompact`: the phone shows the middle of the picture, the iPad all its width.
+  func measure(_ feature: HomeHeroFeature, isCompact: Bool, isVideoShown: Bool) {
+    let strip = isCompact ? CGRect(x: 0.2, y: 0, width: 0.2, height: 0.1) : CGRect(x: 0, y: 0, width: 0.25, height: 0.05)
+    // Trailers are mostly dark, and the still says nothing about them.
+    let luminance: Double? = isVideoShown ? nil : feature.backdropCandidates.lazy
+      .compactMap { Artwork.anyCachedImage(for: $0) }
+      .first
+      .flatMap(ArtworkLuminance.cgImage(of:))
+      .flatMap { ArtworkLuminance.mean(of: $0, in: strip) }
+    let bright = (luminance ?? 0) > Self.brightLuminance
+    if isBright != bright { isBright = bright }
+  }
+}
+
+extension EnvironmentValues {
+  @Entry var heroTopShade: HeroTopShade?
+  /// The page's name stands in the bar over the banner (a service's page opened from Home):
+  /// the picture is darkened under it, so white letters read on any.
+  @Entry public var heroCarriesBarTitle = false
+}
+
+/// The shade under the bar's title. No one colour of the letters read on a motley picture
+/// (white on «Дедмобиль»'s car, black on «My Hero Academia»'s hair, 2027-01-01).
+private struct HeroBarTitleShade: View {
+  let topBleed: CGFloat
+  @Environment(\.heroCarriesBarTitle) private var isOn
+
+  var body: some View {
+    if isOn {
+      LinearGradient(stops: [.init(color: .black.opacity(0.55), location: 0),
+                             .init(color: .black.opacity(0.5), location: 0.5),
+                             .init(color: .black.opacity(0.2), location: 0.78),
+                             .init(color: .clear, location: 1)],
+                     startPoint: .top, endPoint: .bottom)
+        .frame(height: topBleed * 1.7)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+  }
+}
+#endif
+
 #if os(macOS)
 /// How far the page is pulled down past its top (the rubber band), every frame of it.
 /// Written by the page's scroll view, read only by `HeroStretchEffect`.
@@ -1289,7 +1345,8 @@ private struct HeroArtworkTransition: View {
   let showsWholePicture: Bool
   /// The trailer playing over the settled title's picture.
   let video: HeroVideoPlayback?
-  let isVideoShown: Bool
+  /// Paused (scrolled half out, another window in front): its frame stays over the picture.
+  let isVideoResting: Bool
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var shown: HomeHeroFeature?
@@ -1297,6 +1354,9 @@ private struct HeroArtworkTransition: View {
   @State private var revealsIncoming = false
   /// Pictures that have painted: a hand's turn fades in only a picture that is there.
   @State private var readyIDs: Set<Int> = []
+#if os(iOS)
+  @Environment(\.heroTopShade) private var topShade
+#endif
 
   /// The two pages a hand has the pager between, as titles: the lower page's below.
   private var handPair: (lower: HomeHeroFeature, upper: HomeHeroFeature, span: HeroPager.HandSpan)? {
@@ -1357,13 +1417,17 @@ private struct HeroArtworkTransition: View {
       ZStack(alignment: .top) {
         if let video, incoming == nil, video.cardID == current.card.id {
           HeroVideoLayer(player: video.player, width: width, height: height,
-                         topBleed: topBleed, isCompact: isCompact, isShown: isVideoShown)
+                         topBleed: topBleed, isCompact: isCompact, isResting: isVideoResting)
             .transition(.opacity)
         }
       }
       .frame(width: width, height: height, alignment: .top)
       .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: video?.cardID)
       HeroScrim(isCompact: isCompact)
+#if os(iOS)
+      HeroBarTitleShade(topBleed: topBleed)
+        .frame(width: width, height: height, alignment: .top)
+#endif
     }
     .clipped()
     .onAppear {
@@ -1382,7 +1446,18 @@ private struct HeroArtworkTransition: View {
         commitIfResting()
       }
     }
+#if os(iOS)
+    .onChange(of: presentedID) { measureTop() }
+    .onChange(of: video != nil) { measureTop() }
+#endif
   }
+
+#if os(iOS)
+  private func measureTop() {
+    guard let feature = features.first(where: { $0.card.id == presentedID }) else { return }
+    topShade?.measure(feature, isCompact: isCompact, isVideoShown: video != nil)
+  }
+#endif
 
   private func handRole(for feature: HomeHeroFeature,
                         in hand: (lower: HomeHeroFeature, upper: HomeHeroFeature, span: HeroPager.HandSpan))
@@ -1403,6 +1478,10 @@ private struct HeroArtworkTransition: View {
     } else {
       present(feature)
     }
+#if os(iOS)
+    // The first picture is presented before it is here.
+    if feature.card.id == presentedID { measureTop() }
+#endif
   }
 
   /// A hand has the pager at rest on one page whose picture is in: that picture is the
@@ -1489,7 +1568,7 @@ private struct HeroVideoLayer: View {
   let height: CGFloat
   let topBleed: CGFloat
   let isCompact: Bool
-  let isShown: Bool
+  let isResting: Bool
   @Environment(\.pageMargins) private var pageMargins
   @Environment(\.heroVideo) private var heroVideo
   @Environment(\.showsWiderPhoneHero) private var showsWiderPhoneHero
@@ -1503,7 +1582,7 @@ private struct HeroVideoLayer: View {
     if isCompact {
       let still = min(CompactHeroStill.height(width: width, topBleed: topBleed, wider: showsWiderPhoneHero),
                       max(height - topBleed, 0))
-      TrailerVideoLayer(player: player, onShowing: onShowing)
+      TrailerVideoLayer(player: player, isResting: isResting, onShowing: onShowing)
         .frame(width: width,
                height: CompactHeroPicture.fromTopPictureHeight(width: width, topBleed: topBleed,
                                                                stillHeight: still))
@@ -1511,12 +1590,12 @@ private struct HeroVideoLayer: View {
         .allowsHitTesting(false)
     } else {
       TrailerVideoLayer(player: player, coveredLeading: pageMargins?.leadingOverlay ?? 0,
-                        onShowing: onShowing)
+                        isResting: isResting, onShowing: onShowing)
         .frame(width: width, height: height)
         .allowsHitTesting(false)
     }
 #else
-    TrailerVideoLayer(player: player, isShown: isShown, onShowing: onShowing)
+    TrailerVideoLayer(player: player, isResting: isResting, onShowing: onShowing)
       .frame(width: width, height: height)
       .allowsHitTesting(false)
 #endif

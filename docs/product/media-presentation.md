@@ -45,6 +45,15 @@ PiraticMedia), which holds kino.pub's whole id list; a name only decides for an 
 - Everyone not shown as a face is a **Credits** card in the information table, beside the qualities
   and the languages: an author row always, plus the cast for the kinds that get no faces.
 
+**prd — A TV show has «выпуски» (Sasha, 2027-01-01).** In Russian a `show`'s episode is «выпуск»
+everywhere one is named or counted: «Все выпуски», «2 сезон, 10 выпуск», «5 выпусков». Scripted,
+anime and documentary series keep «серия»; English says "episode" of both. Кинопаб's `tvshow`
+decides; without Кинопаб, TMDB's kind (Reality, Talk Show, News) or those genres, unless a drama, a
+cartoon or a documentary is filed there too. A line about many titles at once (new episodes in
+«Подписки», Settings) keeps «серии». In code: `EpisodeNoun.of(titleID)`, its `noun:` in the
+formatters, and the catalog's `<key>.issue` beside each string. The facts line and Home's banner
+name such a title «ТВ-шоу», not «Сериал».
+
 **prd — The hero's people (Sasha, 2026-11-08).** A column on the right of the title page hero,
 bottom-aligned with the buttons, one line per role: «В ролях …» (fiction only), then «Режиссёр …» /
 «Создатели …» on a new line. One person takes the singular label. `documentary` / `animation` /
@@ -57,7 +66,8 @@ narrower (2026-11-09). A phone has none.
 in front of it (`MediaPresentationProfile.kindGenreIDs`: Концерт, Стендап, ТВ-шоу, Развлекательные).
 A series airing says «с 2006» / «2006–»; its status follows the season count whatever it is, TMDB's
 first (kino.pub's «finished» is not trusted). The status capsule sits above the line for now
-(Diagnostics «Status badge inside the facts line» puts it back in it).
+(Diagnostics «Status badge inside the facts line» puts it back in it). When the hero speaks of one episode (Mac, iPad, Apple TV), the series' statuses
+are silent and the capsule says «Финал сезона» over the season's last episode (Sasha, 2027-01-01).
 
 **prd — Author.** kino.pub files a series' creators in the same `director` field.
 
@@ -106,6 +116,16 @@ episode came out last is first; an episode still to come never moves a series up
 An episode played to the end leaves the count when the player closes, whichever source it came
 from (Sasha, 2027-01-01): Кинопаб's list is asked again once it was told, an episode Кинопаб does
 not carry gets the device's own watched mark (`EpisodeMarkStore`).
+
+**«Подписки» and «Недосмотрено» without an account — Sasha, 2027-01-01** («так а куда подписки
+пропадают как исчезает кинопаб»). Кинопаб is one source of playback: both places stay in the menus
+on every platform, and so does their content. «Подписки» is the device's own follows. When an
+account goes (signed out, refused, or ended by another copy of the app) its followed series join
+them, the ones watched to the end too, with the number of episodes it had left, so nothing watched
+comes back as new. «Недосмотрено» is what was left unfinished on this device, then Кинопаб's list as
+it last stood, then the earlier accounts'. A Кинопаб title opens its page there: nothing plays it
+without the account. Settings › Кинопаб's «keep after sign-out» switches still decide what is kept.
+Code: `KinoPubKeptLibrary`.
 
 That is the default. **Settings › Appearance › Posters** (Sasha, 2026-12-26, after the Mac's card
 settings) puts something else in the same line: the services' scores with their marks, one overall

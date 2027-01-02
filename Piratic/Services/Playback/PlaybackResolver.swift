@@ -24,6 +24,9 @@ protocol PlaybackTitle: AnyObject {
   var mediaItem: MediaItem { get }
   /// Кинопаб does not have it: opened by its TMDB id.
   var isExternal: Bool { get }
+  /// Not out yet, or shown only at festivals, by the page's own rule (`ExternalTitle.isUnreleased`):
+  /// no source is believed by the title's name.
+  var isUnreleased: Bool { get }
   /// The ids the sources are asked by; nil until known.
   var identity: MediaIdentity? { get }
   var externalMetadata: TitleMetadata { get }
@@ -39,6 +42,9 @@ protocol PlaybackTitle: AnyObject {
 }
 
 extension PlaybackTitle {
+  /// A card's Play opens what was already watched.
+  var isUnreleased: Bool { false }
+
   // Asked of the title, not of its resolver: the caller may hold nothing else, and the
   // resolver finds nothing once the title is gone.
 
@@ -134,6 +140,8 @@ final class PlaybackResolver {
   var serverTitles: [MediaServerTitle] = [] {
     didSet { title?.sourceChanged(.servers) }
   }
+  /// Their cards and rows in the lists. Set before `serverTitles`, which tells the page.
+  var serverRows: [ServerRow] = []
   /// The services whose servers have each episode, by `Soap4meSource.episodeKey`.
   var serverEpisodes: [String: [String]] = [:]
   /// Their files of the film or an episode, asked as «Выберите версию» opens.
@@ -187,6 +195,9 @@ final class PlaybackResolver {
   /// Answers about to join `lampacFacts`.
   @ObservationIgnored
   var lampacAnswers: [String: LampacSourceFacts] = [:]
+  /// The sources asked to prove that they have a title not out yet (`proveLampac`).
+  @ObservationIgnored
+  var lampacProving: Set<String> = []
   /// The server `lampacFacts` came from.
   @ObservationIgnored
   var lampacFactsServer: LampacServer?
@@ -250,9 +261,12 @@ final class PlaybackResolver {
   var watchOffers: [WatchOffer]? { title?.watchOffers }
   var catalogIDs: [String: String] { title?.catalogIDs ?? [:] }
   var titleID: Int { title?.mediaItem.id ?? 0 }
+  /// «серия», or a TV show's «выпуск».
+  var episodeNoun: EpisodeNoun { .of(titleID) }
   var titleName: String { title?.mediaItem.displayTitle ?? "" }
   var isSeriesTitle: Bool { title?.mediaItem.isSeriesTitle ?? false }
   var isConcert: Bool { title?.isConcert ?? false }
+  var isReleased: Bool { !(title?.isUnreleased ?? false) }
 
   // MARK: Asking every source, as a page does
 
@@ -267,6 +281,14 @@ final class PlaybackResolver {
     // has many namesakes (2026-12-23).
     if identity?.lampacKey != old?.lampacKey { loadLampac() }
     if identity != old { loadServerTitles() }
+  }
+
+  /// The page learned that the title is out, or is not: what was found by its name is asked
+  /// again or dropped.
+  func releaseChanged() {
+    loadFilmix()
+    loadOnlineEpisodes()
+    loadLampac()
   }
 
   // MARK: Asking one source, as a card's Play does
@@ -305,7 +327,7 @@ final class PlaybackResolver {
     var line: String?
     if let season, let episode {
       line = Self.episodeLine(season: season, episode: episode, official: officialEpisodes,
-                              sourceName: sourceEpisodeName)
+                              sourceName: sourceEpisodeName, noun: episodeNoun)
     }
     return video.with(content: .title(season: season, episode: episode),
                       kinoPubMark: title.kinoPubMark(season: season, episode: episode),
@@ -313,9 +335,11 @@ final class PlaybackResolver {
   }
 
   /// An episode's number and the name its card shows, for the player.
-  static func episodeLine(season: Int, episode: Int, official: [EpisodeSchedule], sourceName: String?) -> String {
+  static func episodeLine(season: Int, episode: Int, official: [EpisodeSchedule], sourceName: String?,
+                          noun: EpisodeNoun = .episode) -> String {
     let names = official.filter { $0.seasonNumber == season && $0.episodeNumber == episode }.compactMap(\.name)
-    return EpisodeText(season: season, number: episode, name: KinoEpisodeGrid.preferredName(names, number: episode) ?? sourceName)
+    return EpisodeText(season: season, number: episode, name: KinoEpisodeGrid.preferredName(names, number: episode) ?? sourceName,
+                       noun: noun)
       .formatted(.long)
   }
 

@@ -717,10 +717,9 @@ struct MediaItemView: View {
 #endif
 #if os(iOS) || os(visionOS)
       // Before the page's own group, so it sits to the left of the bell and «…».
-      .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase,
-                                   showsSound: !barCarriesActions))
+      .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase))
 #elseif os(macOS)
-      .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase, showsSound: true))
+      .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase))
 #endif
   }
 
@@ -995,10 +994,17 @@ struct MediaItemView: View {
       state.admin = .init(target: admin.target, kinopoisk: admin.kinopoisk, trailers: admin.trailers)
     }
     guard !itemModel.isExternal else { return state }
-    // The marks need the details (a series' episode, a film's video): until they come the
-    // rest of the menu works and this part waits.
+    // The marks need the details (a series' episode, a film's video), a series' rating too:
+    // until they come the rest of the menu works and these rows wait, grey.
+    let isWaiting = !hero.itemLoaded && !hero.loadFailed
+    state.rateWaits = isWaiting && !state.canRate && !hero.isUnreleased
     if !hero.isWatched, hero.itemLoaded {
-      state.mark = item.primaryEpisode.map { .episode(season: $0.0.number, number: $0.1.number) } ?? .film
+      state.mark = item.primaryEpisode.map {
+        .episode(season: $0.0.number, number: $0.1.number, seasonCount: item.seasons?.count ?? 1,
+                 wider: item.widerWatchedMarks)
+      } ?? .film
+    } else if !hero.isWatched, isWaiting {
+      state.mark = .waiting
     }
 #if !os(macOS)
     if itemModel.downloadPhase != nil, item.isSeries, !(item.seasons ?? []).isEmpty {
@@ -1389,8 +1395,12 @@ struct MediaItemView: View {
                             connectedOpening: connected.map(opening(of:)),
                             openKinoPub: openKinoPub,
                             kinoPubCopy: { kinoPubCopyPlay },
-                            isUnreleasedTitle: itemModel.hero.isUnreleased,
+                            // A film on the viewer's own server plays, whatever its dates say.
+                            isUnreleasedTitle: itemModel.hero.isUnreleased
+                              && (connected == nil || itemModel.hero.mediaItem.isEpisodic || itemModel.resolver.serverTitles.isEmpty),
                             upcomingReleaseText: itemModel.upcomingReleaseText,
+                            waiting: itemModel.hero.waiting,
+                            isRatedBeforeRelease: itemModel.isRatedBeforeRelease,
                             externalTrailer: externalTrailer,
                             playExternalTrailer: { await playExternalTrailer() },
                             versionSources: versionSources,
@@ -1553,7 +1563,7 @@ struct MediaItemView: View {
 #if os(tvOS)
     0
 #else
-    guard !itemModel.hero.isUnreleased else { return 0 }
+    guard showsRatings else { return 0 }
     return RatingSources.summaries(for: itemModel.hero.mediaItem,
                                    metadata: itemModel.hero.externalMetadata,
                                    likeCount: itemModel.hero.likeCount,
@@ -1561,12 +1571,15 @@ struct MediaItemView: View {
 #endif
   }
 
+  /// Nobody has rated a title not out yet, unless a festival showed it.
+  private var showsRatings: Bool { !itemModel.hero.isUnreleased || itemModel.isRatedBeforeRelease }
+
   /// The phone hero's scores line opens the whole ratings page.
   private var openRatingsPageAction: (() -> Void)? {
 #if os(tvOS)
     nil
 #else
-    itemModel.hero.isUnreleased ? nil : { [navigationState, itemModel] in
+    !showsRatings ? nil : { [navigationState, itemModel] in
       navigationState.push(.ratingsAndReviews(itemModel.ratingsPayload()))
     }
 #endif
@@ -1577,7 +1590,7 @@ struct MediaItemView: View {
 #if os(tvOS)
     nil
 #else
-    itemModel.hero.isUnreleased ? nil : { scrollRequest = Self.ratingsAnchor }
+    !showsRatings ? nil : { scrollRequest = Self.ratingsAnchor }
 #endif
   }
 
@@ -1749,7 +1762,8 @@ struct MediaItemView: View {
     guard let episode = whereToWatchEpisode else { return title }
     let seasonCount = max(itemModel.mediaItem.seasons?.count ?? 0,
                           SeasonsRailView.knownSeasonCount(tabs: [], metadata: itemModel.externalMetadata))
-    let numbers = EpisodeText(season: episode.season, number: episode.episode, seasonCount: seasonCount)
+    let numbers = EpisodeText(season: episode.season, number: episode.episode, seasonCount: seasonCount,
+                              noun: itemModel.hero.mediaItem.episodeNoun)
     return "\(title) · \(numbers.formatted(.long))"
   }
 
@@ -1761,7 +1775,7 @@ struct MediaItemView: View {
     for source in PlaybackSources.services where !sources.contains(where: { $0.id == source.id })
       && source.saysItLacks(season: numbers.season, episode: numbers.episode, in: itemModel.resolver) {
       sources.append(VersionSource(id: source.id, name: source.name,
-                                   detail: String(localized: "VersionPicker_NoEpisode"), status: .missing))
+                                   detail: "VersionPicker_NoEpisode".localized(itemModel.hero.mediaItem.episodeNoun), status: .missing))
     }
     if let kinoPub = kinoPubCopySource(numbers) { sources.insert(kinoPub, at: 0) }
     return sources
@@ -1780,7 +1794,7 @@ struct MediaItemView: View {
       row.resolve = { .play(episode, .media) }
     case .missing:
       row.status = .missing
-      row.detail = String(localized: "VersionPicker_NoEpisode")
+      row.detail = "VersionPicker_NoEpisode".localized(itemModel.hero.mediaItem.episodeNoun)
     case .noAnswer:
       row.status = .missing
       row.detail = String(localized: "VersionPicker_NoAnswer")
@@ -2020,7 +2034,7 @@ struct MediaItemView: View {
                       guard let model else { return .failed(String(localized: "VersionPicker_NoAnswer")) }
                       if sourceID == VersionSourceMemory.kinoPub {
                         guard case .found(let own)? = model.kinoPubCopyEpisode(season: season, episode: episode)
-                        else { return .failed(String(localized: "VersionPicker_NoEpisode")) }
+                        else { return .failed("VersionPicker_NoEpisode".localized(model.hero.mediaItem.episodeNoun)) }
                         return .play(own, .media)
                       }
                       return await PlaybackSources.of(sourceID).open(season: season, episode: episode, in: model.resolver)
@@ -2067,7 +2081,7 @@ struct MediaItemView: View {
       }
       if seasonsForDisplay?.isEmpty ?? true, itemModel.kinopubEpisodesPending, !itemModel.hero.loadFailed,
          itemModel.hero.mediaItem.isEpisodic {
-        SeasonsRailView.Placeholder(metadata: itemModel.hero.externalMetadata)
+        SeasonsRailView.Placeholder(metadata: itemModel.hero.externalMetadata, noun: itemModel.hero.mediaItem.episodeNoun)
       }
 
       // Versions of one film sit under the episodes (Sasha, 2026-11-04: seasons/episodes,
@@ -2140,7 +2154,7 @@ struct MediaItemView: View {
       MediaItemRecordSection(release: itemModel.extras.concertMusic?.release)
 #endif
       // A title not out yet has nothing to rate (Sasha, 2026-11-30).
-      if !itemModel.hero.isUnreleased {
+      if showsRatings {
         // The shipped ratings row, on every platform. It is the validated one; the
         // block experiment below runs beside it, not instead of it.
 #if !os(tvOS)
@@ -2183,9 +2197,10 @@ struct MediaItemView: View {
                                    playsInApp: { itemModel.resolver.playsSoap4meInApp($0) || itemModel.resolver.lampacOffers[$0.provider.id] != nil },
                                    playInApp: { offer in await playServiceInApp(offer) },
                                    lacksEpisode: { lacksRowEpisode($0) },
+                                   episodeNoun: itemModel.hero.mediaItem.episodeNoun,
                                    kinoPub: itemModel.kinoPubWatchEntry,
                                    kinoPubCatalogID: itemModel.playback.kinoPubCatalogID,
-                                   servers: itemModel.resolver.serverTitles.map { .server($0.source.kind) },
+                                   servers: itemModel.resolver.serverRows.map { .server($0) },
                                    filmix: itemModel.resolver.filmixRowFiles.isEmpty ? nil : {
                                      playResolved(await FilmixPlaybackSource().openCard(in: itemModel.resolver))
                                    },
@@ -2606,7 +2621,8 @@ struct MediaItemView: View {
     // Found ones first, best quality first, as «Выберите версию» orders them; then the ones
     // still being asked.
     let candidates = versionSources(for: numbers).enumerated()
-      .filter { !$0.element.opensOutside && $0.element.status != .missing && $0.element.id != failedSource }
+      .filter { !$0.element.opensOutside && $0.element.status != .missing
+        && !ServerSourceID.isRemembered($0.element.id, as: failedSource, titleID: itemModel.hero.mediaItem.id) }
       .sorted { lhs, rhs in
         let left = (lhs.element.status == .ready ? 0 : 1, -TitlePlaybackFacts.rank(lhs.element.facts), lhs.offset)
         let right = (rhs.element.status == .ready ? 0 : 1, -TitlePlaybackFacts.rank(rhs.element.facts), rhs.offset)
@@ -2662,7 +2678,7 @@ struct MediaItemView: View {
       return .play(kinoPub, .media)
     }
     let sources = versionSources(for: (next.season, next.episode), onExternalPage: true)
-    guard let source = sources.first(where: { $0.id == sourceID }), let resolve = source.resolve else {
+    guard let source = VersionSource.remembered(sourceID, titleID: titleID, in: sources), let resolve = source.resolve else {
       return nil
     }
     return await resolve()
@@ -2674,7 +2690,8 @@ struct MediaItemView: View {
     // Its name and Кинопаб's place for it come with the season.
     await itemModel.ensureOfficialSeasonSchedule(season)
     let id = sourceID(of: playing)
-    guard let source = versionSources(for: (season, episode), onExternalPage: true).first(where: { $0.id == id }),
+    guard let source = VersionSource.remembered(id, titleID: itemModel.hero.mediaItem.id,
+                                                in: versionSources(for: (season, episode), onExternalPage: true)),
           let resolve = source.resolve else {
       return .failed(String(format: String(localized: "SourceUnavailable_NoVideo"),
                             id.map(VersionSourceMemory.name) ?? playing.name ?? ""))
@@ -2751,7 +2768,7 @@ struct MediaItemView: View {
     guard !Task.isCancelled else { return }
     switch itemModel.resolver.onlineChoice(offer) {
     case .noEpisode(let season, let episode):
-      errorHandler.setMessage(String(format: String(localized: "MediaItem_ServerNoEpisode"),
+      errorHandler.setMessage(String(format: "MediaItem_ServerNoEpisode".localized(itemModel.hero.mediaItem.episodeNoun),
                                      offer.provider.name, season, episode))
       return
     case .pick(let pick):
@@ -2933,7 +2950,7 @@ struct MediaItemView: View {
     let episode = whereToWatchRowEpisode
     if itemModel.hero.mediaItem.isSeriesTitle, episode == nil { return nil }
     return WhereToWatchRowProbe(episode: episode, kinoPubID: itemModel.playback.kinoPubCatalogID,
-                                servers: itemModel.resolver.serverTitles,
+                                servers: itemModel.resolver.serverRows.map(\.title),
                                 modules: itemModel.resolver.lampacBalancers.map(\.id),
                                 addons: itemModel.resolver.addonProviders.map(\.id.rawValue),
                                 soap4me: itemModel.resolver.canPlayFromSoap4me ? itemModel.resolver.soap4meID : nil,
@@ -2980,7 +2997,7 @@ struct MediaItemView: View {
           itemModel.playback.kinoPubCatalogID != nil else { return nil }
     var lacksEpisode = false
     if itemModel.hero.mediaItem.isSeriesTitle, case .missing? = kinoPubCopyAnswer { lacksEpisode = true }
-    return KinoPubCopyPlay(facts: kinoPubCopyFacts, lacksEpisode: lacksEpisode,
+    return KinoPubCopyPlay(facts: kinoPubCopyFacts, lacksEpisode: lacksEpisode, noun: itemModel.hero.mediaItem.episodeNoun,
                            resolve: { await resolveKinoPubCopy() }, play: { playResolved($0) })
   }
 
@@ -2993,7 +3010,7 @@ struct MediaItemView: View {
         : .failed("No playable link for this item".localized)
     }
     guard case .found(let episode)? = kinoPubCopyAnswer else {
-      return .failed(String(localized: "VersionPicker_NoEpisode"))
+      return .failed("VersionPicker_NoEpisode".localized(itemModel.hero.mediaItem.episodeNoun))
     }
     return .play(episode, .media)
   }
@@ -3500,11 +3517,15 @@ private struct TitleMenuFeed: View {
   let state: () -> TitleMenuState
 
   var body: some View {
+    // Filed here, not in `onChange`: the links come in three portions one after another, and
+    // SwiftUI dropped the last («onChange(of: TitleMenuState) action tried to update multiple
+    // times per frame»): «…» kept 23 links of 25 (2027-01-01). Nothing observed is written:
+    // the hold keeps the newest list and hands it over later.
     let state = state()
+    let _ = hold.update(state)
     Color.clear
       .accessibilityHidden(true)
       .onAppear { hold.start(state) }
-      .onChange(of: state) { hold.update(state) }
   }
 }
 
@@ -3647,6 +3668,9 @@ private struct PhoneTitlePageBar: ViewModifier {
       // was a grey band across the top that slid with the page on a swipe back
       // (Sasha, 2026-12-01).
       .toolbarColorScheme(isBarDark ? .dark : colorScheme, for: .navigationBar)
+      // On leaving for a light page SwiftUI may log «glassEffect() tried to update multiple times
+      // per frame»: its own, two plain pages do it too (docs/engineering/troubleshooting.md).
+      .tracesGlass(isBarDark ? "bar dark" : "bar light")
       // The tab bar too: light glass with dark labels under a dark page read as a hole
       // in it. Only while the page asks for it; otherwise the bar is left alone.
       // Dark too while the hero's picture is under it, with the white selected tab

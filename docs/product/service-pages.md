@@ -30,8 +30,9 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
 - Inside Моё on Apple TV there are as many rows of bookmarks as folders, each with the bookmark symbol
   and the folder's name, and no «Все закладки» beside them; without a folder the one row is «Закладки»
   (Sasha, 2026-12-26). A bookmarked title Кинопаб lacks is in
-  «Закладки» with the rest, first in the list; «Не на Кинопабе» is no place of its own
-  (Sasha, 2026-12-26: «это одна папка»).
+  «Закладки» with the rest; «Не на Кинопабе» is no place of its own
+  (Sasha, 2026-12-26: «это одна папка»). «Дата добавления» is one order over both, newest first
+  (Sasha, 2027-01-01). Кинопаб sends no dates, only its order: `BookmarkDateOrder` says how they are told.
   The list lines up with the collapsed menu above it: symbols centred on the screen's side inset, titles
   under the menu's title, as in the TV app's Library (Sasha, 2026-12-26).
 - Catalogue order: Сериалы, Фильмы, ТВ, then the rest. Library: Загружено stands above История.
@@ -41,6 +42,9 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
 - Banner from the first shelf, which is what is new or current, never an all-time chart. No service
   name over the banner: the menu already says which page is open. The exception is iPad with its
   sidebar closed, where the top bar says only «Сервисы».
+- Opened from Home's card on iPhone and iPad, the page has its name in the bar with the service's mark before it,
+  white over the banner, whose top is shaded under it, the system's colour once the banner is scrolled away
+  (Sasha, 2027-01-01). The iPhone's section menu button carries the mark too.
 - Shelf titles do not repeat the service's name.
 - Кинопаб: banner, its own Продолжить (titles from other sources are left out), one row of light
   capsules («Все» opens the whole catalogue with filters, then genres), its shelves, Подборки last.

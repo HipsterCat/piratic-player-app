@@ -57,6 +57,10 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   birthplace with its flag and short state: «Sylvester Stallone · 80 лет · 🇺🇸 New York City, NY»; then
   the roles, one capital for the line, a little brighter. The birthday is with the whole biography
   (Sasha, 2026-12-26; `Birthplace`).
+- **prd** — The birthplace has the flag of today's country on every platform, before the place's own
+  words: «🇷🇺 Moscow, Russian SFSR, USSR [now Russia]» (Sasha, 2027-01-02). Born in a state that is no
+  more: today's country from the brackets, then the republic, then a well-known city; a place none of
+  them settles has no flag (`BirthCountry`).
 - **prd** — On Apple TV a company's page and a collection's have the same header: everything from the
   left margin, nothing centred, no focus on it. A company's logo stands over its name. The name is one
   size on all of them and on a person's, the lines under it one style; «Подписаться» is in the top right
@@ -86,7 +90,7 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
 - **idea** — A followed person or company is looked at twice a day at most; one notification names
   everything new of theirs, and its tap opens the latest. What was out at the moment of following is
   not news, nor is a part TMDB files as the person themselves.
-- **idea** — A guest can follow and is notified, but has no «Подписки» page to see the list on.
+- **prd** — A guest's follows are on «Подписки», in the menus with or without Кинопаб (Sasha, 2027-01-01).
 - Apple TV's list and collection cards (Sasha, 2026-12-26): one gradient plate for all, white into a light
   grey (in dark from grey into nearly black), with the colours of the card's own covers breathed over it.
   Grey covers lend nothing. `TVUIKitCollectionFan.drawPlate`.

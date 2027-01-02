@@ -259,7 +259,8 @@ SwiftUI's menus). A change to one row, or a redraw of the page that holds the to
 every row of a Mac toolbar menu, submenus included, and an open menu blinks. With a menu open
 from 0.5 s on, a title page's load replaced 77–115 rows; now 0. The toolbar is a view of its
 own (`MacTitleToolbarItems`), the menu draws from plain values (`TitleMenuState`), and
-`TitleMenuHold` keeps new ones back until the menu closes. A submenu cannot be filled as it
+`TitleMenuHold` keeps new ones back until the menu closes. Since 2027-01-01 what is already known goes in as
+the menu starts to open, not only after the 1.5 s: opened early it held Share alone. A submenu cannot be filled as it
 opens: SwiftUI builds it with the toolbar. The page's opening stalls did not get shorter.
 
 ## 5a′. Artwork network requests per launch
@@ -332,8 +333,8 @@ window at −5000, −5000, trailer playing before the first pass, copies in tur
 
 - The 70 ms was not the banner but its trailer: scrolled half out, `HomeHeroTrailer.playing` went nil
   on the Mac, so the `AVPlayerView` was taken out, and coming back made a new one (`AVPlayerView`'s
-  own controller, its layers, a wait for the media server). It stays in now, paused and transparent
-  (`HeroVideoSource.mounted`, `TrailerCropHostView.isVideoShown`); nothing plays out of sight.
+  own controller, its layers, a wait for the media server). It stays in now, paused on its frame
+  (`HeroVideoSource.mounted`, `TrailerCropHostView.isResting`); nothing plays out of sight.
 - Left: about 210 M there, a third of it AppKit laying the toolbar out for the trailer's two buttons.
   The 38 ms frames have no more instructions than the rest: they wait, for what was not caught.
 - The way down is unchanged, 32–41 ms at 204 pt: two thirds of it is `AVPlayerItem.currentTime`

@@ -2,6 +2,7 @@ import FeatureLiveTVCore
 import SwiftUI
 import PiraticUI
 import KinoPubBackend
+import PiraticMedia
 import PiraticMetadata
 
 /// A Home-style section's stack: Home, Movies, Series and the kind pages — `MainView` as
@@ -98,9 +99,6 @@ struct MainView: View {
   @Environment(\.appContext) var appContext
   @Environment(\.openURL) private var openURL
   @Environment(\.scenePhase) private var scenePhase
-#if os(iOS) || os(visionOS)
-  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-#endif
 
   private let tab: NavigationTabs
   @State private var catalogStorage: LazyModel<HomeCatalog>
@@ -267,20 +265,20 @@ struct MainView: View {
       .environment(\.catalogCaptionOmittedGenreIDs,
                    catalog.kind?.redundantCaptionGenreID.map { [$0] } ?? [])
       .modifier(PageTitle(title: title, windowTitle: windowTitle, isBlank: titleIsBlank, heroPhase: heroPhase,
-                          isService: catalog.service != nil))
+                          service: catalog.service, isPushed: isPushed, hasHero: rowsHero != nil))
       // The banner's trailer (`HomeHeroTrailer`): the carousel reads it from the
-      // environment (tvOS's UIKit hero too, Sasha 2026-12-17), the bar's sound / expand
-      // pair reads it in its own modifier.
+      // environment (tvOS's UIKit hero too, Sasha 2026-12-17), the bar's speaker
+      // reads it in its own modifier.
       .environment(\.heroVideo, homeTrailer)
       .environment(\.showsWiderPhoneHero, FeatureFlags.phoneHeroWiderPicture)
       .environment(\.railVideo, rowTrailer)
       .environment(\.railVideoIsActive, isFront)
 #if !os(tvOS)
-      .modifier(HomeHeroTrailerToolbar(source: homeTrailer, phase: heroPhase, showsSound: !isPhoneWidth))
+      .modifier(HomeHeroTrailerToolbar(source: homeTrailer, phase: heroPhase))
 #endif
 #if os(iOS) || os(visionOS)
       .modifier(HeroNavigationChrome(isActive: showsHeroChrome,
-                                     isPushedOverHero: rowsHero != nil && isPushed))
+                                     isPushedOverHero: isPushed && (rowsHero != nil || catalog.service != nil)))
 #endif
 #if os(macOS)
       .macToolbarSearch()
@@ -535,7 +533,9 @@ struct MainView: View {
       },
       onPlay: { card in
         if playRowTrailer(card) { return }
-        if card.serverID == nil, openGuestTitle(card, showingSources: true) { return }
+        // One already started goes on; the rest of a guest's titles ask where to watch.
+        if card.serverID == nil, card.continueWatchingActivityDate == nil,
+           openGuestTitle(card, showingSources: true) { return }
         cardMenu.play(card, navigation: navigationState)
       },
       heroBookmarkEntries: heroBookmarks,
@@ -787,6 +787,7 @@ struct MainView: View {
     // built again the moment the rows landed.
     if showsLoadingIndicator {
       LoadingIndicatorView()
+        .pageStateScrollRoot()
     } else if catalog.rows.isEmpty && catalog.isLoaded && catalog.loadFailed {
       UnavailableView(title: "Couldn't Load",
                       systemImage: "wifi.exclamationmark",
@@ -795,6 +796,7 @@ struct MainView: View {
                       onRetry: {
         Task { await catalog.refresh() }
       })
+      .pageStateScrollRoot()
     } else {
       rows
     }
@@ -872,7 +874,7 @@ struct MainView: View {
         })
         : nil,
       heroIndex: $heroIndex,
-      // Written into `heroPhase`, read by `PageTitle` alone: the page does not re-run when
+      // Written into `heroPhase`, read by the bar's modifiers alone: the page does not re-run when
       // the picture crosses the toolbar.
       onHeroUnderBarChange: { [heroPhase] under in
         if heroPhase.isUnderBar != under { heroPhase.isUnderBar = under }
@@ -1071,18 +1073,6 @@ struct MainView: View {
     return catalog.heroTrailer
   }
 
-#if !os(tvOS)
-
-  /// iPhone in portrait: the bar has room for expand alone (as on the title page).
-  private var isPhoneWidth: Bool {
-#if os(iOS) || os(visionOS)
-    horizontalSizeClass == .compact
-#else
-    false
-#endif
-  }
-#endif
-
   /// iOS / iPadOS / macOS: the banner titles as `HomeHeroCarousel`, behind the same
   /// switch as tvOS's hero; nil leaves the banner shelf in its place. Empty features =
   /// the skeleton while the first fetch runs.
@@ -1123,7 +1113,7 @@ struct MainView: View {
       return MediaCardContextMenus.WatchedSubmenu(
         season: season,
         episode: episode,
-        seasonCount: card.seasonCount,
+        seasonCount: cardMenu.seasonCount(of: card),
         onMarkEpisode: {
           if isContinueWatching {
             catalog.toggleWatched(card)
@@ -1133,9 +1123,6 @@ struct MainView: View {
         },
         onMarkSeason: {
           cardMenu.markSeasonWatched(card, removeFromContinueWatching: isContinueWatching)
-        },
-        onMarkUnwatchedInSeason: {
-          cardMenu.markUnwatchedInSeason(card)
         },
         onMarkAllEpisodes: {
           cardMenu.markAllEpisodesWatched(card, removeFromContinueWatching: isContinueWatching)
@@ -1200,8 +1187,9 @@ private struct HeroNavigationChrome: ViewModifier {
   @Environment(\.barTitleReplaced) private var titleReplaced
   @Environment(\.horizontalSizeClass) private var sizeClass
   let isActive: Bool
-  /// Pushed from More over a hero: the title inline, where the bar's dark scheme over
-  /// the picture reaches it — a large title stayed black on the picture.
+  /// Pushed over a hero: the title inline, drawn by the page itself (`PageTitle`), since the
+  /// system's stayed black on the picture. A service's page is so without a hero too: its
+  /// title carries the mark.
   let isPushedOverHero: Bool
 
   func body(content: Content) -> some View {
@@ -1218,8 +1206,8 @@ private struct HeroNavigationChrome: ViewModifier {
 }
 #endif
 
-/// Whether the Home hero's picture is under the bar. Its own object, so the one modifier
-/// that reads it (`PageTitle`) re-runs when it flips, not the page.
+/// Whether the Home hero's picture is under the bar. Its own object, so the modifiers that
+/// read it (`PageTitle`, `HomeHeroTrailerToolbar`) re-run when it flips, not the page.
 @Observable
 final class HomeHeroPhase {
   var isUnderBar = true
@@ -1240,8 +1228,13 @@ private struct PageTitle: ViewModifier {
   let windowTitle: String
   let isBlank: Bool
   let heroPhase: HomeHeroPhase
-  let isService: Bool
+  let service: ServicePage?
+  let isPushed: Bool
+  let hasHero: Bool
 #if os(iOS)
+  /// The banner is under the bar, dark under the title (`heroCarriesBarTitle`).
+  @State private var isOverBanner = false
+  @State private var isNarrow = false
   /// iPad's top bar says only «Сервисы» while its sidebar is closed, and the tabs take the
   /// title's place in its middle: the page names itself at the leading end.
   @Environment(\.tabBarPlacement) private var tabBarPlacement
@@ -1280,19 +1273,59 @@ private struct PageTitle: ViewModifier {
       .toolbar {
         if namesService {
           ToolbarItem(placement: .topBarLeading) {
-            Text(title).font(.headline).fixedSize().padding(.horizontal, 8)
+            // Smaller than a title, as the tabs beside it, and no margins without the glass: an
+            // upright 11-inch iPad has 123 pt before the tabs, and «MyAnimeList» that did not fit
+            // was taken off the bar. An iPad mini has less still: the mark alone.
+            barTitle(font: isBlank ? .headline : .subheadline.weight(.semibold),
+                     markSide: isBlank || isNarrow ? 26 : 22, spacing: isBlank ? 7 : 5,
+                     showsName: isBlank || !isNarrow)
+              .fixedSize().padding(.horizontal, isBlank ? 8 : 0)
           }
           .sharedBackgroundVisibility(isBlank ? .automatic : .hidden)
+        } else if drawsPushedTitle {
+          // Stands in for the system's title in the bar alone; that one never goes light over
+          // a dark banner (Sasha, 2027-01-01). Our own item, not a bar scheme: a forced scheme
+          // stuck once the rows came under the bar (`HeroUnderChrome`).
+          ToolbarItem(placement: .principal) { barTitle() }
         }
       }
+      .onPreferenceChange(BarTitleOverBannerKey.self) { isOverBanner = $0 }
+      .environment(\.heroCarriesBarTitle, drawsPushedTitle)
+      .onGeometryChange(for: Bool.self) { $0.size.width < 800 } action: { isNarrow = $0 }
 #endif
 #endif
 #endif
   }
 
 #if os(iOS)
+  private var drawsPushedTitle: Bool { isPushed && (hasHero || service != nil) }
+
+  private func barTitle(font: Font = .headline, markSide: CGFloat = 26, spacing: CGFloat = 7,
+                        showsName: Bool = true) -> some View {
+    HStack(spacing: spacing) {
+      if let service {
+        ServiceMarkDisc(mark: service.rowMark, side: markSide)
+      }
+      if showsName {
+        Text(title)
+          .font(font)
+          .lineLimit(1)
+          .foregroundStyle(titleColor)
+      }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text(title))
+    .accessibilityAddTraits(.isHeader)
+    .animation(.easeInOut(duration: 0.2), value: isOverBanner)
+  }
+
+  /// A tab's root stands on glass there, which picks its letters itself.
+  private var titleColor: Color {
+    isPushed && isOverBanner ? .white : .primary
+  }
+
   private var namesService: Bool {
-    isService && UIDevice.current.userInterfaceIdiom == .pad && tabBarPlacement != .sidebar
+    service != nil && UIDevice.current.userInterfaceIdiom == .pad && tabBarPlacement != .sidebar
   }
 #elseif os(visionOS)
   private var namesService: Bool { false }
@@ -1342,9 +1375,10 @@ final class GuestWhereToWatch: ObservableObject {
     let original = item.originalTitle.isEmpty ? nil : item.originalTitle
     let year = item.year > 0 ? item.year : nil
     let series = external.isSeries
+    let noun = EpisodeNoun.of(item.id)
     onlineTask = Task { [weak self] in
       let states = await OnlineSearch.states(series: series, title: title, original: original,
-                                             year: year, runtime: nil)
+                                             year: year, runtime: nil, noun: noun)
       guard let self, !Task.isCancelled, self.shown?.itemID == item.id else { return }
       self.feed.online = states
     }

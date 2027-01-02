@@ -161,6 +161,11 @@ struct VersionSource: Identifiable {
   var opensOutside = false
   /// The service's logo from «Где смотреть» (else the bundled mark by `id`, else a letter).
   var logo: URL? = nil
+  var viaLampac = false
+
+  func watchProvider(named title: String? = nil) -> WatchProvider {
+    WatchProvider(id: id, name: title ?? name, logo: logo, viaLampac: viaLampac)
+  }
   /// The page's own way to open it.
   var play: @MainActor () -> Void = {}
   /// The same video for the player itself, in place (its failure alert's other sources).
@@ -174,6 +179,20 @@ struct VersionSource: Identifiable {
   static func onePerService(_ sources: [VersionSource]) -> [VersionSource] {
     var seen = Set<String>()
     return sources.filter { seen.insert($0.id).inserted }
+  }
+
+  /// The row of the source remembered for the title: of two servers of one service, the one it
+  /// was played from, else the first that has it.
+  @MainActor
+  static func remembered(_ id: String?, titleID: Int, in sources: [VersionSource]) -> VersionSource? {
+    let own = sources.filter { $0.id == id || ServerSourceID.service(of: $0.id) == id }
+    return own.first { ServerSourceID.isRemembered($0.id, as: id, titleID: titleID) && $0.status != .missing }
+      ?? own.first { $0.status != .missing } ?? own.first
+  }
+
+  /// What a server's card says until its file is known: «Проверяю…», «Не отвечает».
+  static func note(of id: String, in sources: [VersionSource]) -> String? {
+    sources.first { $0.id == id && $0.status != .ready }?.detail
   }
 
   /// **«Где смотреть»'s sources that play here**, the page's cards and the popup's rows alike:
@@ -569,7 +588,7 @@ struct VersionPickerSheet: View {
     case .variant, .kinoPub:
       KinoPubAppIcon(size: size)
     case .source(let source), .file(let source, _):
-      WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name, logo: source.logo), size: size)
+      WatchProviderLogo(provider: source.watchProvider(), size: size)
     }
   }
 
@@ -974,7 +993,7 @@ extension VersionSource {
   static func key(_ sources: [VersionSource]) -> String {
     sources.map { source in
       let facts = source.facts.map { "\($0)" } ?? ""
-      return "\(source.id)|\(source.name)|\(source.status)|\(source.detail ?? "")|\(source.extent ?? "")|\(facts)|\(source.files.map(\.id))"
+      return "\(source.id)|\(source.name)|\(source.status)|\(source.detail ?? "")|\(source.extent ?? "")|\(facts)|\(source.files.map(\.id))|\(source.viaLampac)"
     }.joined(separator: ";")
   }
 }
@@ -1167,7 +1186,7 @@ struct VersionSourceList: View {
       } label: {
         SourceListRow(mark: mark(of: source),
                       name: source.name, extent: source.extent, facts: source.facts,
-                      detail: source.detail, status: status, isLast: source.id == lastSource && status != .missing,
+                      detail: source.detail, status: status, isLast: ServerSourceID.isRemembered(source.id, as: lastSource, titleID: titleID) && status != .missing,
                       opensOutside: source.opensOutside,
                       isLoading: loader.loadingID == source.id, failure: loader.failure(of: source.id))
       }
@@ -1182,7 +1201,7 @@ struct VersionSourceList: View {
   private func mark(of source: VersionSource) -> AnyView {
     source.id == VersionSourceMemory.kinoPub
       ? AnyView(KinoPubRoundMark(size: SourceListRow.markSize))
-      : AnyView(WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name, logo: source.logo),
+      : AnyView(WatchProviderLogo(provider: source.watchProvider(),
                                   size: SourceListRow.markSize))
   }
 
@@ -1196,10 +1215,10 @@ struct VersionSourceList: View {
         Button {
           press(rowID, sourceID: source.id, resolve: file.resolve)
         } label: {
-          SourceListRow(mark: AnyView(WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name, logo: source.logo),
+          SourceListRow(mark: AnyView(WatchProviderLogo(provider: source.watchProvider(),
                                                         size: SourceListRow.markSize)),
                         name: file.title(in: source), extent: source.extent, facts: file.facts, detail: nil, status: .ready,
-                        isLast: source.id == lastSource && file.id == picked,
+                        isLast: ServerSourceID.isRemembered(source.id, as: lastSource, titleID: titleID) && file.id == picked,
                         isLoading: loader.loadingID == rowID, failure: loader.failure(of: rowID))
         }
         .buttonStyle(.plain)

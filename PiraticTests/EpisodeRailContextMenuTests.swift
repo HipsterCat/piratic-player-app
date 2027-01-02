@@ -197,12 +197,6 @@ final class LocalBookmarkStoreTests: XCTestCase {
     XCTAssertEqual(merged[b.itemID]?.removed, false)
   }
 
-  func testPlexMatchRatingKey() {
-    let json = #"{"MediaContainer":{"size":1,"Metadata":[{"ratingKey":"5d7768ad96b655001fdc1d0c","type":"movie"}]}}"#
-    XCTAssertEqual(BookmarkSourceMirror.ratingKey(in: Data(json.utf8)), "5d7768ad96b655001fdc1d0c")
-    XCTAssertNil(BookmarkSourceMirror.ratingKey(in: Data(#"{"MediaContainer":{"size":0}}"#.utf8)))
-  }
-
   func testOnlyTMDBTitlesMakeLocalBookmarks() {
     XCTAssertNil(LocalBookmark(card: MediaCard(id: 5, posterURL: "", title: "Film")))
     let tmdb = ExternalTitle(tmdbID: 603, isSeries: true).itemID

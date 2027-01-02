@@ -65,17 +65,22 @@ enum SourceProvider: String, CaseIterable, Identifiable {
     case .kinopub: "kinopub_big_color"
     case .soap4me: "soap4me"
     case .sakhtv: "sakhtv"
-    case .plex: "plex"
+    case .plex: WatchServiceMark.appArtwork(named: "plex") ?? "plex"
     case .jellyfin: "jellyfin"
     case .emby: "emby"
-    case .filmix, .lampac, .playlist: nil
+    case .lampac: WatchServiceMark.lampacArtwork
+    case .filmix, .playlist: nil
     }
   }
 
   /// A square mark for icon places (Apple TV's Settings › Accounts rows): `markName`, or
   /// the «Где смотреть» mark where the sign-in sheet draws a wordmark instead.
   var squareMarkName: String? {
-    markName ?? (self == .filmix ? "filmix" : nil)
+    switch self {
+    case .plex: "app-ios-plex"
+    case .filmix: "filmix"
+    default: markName
+    }
   }
 
   var symbol: String {
@@ -627,12 +632,12 @@ struct SourceMark: View {
   let side: CGFloat
 
   var body: some View {
-    if let image = provider.squareMarkName.flatMap(ProviderMark.image(named:)) {
+    if let asset = provider.squareMarkName, let image = ProviderMark.image(named: asset) {
       image
         .resizable()
         .scaledToFit()
         .frame(width: side, height: side)
-        .clipShape(.rect(cornerRadius: side * 0.22, style: .continuous))
+        .clipShape(.rect(cornerRadius: cornerRadius(for: asset), style: .continuous))
     } else {
       Image(systemName: provider.symbol)
         .font(.system(size: side * 0.48, weight: .semibold))
@@ -640,6 +645,14 @@ struct SourceMark: View {
         .frame(width: side, height: side)
         .background(.fill.tertiary, in: .rect(cornerRadius: side * 0.22, style: .continuous))
     }
+  }
+
+  private func cornerRadius(for asset: String) -> CGFloat {
+#if os(tvOS)
+    side * 0.22
+#else
+    WatchServiceMark.isAppArtwork(asset) ? 0 : side * 0.22
+#endif
   }
 }
 

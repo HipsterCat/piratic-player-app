@@ -241,11 +241,15 @@ public struct WorkerTitleIDs: Sendable, Equatable {
   public let kind: String?
   /// Keys rejected for this title (`source:value`): no match brings them back.
   public var rejected: Set<String> = []
+  /// Every other value the title holds (`source:value`): a service may list a title twice, `ids`
+  /// has one of them.
+  public var also: Set<String> = []
 
-  public init(ids: [String: Entry], kind: String?, rejected: Set<String> = []) {
+  public init(ids: [String: Entry], kind: String?, rejected: Set<String> = [], also: Set<String> = []) {
     self.ids = ids
     self.kind = kind
     self.rejected = rejected
+    self.also = also
   }
 }
 
@@ -305,6 +309,8 @@ public struct WorkerImageAdminActionResponse: Sendable, Codable {
   public let url: String?
   /// `keys`: the sources that have a key now.
   public let configured: [String]?
+  /// `language`: the files of the save that were left as they were.
+  public let failed: [String]?
 }
 
 /// POST routes on the TMDB proxy (`/admin/…`). Without a valid `Authorization: Bearer`
@@ -383,7 +389,7 @@ public struct WorkerImageAdminClient: Sendable {
     -> (Data, URLResponse) {
     let activity = NetworkActivity.begin(request)
     defer { NetworkActivity.end(activity) }
-    let result = try await session.data(for: request)
+    let result = try await session.resolvedData(for: request)
     if base != sticky { Self.reachableBase.withLock { $0 = base == baseURL ? nil : base } }
     return result
   }
@@ -482,11 +488,11 @@ public struct WorkerImageAdminClient: Sendable {
     }
   }
 
-  /// `POST /admin/kinopub/{id}/language`: files `url` under `correction` for this title.
-  /// A pin of that file for another language is dropped.
-  public func setLanguage(kinopubID: Int, url: String, correction: LanguageCorrection) async throws
+  /// `POST /admin/kinopub/{id}/language`: files `urls` under `correction` for this title, in one
+  /// save. A pin of such a file for another language is dropped.
+  public func setLanguage(kinopubID: Int, urls: [String], correction: LanguageCorrection) async throws
     -> WorkerImageAdminActionResponse {
-    let data = try JSONSerialization.data(withJSONObject: ["url": url, "lang": correction.wireValue])
+    let data = try JSONSerialization.data(withJSONObject: ["urls": urls, "lang": correction.wireValue])
     return try await post(path: "admin/kinopub/\(kinopubID)/language", body: data)
   }
 
@@ -546,14 +552,16 @@ public struct WorkerImageAdminClient: Sendable {
     for (namespace, entry) in catalog.keys where entries[namespace] == nil {
       entries[namespace] = entry
     }
-    return WorkerTitleIDs(ids: entries, kind: object["kind"] as? String, rejected: catalog.rejected)
+    return WorkerTitleIDs(ids: entries, kind: object["kind"] as? String, rejected: catalog.rejected, also: catalog.held)
   }
 
   /// `GET /v1/title?kinopub=`: every key the worker's title holds with how it was found (`keys`,
   /// a manual one first of its source), and the keys rejected for it. Empty on any failure.
-  public func catalogTitleKeys(kinopubID: Int) async -> (keys: [String: WorkerTitleIDs.Entry], rejected: Set<String>) {
-    guard let first = await catalogTitle(kinopubID: kinopubID) else { return ([:], []) }
+  public func catalogTitleKeys(kinopubID: Int) async
+    -> (keys: [String: WorkerTitleIDs.Entry], rejected: Set<String>, held: Set<String>) {
+    guard let first = await catalogTitle(kinopubID: kinopubID) else { return ([:], [], []) }
     var keys: [String: WorkerTitleIDs.Entry] = [:]
+    var held = Set<String>()
     func text(_ raw: Any?) -> String? {
       switch raw {
       case let string as String where !string.isEmpty: string
@@ -564,6 +572,7 @@ public struct WorkerImageAdminClient: Sendable {
     for row in first["keys"] as? [[String: Any]] ?? [] {
       guard let source = row["source"] as? String, source != "kinopub", let value = text(row["value"]) else { continue }
       let method = row["method"] as? String
+      held.insert("\(source):\(value)")
       if keys[source] == nil || (method == "manual" && keys[source]?.method != "manual") {
         keys[source] = .init(value: value, method: method, confidence: (row["confidence"] as? NSNumber)?.doubleValue)
       }
@@ -576,7 +585,7 @@ public struct WorkerImageAdminClient: Sendable {
     for row in first["rejected"] as? [[String: Any]] ?? [] {
       if let source = row["source"] as? String, let value = text(row["value"]) { rejected.insert("\(source):\(value)") }
     }
-    return (keys, rejected)
+    return (keys, rejected, held)
   }
 
   /// `GET /v1/title?kinopub=`: every id the worker's title table holds for the title, by

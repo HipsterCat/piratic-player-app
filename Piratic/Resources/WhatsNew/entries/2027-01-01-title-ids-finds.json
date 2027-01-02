@@ -1,0 +1,15 @@
+{
+  "date": "2027-01-01",
+  "kind": "improved",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac"
+  ],
+  "ru": [
+    "Идентификаторы: уверенные находки сохраняются сами, у остальных галочка и крестик"
+  ],
+  "en": [
+    "Title IDs: sure finds are saved by themselves, the rest have a checkmark and a cross"
+  ]
+}

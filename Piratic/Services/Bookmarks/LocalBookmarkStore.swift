@@ -311,7 +311,7 @@ final class LocalBookmarkStore: ObservableObject {
 }
 
 /// Where the device's own bookmarks are listed while kino.pub is connected: in the viewer's
-/// «Закладки», ahead of kino.pub's titles. To the viewer it is one folder, whichever base a
+/// «Закладки», among kino.pub's titles by date. To the viewer it is one folder, whichever base a
 /// title is from; «Не на Кинопабе» was a place of its own (Sasha, 2026-12-26: «это одна
 /// папка», the films there wait for their release).
 @MainActor
@@ -320,6 +320,13 @@ enum LocalBookmarkHome {
   /// neither: the device's list is then a «Закладки» of its own (`LocalBookmarkStore.folderID`).
   static func folder(in folders: [Bookmark]) -> Bookmark? {
     BookmarkQuickAdd.defaultFolder(in: folders) ?? (folders.count == 1 ? folders.first : nil)
+  }
+
+  /// Whether «Закладки» is a sidebar row of its own beside these folders: always when none is
+  /// known (before the account's first answer, or an account without any), otherwise only for
+  /// the device's bookmarks that no folder takes in.
+  static func needsOwnRow(beside folders: [Bookmark], hasLocalBookmarks: Bool) -> Bool {
+    folders.isEmpty || (hasLocalBookmarks && folder(in: folders) == nil)
   }
 
   static func holds(_ folderID: Int) -> Bool {
@@ -334,6 +341,21 @@ enum LocalBookmarkHome {
   /// The device's bookmarks as the items their pages open with.
   static var items: [MediaItem] {
     LocalBookmarkStore.shared.bookmarksWhileSignedIn.compactMap { LocalBookmarksView.item(for: $0) }
+  }
+
+  /// kino.pub's titles of a folder (nil: of every folder) in the order they were bookmarked,
+  /// the device's own in their places when this is a list that has them.
+  static func byDateAdded<T>(_ server: [T], folder: Int?, isWhole: Bool, id: (T) -> Int,
+                             device: (MediaItem) -> T) -> [T] {
+    let own = (folder.map { holds($0) } ?? true)
+      ? LocalBookmarkStore.shared.bookmarksWhileSignedIn.compactMap { bookmark in
+          LocalBookmarksView.item(for: bookmark).map { (element: device($0), date: bookmark.changedAt) }
+        } : []
+    let updated = Dictionary(BookmarkFoldersStore.shared.folders.map {
+      ($0.id, Date(timeIntervalSince1970: TimeInterval($0.updated)))
+    }, uniquingKeysWith: max)
+    let dates = BookmarkMembershipStore.shared.bookmarkDates(in: folder.map { [$0] }, updated: updated)
+    return BookmarkDateOrder.merged(server: server, device: own, dates: dates, isWhole: isWhole, id: id)
   }
 
   /// The earlier accounts' bookmarks, listed after kino.pub's titles.
@@ -385,7 +407,8 @@ enum LocalBookmarkHome {
 /// in any folder just leaves the local list, the rest go into the default folder first.
 @MainActor
 enum LocalBookmarkPromotion {
-  private static var running = false
+  private static var running: Task<Void, Never>?
+  /// The last pass that got through every title; one that failed is repeated at the next sync.
   private static var lastRun: Date?
   /// Titles went over to kino.pub: a list on screen fetches them, or they would be missing
   /// from it until it is opened again.
@@ -395,10 +418,14 @@ enum LocalBookmarkPromotion {
 
   /// kino.pub's card for each local bookmark the worker places there, by local id.
   static func kinoPubIDs(for bookmarks: [LocalBookmark]) async -> [Int: Int] {
+    await placed(bookmarks) ?? [:]
+  }
+
+  /// Nil when the worker did not answer.
+  static func placed(_ bookmarks: [LocalBookmark]) async -> [Int: Int]? {
     let titles = bookmarks.compactMap { b in ExternalTitle(itemID: b.itemID).map { (b.itemID, $0.tmdbKey) } }
-    guard !titles.isEmpty,
-          let found = await AppContext.shared.metadataService.catalogTitles?.byTMDB(titles.map(\.1))
-    else { return [:] }
+    guard !titles.isEmpty else { return [:] }
+    guard let found = await AppContext.shared.metadataService.catalogTitles?.byTMDB(titles.map(\.1)) else { return nil }
     var out: [Int: Int] = [:]
     for (itemID, key) in titles {
       if let id = found[key]?.kinopubIDs.first { out[itemID] = id }
@@ -406,51 +433,102 @@ enum LocalBookmarkPromotion {
     return out
   }
 
+  private struct NotConfirmed: Error {}
+
   /// Signed in to kino.pub only: moves what it can, leaves the rest. Errors keep the local copy.
+  ///
+  /// A task of its own: the callers are pages' `.task`s, cancelled when the page goes or the
+  /// sign-in moves on, and the requests with them: six bookmarks failed with
+  /// `CancellationError` right after a sign-in, and the ten minutes' pause began all the same
+  /// (Sasha's Mac, 2027-01-01). A second caller waits for the pass under way.
   static func run(force: Bool = false, store: LocalBookmarkStore = .shared,
-                  services: BookmarkQuickAdd.Services = .app) async {
-    guard !running else { return }
+                  services: BookmarkQuickAdd.Services = .app,
+                  placing: @escaping @MainActor ([LocalBookmark]) async -> [Int: Int]? = { await placed($0) }) async {
+    if let running { return await running.value }
 #if DEBUG && (os(tvOS) || os(iOS))
     if LibraryFixture.isActive { return }
 #endif
     if !force, let lastRun, Date().timeIntervalSince(lastRun) < interval { return }
     let bookmarks = store.bookmarksWhileSignedIn
     guard !bookmarks.isEmpty else { return }
-    running = true
-    defer { running = false; lastRun = Date() }
+    // Read with the bookmarks: the task starts later, perhaps under another account.
+    let account = services.contentStore.accountEpoch
+    let task = Task {
+      let isComplete = await move(bookmarks, account: account, store: store, services: services, placing: placing)
+      lastRun = isComplete ? Date() : nil
+      running = nil
+    }
+    running = task
+    await task.value
+  }
+
+  /// Whether every title was dealt with.
+  private static func move(_ bookmarks: [LocalBookmark], account: Int, store: LocalBookmarkStore,
+                           services: BookmarkQuickAdd.Services,
+                           placing: @MainActor ([LocalBookmark]) async -> [Int: Int]?) async -> Bool {
+    guard let matched = await placing(bookmarks) else { return false }
     var moved = false
-    let matched = await kinoPubIDs(for: bookmarks)
+    var isComplete = true
     for bookmark in bookmarks {
+      // Another account, or none, since: these are not its bookmarks to take.
+      guard services.contentStore.accountEpoch == account else {
+        isComplete = false
+        break
+      }
       guard let kinopubID = matched[bookmark.itemID], store.contains(bookmark.itemID) else { continue }
       do {
-        let held = try await services.content.fetchItemFolders(itemId: kinopubID).items.map(\.id)
+        let held = Set(try await services.content.fetchItemFolders(itemId: kinopubID).items.map(\.id))
+        var folders = held
         if held.isEmpty {
-          let folderID = try await defaultFolderID(services: services)
+          let folderID = try await defaultFolderID(account: account, services: services)
+          try checkAccount(account, services)
           try await services.content.toggleBookmark(itemId: kinopubID, folderId: folderID)
-          let membership = BookmarkMembershipStore.shared
-          membership.replace(itemID: kinopubID, folderIDs: [folderID])
-          membership.confirmToggle(itemID: kinopubID, folderID: folderID, addedAt: bookmark.changedAt)
-          NotificationCenter.default.post(name: .bookmarkMembershipDidChange, object: nil,
-                                          userInfo: [BookmarkFolderToggle.itemIDKey: kinopubID,
-                                                     BookmarkFolderToggle.folderIDsKey: Set([folderID])])
-          BookmarkFoldersStore.shared.invalidate()
-          services.contentStore.invalidateBookmarkMembership()
+          // The device's copy goes only once kino.pub itself lists the title.
+          folders = Set(try await services.content.fetchItemFolders(itemId: kinopubID).items.map(\.id))
+          guard folders.contains(folderID) else { throw NotConfirmed() }
         }
+        try checkAccount(account, services)
+        // Also for a title found there: an earlier pass may have put it in and lost the answer.
+        noteMembership(kinopubID, folders: folders, addedAt: bookmark.changedAt, services: services)
         store.promote(bookmark.itemID)
         moved = true
         log.info("local bookmark \(bookmark.itemID, privacy: .public) → kino.pub \(kinopubID, privacy: .public) held=\(held.count, privacy: .public)")
       } catch {
+        isComplete = false
         log.error("local bookmark \(bookmark.itemID, privacy: .public) → kino.pub \(kinopubID, privacy: .public) failed: \(String(describing: error), privacy: .public)")
       }
     }
     if moved { didMove.send() }
+    return isComplete
+  }
+
+  /// Another account, or none, since the pass began: nothing more is written for it.
+  private static func checkAccount(_ account: Int, _ services: BookmarkQuickAdd.Services) throws {
+    guard services.contentStore.accountEpoch == account else { throw CancellationError() }
+  }
+
+  /// What kino.pub itself said about the title's folders, for the cards and lists on screen.
+  private static func noteMembership(_ itemID: Int, folders: Set<Int>, addedAt: Date, services: BookmarkQuickAdd.Services) {
+    let membership = BookmarkMembershipStore.shared
+    membership.replace(itemID: itemID, folderIDs: folders)
+    if let folderID = folders.first { membership.confirmToggle(itemID: itemID, folderID: folderID, addedAt: addedAt) }
+    NotificationCenter.default.post(name: .bookmarkMembershipDidChange, object: nil,
+                                    userInfo: [BookmarkFolderToggle.itemIDKey: itemID,
+                                               BookmarkFolderToggle.folderIDsKey: folders])
+    BookmarkFoldersStore.shared.invalidate()
+    services.contentStore.invalidateBookmarkMembership()
   }
 
   /// The viewer's «Закладки», made in the system language when the account has none
   /// (as the hero's one-press add does).
-  private static func defaultFolderID(services: BookmarkQuickAdd.Services) async throws -> Int {
-    let folders = await BookmarkFoldersStore.shared.ensureLoaded(using: services.content)
+  private static func defaultFolderID(account: Int, services: BookmarkQuickAdd.Services) async throws -> Int {
+    let known = await BookmarkFoldersStore.shared.ensureLoaded(using: services.content)
+    if let folder = BookmarkQuickAdd.defaultFolder(in: known) { return folder.id }
+    // A list that failed to load looks the same as one without «Закладки»: a second folder of
+    // that name is made only when kino.pub says there is none.
+    let folders = try await services.content.fetchBookmarks().items
     if let folder = BookmarkQuickAdd.defaultFolder(in: folders) { return folder.id }
+    try checkAccount(account, services)
     let id = try await services.actions.createBookmarkFolder(title: BookmarkQuickAdd.defaultFolderTitle)
     _ = await BookmarkFoldersStore.shared.reload(using: services.content)
     return id

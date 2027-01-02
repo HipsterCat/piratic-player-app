@@ -58,6 +58,7 @@ public extension EpisodeSpoilers {
       seriesArtwork: seriesArtwork,
       seasonCount: seasonCount,
       seriesTitle: seriesTitle ?? episode.seriesTitle,
+      noun: .of(episode.mediaId),
       hideTitle: hidesTitle(of: episode),
       hideStill: blursStill(of: episode),
       fallbackTitle: episode.fixedTitle,

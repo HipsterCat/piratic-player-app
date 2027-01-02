@@ -58,8 +58,10 @@ struct ShortcutItemsView: View {
                       onRetry: {
         catalog.refresh()
       })
+      .pageStateScrollRoot()
     } else if catalog.items.isEmpty && catalog.hasLoaded {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack", takesFocus: true)
+        .pageStateScrollRoot()
     } else {
       grid
     }
@@ -212,8 +214,10 @@ struct FilteredShelfView: View {
                       message: catalog.loadError?.userFacingMessage ?? "Check your connection and try again.".localized,
                       retryTitle: "Try Again",
                       onRetry: { catalog.refresh() })
+        .pageStateScrollRoot()
     } else if catalog.items.isEmpty && catalog.hasLoaded {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack", takesFocus: true)
+        .pageStateScrollRoot()
     } else {
       ContentItemsListView(
         items: $catalog.items,
@@ -296,6 +300,9 @@ final class FilteredShelfCatalog: ObservableObject {
   private var offset: Int?
   private var reachedEnd = false
   private var lateNames: AnyCancellable?
+  private var animeChoice: AnyCancellable?
+  /// Left out of the grid by «Скрыть аниме», though the server counts them.
+  private var hiddenCount = 0
 
   /// The first page, or a shelf's seed, is in.
   var hasLoaded: Bool { offset != nil }
@@ -303,7 +310,7 @@ final class FilteredShelfCatalog: ObservableObject {
 
   /// How many titles the listing holds, once page 1 says.
   var resultCount: Int? {
-    pagination?.resultCount(loadedItemCount: items.count)
+    pagination.map { max(items.count, $0.resultCount(loadedItemCount: items.count) - hiddenCount) }
   }
 
   var paginationState: PaginationState {
@@ -325,6 +332,12 @@ final class FilteredShelfCatalog: ObservableObject {
       offset = seed.offset
     }
     lateNames = WorkerTitles.followLateNames(in: self, \.items)
+    animeChoice = NotificationCenter.default.publisher(for: AnimeVisibility.didChange)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in
+        guard let self, hasLoaded, !AnimeVisibility.asksForAnime(filter) else { return }
+        Task { await self.reload() }
+      }
   }
 
   /// The page's `.task`: page 1 when nothing is on screen yet. A seeded grid (or one
@@ -361,12 +374,14 @@ final class FilteredShelfCatalog: ObservableObject {
 
     do {
       let (page, size) = Self.page(forOffset: offset ?? 0, maxPerPage: largest)
-      let data = if let shortcut {
-        try await itemsService.fetch(shortcut: shortcut, filter: filter,
-                                     page: page == 1 ? nil : page, perPage: size)
-      } else {
-        try await itemsService.fetchItems(filter: filter, page: page == 1 ? nil : page, perPage: size)
+      let (data, hidden) = try await AnimeVisibility.firstShown(from: page, hides: AnimeVisibility.hides(in: filter)) { number in
+        let asked = number == 1 ? nil : number
+        if let shortcut {
+          return try await itemsService.fetch(shortcut: shortcut, filter: filter, page: asked, perPage: size)
+        }
+        return try await itemsService.fetchItems(filter: filter, page: asked, perPage: size)
       }
+      hiddenCount = isFirstPage ? hidden : hiddenCount + hidden
       if isFirstPage {
         items = data.items
       } else {
@@ -375,7 +390,8 @@ final class FilteredShelfCatalog: ObservableObject {
         let known = Set(items.map(\.id))
         items.append(contentsOf: data.items.filter { !known.contains($0.id) })
       }
-      offset = (page - 1) * size + size
+      // The page read last: past one that had nothing to show.
+      offset = max(page, data.pagination.current) * size
       reachedEnd = data.pagination.current >= data.pagination.total || data.items.isEmpty
       pagination = data.pagination
       loadFailed = false
@@ -434,6 +450,7 @@ struct UnfinishedListView: View {
   @Environment(NavigationState.self) var navigationState
   @Environment(ErrorHandler.self) var errorHandler
   @Environment(\.openURL) private var openURL
+  @EnvironmentObject private var authState: AuthState
   @State private var catalogStorage: LazyModel<HomeCatalog>
   private var catalog: HomeCatalog { catalogStorage.value }
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
@@ -467,6 +484,15 @@ struct UnfinishedListView: View {
     }
   }
 
+  /// How many the page lists; while it loads, the menu's number of the same titles.
+  private var titleCount: String? {
+    guard isLoading else {
+      return TitleCountText.titles(cards.count, kind: kind.wrappedValue, onlyIsSeries: cards.first?.isSeries)
+    }
+    guard kind.wrappedValue == .all else { return nil }
+    return WatchingListCache.shared.unfinishedTotal.map { TitleCountText.titles($0) }
+  }
+
   /// Followed series live in Subscriptions, so Series here is only the abandoned ones,
   /// and each half speaks for itself (Sasha, 2026-12-25).
   private var emptyTitle: LocalizedStringKey {
@@ -489,6 +515,7 @@ struct UnfinishedListView: View {
     content
       .pullToRefresh { await reloadFromServer() }
       .platformNavigationTitle("Library_Unfinished".localized)
+      .titleCount(titleCount)
       .background(Color.Piratic.background)
       .toolbar {
         // Only where the sidebar has no Series / Films rows (iPad, iPhone): on the Mac the
@@ -509,7 +536,8 @@ struct UnfinishedListView: View {
         }
       }
 #endif
-      .task {
+      // Anew when Кинопаб comes or goes: without it the list is the device's own.
+      .task(id: authState.phase) {
         cardMenu.bind(errorHandler: errorHandler)
         await load()
       }
@@ -727,14 +755,17 @@ struct ContinueWatchingListView: View {
   private var content: some View {
     if cards.isEmpty && isLoading {
       LoadingIndicatorView()
+        .pageStateScrollRoot()
     } else if cards.isEmpty && loadFailed {
       UnavailableView(title: "Couldn't Load",
                       systemImage: "wifi.exclamationmark",
                       message: loadError?.userFacingMessage ?? "Check your connection and try again.".localized,
                       retryTitle: "Try Again",
                       onRetry: { Task { await load() } })
+        .pageStateScrollRoot()
     } else if cards.isEmpty {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack", takesFocus: true)
+        .pageStateScrollRoot()
     } else {
       MediaCardsListView(
         cards: cards,
@@ -856,6 +887,8 @@ struct GuestListView: View {
   @State private var isLoading = false
   @State private var loadFailed = false
   @State private var reachedEnd: Bool
+  /// The list is mostly anime, by its first page: shown whole (`AnimeVisibility.isAboutAnime`).
+  @State private var isAboutAnime = false
   /// Hosts Change Images for the cards' menus (admin only).
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
 
@@ -903,6 +936,17 @@ struct GuestListView: View {
       .catalogGridChrome()
 #endif
       .task { if cards.isEmpty { await loadNext() } }
+      .onReceive(NotificationCenter.default.publisher(for: AnimeVisibility.didChange)) { _ in
+        guard !AnimeVisibility.isAnimeList(path) else { return }
+        cards = []
+        items = [:]
+        nextPage = 1
+        reachedEnd = false
+        Task {
+          while isLoading { try? await Task.sleep(for: .milliseconds(100)) }
+          await loadNext()
+        }
+      }
       // TMDB's discover sorts on the server (Sasha, 2026-12-06: loading every page and
       // sorting here made the grid jump until the last one, then a giant list): another
       // order is another list, from its first page.
@@ -1074,8 +1118,10 @@ struct GuestListView: View {
                       message: "Check your connection and try again.".localized,
                       retryTitle: "Try Again",
                       onRetry: { Task { await loadNext() } })
+        .pageStateScrollRoot()
     } else if cards.isEmpty {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack")
+        .pageStateScrollRoot()
     } else if MediaGridLayout.resolved(from: layoutRaw) == .list {
       let shown = shownCards
       let cardsByID = Dictionary(shown.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -1168,7 +1214,9 @@ struct GuestListView: View {
       loadFailed = false
       nextPage += 1
       let seen = Set(cards.map(\.id))
-      let fresh = HomeCatalog.openedListShown(page.titles, path: list, digitalOnly: digitalOnly)
+      if number == 1 { isAboutAnime = AnimeVisibility.isAboutAnime(list, firstPage: page.titles) }
+      let fresh = HomeCatalog.openedListShown(page.titles, path: list, digitalOnly: digitalOnly,
+                                              hidesAnime: !isAboutAnime && AnimeVisibility.hides(inList: list))
         .map { HomeCatalog.guestEntry($0, images: metadata.images, scoredBy: scoredBy) }
         .filter { !seen.contains($0.card.id) }
       for entry in fresh { items[entry.card.id] = entry.item }
@@ -1186,7 +1234,7 @@ struct GuestListView: View {
       return
     }
     loadFailed = false
-    let entries = HomeCatalog.guestShown(titles, coming: true)
+    let entries = HomeCatalog.guestShown(titles, coming: true, hidesAnime: AnimeVisibility.hides(inList: path))
       .map { HomeCatalog.guestEntry($0, images: images, scoredBy: scoredBy) }
     for entry in entries { items[entry.card.id] = entry.item }
     cards = entries.map(\.card)
@@ -1291,8 +1339,10 @@ struct TrailersListView: View {
                       message: "Check your connection and try again.".localized,
                       retryTitle: "Try Again",
                       onRetry: { Task { await load() } })
+        .pageStateScrollRoot()
     } else if hasLoaded {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack")
+        .pageStateScrollRoot()
     } else {
       MediaCardsListView(cards: [], onLoadMoreContent: { _ in }, navigationLinkProvider: { $0.id },
                          skeleton: .landscape)

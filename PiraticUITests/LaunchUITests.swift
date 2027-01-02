@@ -114,6 +114,66 @@ final class LaunchUITests: XCTestCase {
     #endif
   }
 
+  /// Settings › Network › «Тест соединения»: a guest's run on the real network, then a made-up
+  /// account on the slower server, where one press chooses the other and nothing is sent.
+  @MainActor
+  func testConnectionTest() throws {
+    for (servers, name) in [("NO", "guest"), ("YES", "choose")] {
+      let app = XCUIApplication()
+      app.launchArguments = ["-PIRATICConnectionTestServers", servers, "-PIRATICNoWhatsNew", "YES",
+                             "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+      #if os(tvOS)
+      app.launchArguments += ["-PIRATICInitialTab", "settings", "-PIRATICSettingsPage", "server"]
+      #else
+      app.launchArguments += ["-PIRATICDetailFixture", "networkSettings"]
+      #endif
+      app.launch()
+      func element(_ text: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+      }
+      func press(_ text: String) {
+        #if os(tvOS)
+        for _ in 0..<12 where !hasFocus(text) {
+          XCUIRemote.shared.press(.down)
+          Thread.sleep(forTimeInterval: 0.7)
+        }
+        XCTAssertTrue(hasFocus(text), "never reached \(text)")
+        XCUIRemote.shared.press(.select)
+        #else
+        app.buttons[text].firstMatch.tap()
+        #endif
+      }
+      #if os(tvOS)
+      func hasFocus(_ text: String) -> Bool {
+        app.descendants(matching: .any)
+          .matching(NSPredicate(format: "hasFocus == YES AND label CONTAINS %@", text)).firstMatch.exists
+      }
+      #endif
+      XCTAssertTrue(element("Проверить соединение").waitForExistence(timeout: 30))
+      Thread.sleep(forTimeInterval: 3)
+      press("Проверить соединение")
+      let hint = app.descendants(matching: .any).matching(NSPredicate(
+        format: "label CONTAINS 'для вас быстрее' OR label CONTAINS 'подходят оба' OR label CONTAINS 'серверами видео' OR label CONTAINS 'Ни один сервер'")).firstMatch
+      XCTAssertTrue(hint.waitForExistence(timeout: 150), "no word on the servers")
+      Thread.sleep(forTimeInterval: 1)
+      try shoot(app, "connection-\(name)")
+      #if os(tvOS)
+      XCTAssertTrue(hasFocus("Проверить соединение"), "focus left the button while rows filled")
+      #endif
+      if servers == "YES" {
+        press("Выбрать «Нидерланды»")
+        XCTAssertTrue(element("вам подходит, менять").waitForExistence(timeout: 5))
+        XCTAssertFalse(element("Выбрать «Нидерланды»").exists)
+        Thread.sleep(forTimeInterval: 1)
+        try shoot(app, "connection-chosen")
+        #if os(tvOS)
+        XCTAssertTrue(hasFocus("Сервер видео, Россия"), "focus was lost with the button")
+        #endif
+      }
+      app.terminate()
+    }
+  }
+
   #if os(iOS)
   /// Settings › Downloads: one best dub, or all of them in the chosen languages.
   @MainActor
@@ -235,6 +295,7 @@ final class LaunchUITests: XCTestCase {
     func open(_ section: String) -> XCUIApplication {
       let app = XCUIApplication()
       app.launchArguments = ["-PIRATICImagePickerFixture", "YES", "-PIRATICImagePickerSection", section,
+                             "-PIRATICNoWhatsNew", "YES",
                              "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
       app.launch()
       return app
@@ -262,6 +323,33 @@ final class LaunchUITests: XCTestCase {
     XCTAssertTrue(english.waitForExistence(timeout: 60), "no posters")
     sleep(8)
     try shoot(app, "title-editor-ios-poster")
+    // Several pictures, one language.
+    app.buttons["piratic.title-editor.language-filter"].tap()
+    try shoot(app, "title-editor-ios-language-filter")
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Английский ('")).firstMatch.tap()
+    app.buttons["piratic.title-editor.select"].tap()
+    let language = app.buttons["piratic.title-editor.selection-language"]
+    XCTAssertTrue(language.waitForExistence(timeout: 5), "no selection bar")
+    XCTAssertFalse(language.isEnabled, "a language with nothing marked")
+    let found = app.scrollViews.buttons.matching(NSPredicate(format: "label CONTAINS '×'"))
+    var marked = 0
+    for tile in found.allElementsBoundByIndex where marked < 2 && tile.isEnabled && tile.isHittable {
+      tile.tap()
+      marked += 1
+    }
+    XCTAssertEqual(marked, 2)
+    XCTAssertTrue(app.staticTexts["Выбрано: 2"].exists, "the title does not count")
+    try shoot(app, "title-editor-ios-selected")
+    language.tap()
+    let russian = app.buttons["Русский"].firstMatch
+    XCTAssertTrue(russian.waitForExistence(timeout: 5), "no languages")
+    try shoot(app, "title-editor-ios-selected-language")
+    russian.tap()
+    // An open menu hides the bar from the test, so the bar's absence proves nothing.
+    let said = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Язык изменён у 2'")).firstMatch
+    XCTAssertTrue(said.waitForExistence(timeout: 10), "«Русский» did nothing")
+    XCTAssertTrue(app.buttons["piratic.title-editor.select"].waitForExistence(timeout: 5), "the selection stayed after the save")
+    try shoot(app, "title-editor-ios-language-saved")
     for section in ["list", "info", "ids"] {
       app.terminate()
       app = open(section)

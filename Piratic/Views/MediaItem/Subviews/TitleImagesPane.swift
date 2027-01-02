@@ -9,6 +9,7 @@
 //  (`PosterSelectionView` / `PosterGridView`, github.com/samuelhe52/AniShelf).
 //
 
+import KinoPubBackend
 import SwiftUI
 import ImageIO
 import UniformTypeIdentifiers
@@ -48,13 +49,18 @@ struct TitleImagesPane: View {
     ScrollView {
       VStack(alignment: .leading, spacing: TitleImagePickerMetrics.sectionSpacing) {
         HStack(spacing: 12) {
-          sourceChips
+          filters
           Spacer(minLength: 0)
+#if os(macOS)
+          // On iPhone and iPad it is in the sheet's bar.
+          TitleImageSelectButton(model: model, kind: kind)
+            .fixedSize()
+#endif
           TitleImageAddMenu(model: model, slots: TitleImageSlot.slots(of: kind)) {
             Label("Add Image", systemImage: "photo.badge.plus")
           }
           .fixedSize()
-          .disabled(model.isSaving)
+          .disabled(model.isSaving || model.isSelecting)
         }
 #if os(iOS) || os(visionOS)
         // Beside the chips on a phone the button keeps only its symbol.
@@ -74,27 +80,60 @@ struct TitleImagesPane: View {
     .task { model.want(kind.sectionKinds) }
   }
 
-  /// Source chips over the grid: All, then each source with its count. Source keys
+  /// Over the grid: the language first, then All and each source with its count. Source keys
   /// are the worker's secrets (FANART_API_KEY, TVDB_API_KEY), not the app's.
   @ViewBuilder
-  private var sourceChips: some View {
+  private var filters: some View {
     let chips = model.sourceChips(for: kind)
-    if chips.count > 1 {
+    let languages = model.languageChoices(for: kind)
+    if chips.count > 1 || languages.count > 1 {
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 8) {
-          chip(title: "TitleEditor_Everywhere".localized, count: chips.reduce(0) { $0 + $1.count },
-               selected: model.sourceFilter(for: kind) == nil) {
-            model.setSourceFilter(nil, for: kind)
-          }
-          ForEach(chips) { item in
-            chip(title: TitleImageSource.name(item.source), count: item.count,
-                 selected: model.sourceFilter(for: kind) == item.source) {
-              model.setSourceFilter(item.source, for: kind)
+          if languages.count > 1 { languageFilter(languages) }
+          if chips.count > 1 {
+            chip(title: "TitleEditor_Everywhere".localized, count: chips.reduce(0) { $0 + $1.count },
+                 selected: model.sourceFilter(for: kind) == nil) {
+              model.setSourceFilter(nil, for: kind)
+            }
+            ForEach(chips) { item in
+              chip(title: TitleImageSource.name(item.source), count: item.count,
+                   selected: model.sourceFilter(for: kind) == item.source) {
+                model.setSourceFilter(item.source, for: kind)
+              }
             }
           }
         }
       }
     }
+  }
+
+  private func languageFilter(_ languages: [TitleImageLanguageChoice]) -> some View {
+    let picked = model.languageFilter(for: kind)
+    return Menu {
+      Picker("Language", selection: Binding(get: { picked }, set: { model.setLanguageFilter($0, for: kind) })) {
+        Text("TitleEditor_AllLanguages").tag(String?.none)
+        ForEach(languages) { language in
+          Text(verbatim: "\(language.name) (\(language.count))").tag(Optional(language.code))
+        }
+      }
+      .pickerStyle(.inline)
+      .labelsHidden()
+    } label: {
+      HStack(spacing: 4) {
+        Text(verbatim: languages.first { $0.code == picked }?.name ?? "TitleEditor_AllLanguages".localized)
+        Image(systemName: "chevron.down")
+          .imageScale(.small)
+          .foregroundStyle(.secondary)
+      }
+      .font(.subheadline)
+    }
+    .menuStyle(.button)
+    .menuIndicator(.hidden)
+    .buttonStyle(.bordered)
+    .buttonBorderShape(.capsule)
+    .tint(picked == nil ? nil : .accentColor)
+    .fixedSize()
+    .accessibilityIdentifier("piratic.title-editor.language-filter")
   }
 
   private func chip(title: String, count: Int, selected: Bool,
@@ -137,6 +176,9 @@ struct TitleImagesPane: View {
             TitleImageSlotTile(model: model, slot: slot) { model.askLink(for: slot) }
           }
         }
+        // Only what the sources have is marked.
+        .disabled(model.isSelecting)
+        .opacity(model.isSelecting ? 0.4 : 1)
         let stacks = model.stacks(for: kind)
         if stacks.isEmpty {
           ContentUnavailableView(
@@ -161,21 +203,88 @@ struct TitleImagesPane: View {
   }
 
   private func fileTile(_ file: WorkerImageAdminCandidate, in stack: TitleImageStack, heading: String?) -> some View {
-    let isChosen = model.isChosen(file, kind: kind)
+    // While pictures are marked the ring means «marked», not «the title's own».
+    let isSelecting = model.isSelecting
+    let isChosen = isSelecting ? model.isSelected(file) : model.isChosen(file, kind: kind)
     return Button {
-      model.ask(file, in: stack)
+      if isSelecting { model.toggle(file) } else { model.ask(file, in: stack) }
     } label: {
       TitleImageTile(kind: stack.kind, previewURL: file.previewURL(kind: stack.kind),
                      isSelected: isChosen,
                      heading: heading,
                      badge: TitleImageSource.badge(file.source ?? "tmdb"),
                      originalURL: URL(string: file.url),
-                     languageMark: model.languageMark(for: file, kind: kind, language: stack.language)) {
+                     languageMark: isSelecting ? nil : model.languageMark(for: file, kind: kind, language: stack.language),
+                     mark: isSelecting ? isChosen : nil) {
         TitleImageFileCaption(file: file)
       }
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(isChosen ? .isSelected : [])
+  }
+}
+
+// MARK: - Selection
+
+/// Turns on the marking of pictures.
+struct TitleImageSelectButton: View {
+  let model: TitleImagePickerModel
+  let kind: WorkerImageAdminKind
+
+  var body: some View {
+    Button("Select") { model.startSelecting() }
+      .disabled(model.isSelecting || model.isSaving || model.stacks(for: kind).isEmpty)
+      .accessibilityIdentifier("piratic.title-editor.select")
+  }
+}
+
+/// What can be done to the marked pictures: a sheet's bottom bar on iPhone and iPad, the
+/// leading side of its buttons on the Mac.
+struct TitleImageSelectionBar: View {
+  let model: TitleImagePickerModel
+  let kind: WorkerImageAdminKind
+
+  var body: some View {
+    Button("Select All") { model.selectAll(of: kind) }
+      .disabled(model.isSaving || model.isAllSelected(of: kind))
+#if os(macOS)
+    Text(verbatim: model.selectionTitle)
+      .monospacedDigit()
+      .contentTransition(.numericText())
+      .animation(.default, value: model.selected.count)
+      .fixedSize()
+#else
+    // How many is the sheet's title: a word between the two buttons took the presses of the
+    // open language menu's row over it (iPhone, 2027-01-01).
+    Spacer()
+#endif
+    Menu {
+      TitleImageLanguageItems(mark: model.selectionMark(kind: kind))
+    } label: {
+      Text("Language")
+    }
+    .fixedSize()
+    .disabled(model.isSaving || model.selected.isEmpty)
+    .accessibilityIdentifier("piratic.title-editor.selection-language")
+  }
+}
+
+/// The languages the marked pictures can be filed under; they have no common one to check.
+private struct TitleImageLanguageItems: View {
+  let mark: TitleImageLanguageMark
+
+  var body: some View {
+    ForEach(mark.choices, id: \.self) { code in
+      Button { mark.choose(code) } label: {
+        Text(verbatim: TitleImageLanguageMark.name(code))
+        // The original language says so under its name, as a menu subtitle.
+        if code == mark.original { Text("Original Language") }
+      }
+    }
+    if mark.isCorrected {
+      Divider()
+      Button("Use Source's Language", systemImage: "arrow.uturn.backward") { mark.set(.source) }
+    }
   }
 }
 
@@ -461,6 +570,8 @@ private struct TitleImageTile<Caption: View>: View {
   var originalURL: URL? = nil
   /// «Image Language» in the context menu: what the picture's lettering really is.
   var languageMark: TitleImageLanguageMark? = nil
+  /// While pictures are marked: whether this one is. Nil otherwise.
+  var mark: Bool? = nil
   /// In place of the picture when there is none.
   var placeholder: TitleImageTilePlaceholder? = nil
   /// «Image Link» in the context menu: another file for this place.
@@ -506,6 +617,19 @@ private struct TitleImageTile<Caption: View>: View {
         .overlay(alignment: .bottomTrailing) {
           if let badge {
             sourceBadge(badge)
+          }
+        }
+        // Opposite the source's name.
+        .overlay(alignment: .topTrailing) {
+          if let mark {
+            Image(systemName: mark ? "checkmark.circle.fill" : "circle")
+              .font(.title2)
+              .symbolRenderingMode(.palette)
+              .foregroundStyle(.white, mark ? AnyShapeStyle(.blue) : AnyShapeStyle(.white))
+              .background(.black.opacity(mark ? 0 : 0.25), in: Circle())
+              .shadow(color: .black.opacity(0.4), radius: 2)
+              .padding(TitleImagePickerMetrics.sourceBadgeInset)
+              .accessibilityHidden(true)
           }
         }
         .clipShape(shape)
@@ -848,6 +972,9 @@ enum TitleImageSource {
     case "simkl": "Simkl"
     case "myshows": "MyShows"
     case "wikidata": "Wikidata"
+    case "wikipedia": "TitleIDs_Wikipedia".localized
+    case "rutube": "Rutube"
+    case "vkvideo": "VK Видео"
     case "tpdb": "ThePosterDB"
     case "upload": String(localized: "Uploaded")
     case "admin": String(localized: "By Link")
@@ -1243,7 +1370,12 @@ enum TitleImagePickerPreviewData {
       "wikidata": .init(value: "Q118897254", method: "fribb"), "watchmode": .init(value: "1893412", method: "tmdb"),
       "rottentomatoes": .init(value: "m/irish_wish", method: "wikidata"), "letterboxd": .init(value: "irish-wish", method: "tmdb"),
       "netflix": .init(value: "81458424", method: "justwatch"),
-    ], kind: "movie"))
+    ], kind: "movie"), candidates: [
+      .init(source: "filmru", value: "movies/kurs-na-irlandiyu", origin: .search, via: "Film.ru",
+            url: URL(string: "https://www.film.ru/movies/kurs-na-irlandiyu")!),
+      .init(source: "okko", value: "movie/irish-wish", origin: .watch, via: "Okko",
+            url: URL(string: "https://okko.tv/movie/irish-wish")!),
+    ])
   }
 
   static let irelandTarget = TitleImagePickerTarget(kinopubID: 130027, imdb: 46269844,
@@ -1300,6 +1432,8 @@ enum WorkerAdminErrorText {
     if WorkerImageAdminClient.isHostUnreachable(error) {
       return String(localized: "This network won’t let the app reach the Piratic server. Try another network or a VPN.")
     }
+    // A dropped request is nobody's answer: never the system's «cancelled».
+    if error.isCancellation { return "Check your connection and try again.".localized }
     return error.localizedDescription
   }
 }

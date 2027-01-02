@@ -48,6 +48,10 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertEqual(LibraryModel.bookmarkRows([later, main], hasLocalBookmarks: true), [.folder(1), .folder(2)])
     XCTAssertEqual(LibraryModel.bookmarkRows([later, kids], hasLocalBookmarks: true),
                    [.localBookmarks, .folder(1), .folder(3)])
+    XCTAssertTrue(LocalBookmarkHome.needsOwnRow(beside: [], hasLocalBookmarks: false),
+                  "no folder known: «Закладки» is in the sidebar all the same")
+    XCTAssertFalse(LocalBookmarkHome.needsOwnRow(beside: [later, kids], hasLocalBookmarks: false))
+    XCTAssertFalse(LocalBookmarkHome.needsOwnRow(beside: [later, main], hasLocalBookmarks: true))
     XCTAssertEqual(LibrarySection(persistenceID: "notOnKinopub"), .localBookmarks,
                    "a launch that remembers the old row opens the list")
   }
@@ -92,6 +96,42 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertEqual(model.selection, .allBookmarks)
   }
 #endif
+
+  /// «Закладки»'s count is the whole folder's from the first frame, not the loaded pages', and
+  /// what is listed once the last page is in.
+  @MainActor
+  func testFolderTitleCountIsTheWholeFolders() async {
+    @Sendable func items(_ ids: Range<Int>) -> [MediaItem] { ids.map { MediaItem.mock(id: $0) } }
+    let folder = Bookmark(id: 77_001, title: "F", views: 0, count: "25", created: 0, updated: 0)
+    let model = BookmarkModel(bookmark: folder,
+                              itemsService: VideoContentServiceMock(bookmarkItems: { _, page in
+      BookmarkFolderItemsData(items: page == 1 ? items(1..<21) : items(21..<25),
+                              pagination: Pagination(total: 2, current: page, perpage: 20))
+    }), errorHandler: ErrorHandler())
+    XCTAssertEqual(model.titleCount, 25)
+    await model.fetchItems()
+    XCTAssertEqual(model.items.count, 20)
+    XCTAssertEqual(model.titleCount, 25)
+    model.membershipChanged(itemID: 3, folderIDs: [])
+    XCTAssertEqual(model.titleCount, 24)
+    if let last = model.items.last { model.loadMoreContent(after: last) }
+    for _ in 0..<50 where model.items.count < 23 { try? await Task.sleep(for: .milliseconds(20)) }
+    XCTAssertEqual(model.titleCount, 23, "Кинопаб counted one title more than it lists")
+  }
+
+  @MainActor
+  func testTitleCountWords() {
+    XCTAssertEqual(TitleCountText.titles(0), "")
+    XCTAssertEqual(TitleCountText.titles(1, onlyIsSeries: false), TitleCountText.titles(1, kind: .movies))
+    XCTAssertNotEqual(TitleCountText.titles(5, onlyIsSeries: false), TitleCountText.titles(5, kind: .movies))
+    XCTAssertEqual(TitleCountText.downloads(episodes: 0, films: 0), "")
+    XCTAssertEqual(TitleCountText.downloads(episodes: 0, films: 2), TitleCountText.titles(2, kind: .movies))
+    XCTAssertEqual(TitleCountText.downloads(episodes: 12, films: 3),
+                   episodeCount(12, .episode) + " · " + TitleCountText.titles(3, kind: .movies))
+    for count in [1, 3, 12, 61] {
+      XCTAssertTrue(TitleCountText.titles(count).contains("\(count)"), TitleCountText.titles(count))
+    }
+  }
 
   @MainActor
   func testFollowingHeaderCountsUnwatchedEpisodes() {
@@ -243,7 +283,7 @@ final class LibrarySectionCardsTests: XCTestCase {
       if case let .option(option, _) = node { return option.id }
       return nil
     }
-    XCTAssertEqual(menuIDs, [TVSearchFilters.folderRename, TVSearchFilters.folderDelete])
+    XCTAssertEqual(menuIDs, [TVSearchFilters.folderDelete])
     switch chips.first?.menu?.nodes.last {
     case .option(let option, _)?:
       XCTAssertTrue(option.isDestructive)

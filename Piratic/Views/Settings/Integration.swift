@@ -22,7 +22,7 @@ extension Integration {
   var about: String { aboutKey.localized }
   var connectHelp: String { helpKey.localized }
 
-  var markImage: Image? { icon.mark.flatMap(ProviderMark.image(named:)) }
+  var markImage: Image? { icon.mark.map(ProviderMark.integrationArtwork(named:)).flatMap(ProviderMark.image(named:)) }
   var brandColor: Color { Color(red: icon.red, green: icon.green, blue: icon.blue) }
 
   /// The tracker signed in to, or how many are: two names already cut the row's own title.
@@ -168,7 +168,7 @@ struct IntegrationProvidedIcon: View {
   var size: CGFloat = SettingsIconView.rowSize
 
   var body: some View {
-    if let mark = item.mark.flatMap(ProviderMark.image(named:)) {
+    if let mark = item.mark.map(ProviderMark.integrationArtwork(named:)).flatMap(ProviderMark.image(named:)) {
       mark
         .resizable()
         .scaledToFit()

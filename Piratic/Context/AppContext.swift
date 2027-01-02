@@ -306,7 +306,7 @@ struct AppContext: AppContextProtocol {
       // Awards (Kinopoisk with the worker's keys), IMDb's Parents Guide, Does the Dog Die?.
       AdvisorySource(configuration: metadataConfig),
       PlexSource(access: PlexMetadataAccess()),
-      WikidataSource(access: WikidataMetadataAccess(), language: Bundle.main.preferredLocalizations.first ?? "ru"),
+      WikidataSource(access: WikidataMetadataAccess(), configuration: metadataConfig, language: Bundle.main.preferredLocalizations.first ?? "ru"),
       // Skip times for the player, in the order a kind is won: SkipDB's open data first,
       // TheIntroDB (fitted to the runtime) next, then IntroDB, then the anime-only ones.
       SkipDBSource(access: SkipTimesMetadataAccess()),
@@ -325,6 +325,7 @@ struct AppContext: AppContextProtocol {
       contentTopics: metadataConfig.isConfigured ? ContentTopicsClient(configuration: metadataConfig) : nil,
       tvoeTrailers: metadataConfig.isConfigured ? TVOETrailersClient(configuration: metadataConfig) : nil,
       concertMusic: metadataConfig.isConfigured ? ConcertMusicClient(configuration: metadataConfig) : nil,
+      waiting: metadataConfig.isConfigured ? TitleWaitingClient(configuration: metadataConfig) : nil,
       // Every worker-side score in one call (`/v1/ratings/all`) instead of one per source
       // (Sasha 2026-12-20: «ддосим» our own worker); its members are asked one by one only
       // when the call fails (a worker without the route).
@@ -401,6 +402,7 @@ struct AppContext: AppContextProtocol {
           WidgetPublisher.setNeedsUpdate()
 #endif
         }
+        WatchingListCache.shared.onUnfinishedCounted = { KinoPubKeptLibrary.shared.noteUnfinished($0) }
         WatchingListCache.shared.onFollowedSerialsFetched = { [libraryState] ids, requestedAt in
           libraryState.reconcileWatchlist(Dictionary(ids.map { ($0, true) }, uniquingKeysWith: { a, _ in a }),
                                           requestedAt: requestedAt, onlyKnown: true)
@@ -498,10 +500,10 @@ struct AppContext: AppContextProtocol {
   /// kino.pub's API hosts and the one in use (Settings › Network shows them), chosen once per
   /// network; `BaseURL` from Info.plist is first.
   static let apiHosts = APIHostPool(primary: URL(string: BundleConfiguration().baseURL))
-  private static let networkWatch = NetworkWatch { apiHosts.noteNetwork($0) }
+  private static let watchesNetwork: Void = NetworkWatch.shared.onSettled { apiHosts.noteNetwork($0) }
 
   private static func makeApiClient(with baseURL: String, accessTokenService: AccessTokenService) -> APIClient {
-    _ = networkWatch
+    _ = watchesNetwork
     var session: URLSessionProtocol = URLSessionImpl(session: .shared)
 #if DEBUG
     // `-PIRATICFailAPIHost api.service-kp.com` (`:502` for a gateway answer instead of an
@@ -524,7 +526,8 @@ struct AppContext: AppContextProtocol {
       session: session,
       // Genres/countries only (see CacheableRequest). Personalized rows stay on ContentStore.
       cache: ResponseCache(),
-      hosts: apiHosts
+      hosts: apiHosts,
+      nameRecovery: { await EncryptedDNS.shared.helps(host: $0, error: $1, since: $2) }
     )
   }
 }

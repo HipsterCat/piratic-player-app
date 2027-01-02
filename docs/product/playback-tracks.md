@@ -69,6 +69,16 @@ setting, else the system's list), then kind DUB → MVO → DVO → VO → AVO �
 last, studio A–Z, more channels first. This is the same ladder the detail page's Audio column
 already sorts by (`AudioTracks.sortKey`).
 
+**prd** — **AC-3 or AAC of the same dub is the output's question, not the viewer's history**
+(`DolbyTwin`, Sasha 2027-01-01). Six channels or more on the output open the AC-3 copy when it has
+them too; two speakers open the AAC one; Spatial Audio, AirPlay and the Mac keep what the rules above
+chose. A viewer who moves from AC-3 to its AAC copy in the player is not given AC-3 again on that
+device until they pick it back.
+
+**prd** — **The last backup link plays the same dub as the main one.** Кинопаб's `hls` link carries
+one dub, by number; the player asks for the one decided here and lists the others in the system menu
+(`SingleVoiceStream`). Over AirPlay the menu can't be added, so that link keeps the dub it opened with.
+
 **prd** — With history, the scope's strongest entry wins, if this episode offers it. If it does not,
 the next entry down does — that is the top-1 / top-2 / top-3 fallback. Only when no remembered dub
 is on the menu does the ladder decide.

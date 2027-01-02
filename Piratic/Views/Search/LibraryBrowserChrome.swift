@@ -74,40 +74,13 @@ enum LibraryBrowserSubtitle {
     return String(format: String(localized: "Catalog_Found"), formatted)
   }
 
-  /// What narrows the listing, in words: types, genres, countries, years, the rest.
+  /// What narrows the listing, in words, as its chips say it (`ActiveFilterChips`).
   static func filterNames(_ filter: LibraryFilter, genres: [MediaGenre], countries: [Country]) -> [String] {
-    var names: [String] = []
-    names += filter.kinds.sorted { $0.rawValue < $1.rawValue }.map { $0.titleKey.localized }
-    let types = filter.contentTypes.isEmpty ? filter.contentType.map { [$0] } ?? [] : Array(filter.contentTypes)
-    names += types.sorted { $0.rawValue < $1.rawValue }.map { $0.titleKey.localized }
-    let genreIDs = filter.genreIDs.isEmpty ? filter.genreID.map { [$0] } ?? [] : filter.genreIDs
-    let genreNames = genreIDs.compactMap { id in genres.first { $0.id == id }?.title }
-    names += genreNames
-    let countryIDs = filter.countryIDs.isEmpty ? filter.countryID.map { [$0] } ?? [] : Array(filter.countryIDs)
-    let countryNames = countryIDs.sorted().compactMap { id in countries.first { $0.id == id }?.title }
-    names += countryNames
-    if let years = filter.years {
-      names.append(years.title)
-    } else {
-      switch (filter.yearFrom, filter.yearTo) {
-      case let (from?, to?): names.append(YearRange(from: from, to: to).title)
-      case let (from?, nil): names.append(String(format: "from %lld".localized, from))
-      case let (nil, to?): names.append(String(format: "to %lld".localized, to))
-      default: break
-      }
-    }
-    if let quality = filter.minimumQuality { names.append(quality.title) } else if filter.want4K { names.append("4K") }
-    // The rest have no short name of their own: counted, so nothing narrows unsaid.
-    // A genre or country not in the loaded lists is not named: it stays in the count.
-    let named = (types.isEmpty && filter.kinds.isEmpty ? 0 : 1) + (genreNames.isEmpty ? 0 : 1)
-      + (countryNames.isEmpty ? 0 : 1)
-      + (filter.years != nil || filter.yearFrom != nil || filter.yearTo != nil ? 1 : 0)
-      + (filter.minimumQuality != nil || filter.want4K ? 1 : 0)
-    let others = filter.activeFilterCount - named
-    if others > 0 {
-      names.append(String(format: String(localized: "Catalog_MoreFilters"), others))
-    }
-    return names
+    let named = filter.activeFilters(genres: genres, countries: countries)
+    // A genre or country not in the loaded lists has no name: counted, so nothing narrows unsaid.
+    let others = filter.activeFilterCount - Set(named.map(\.group)).count
+    return named.map(\.title)
+      + (others > 0 ? [String(format: String(localized: "Catalog_MoreFilters"), others)] : [])
   }
 }
 
@@ -294,6 +267,51 @@ struct LibraryFiltersButton: View {
 }
 
 #endif
+
+/// What the viewer's own lists say under the page's title, as «Подписки» says «445 серий»:
+/// «12 фильмов и сериалов» (Sasha, 2027-01-01). Only a whole list's number, never that of the
+/// pages loaded so far. An empty list says nothing.
+enum TitleCountText {
+  /// `kind`: the list holds nothing else. `onlyIsSeries`: what a list of one title holds.
+  static func titles(_ count: Int, kind: MediaKindFilter = .all, onlyIsSeries: Bool? = nil) -> String {
+    guard count > 0 else { return "" }
+    var kind = kind
+    // Russian's «one» is 21 and 61 too («61 фильм и сериал»), so a lone title is named by what
+    // it is, and «Всего 1» until that is known.
+    if count == 1, kind == .all {
+      guard let onlyIsSeries else { return String(format: "Catalog_Total".localized, "1") }
+      kind = onlyIsSeries ? .series : .movies
+    }
+    let key = switch kind {
+    case .all: "Collection.TitleCount %lld"
+    case .series: "SeriesCount"
+    case .movies: "FilmsCount"
+    }
+    return String.localizedStringWithFormat(key.localized, count)
+  }
+
+  /// «12 серий · 3 фильма»: together the number the menu has beside «Загружено».
+  static func downloads(episodes: Int, films: Int) -> String {
+    [episodes > 0 ? episodeCount(episodes, .episode) : nil, films > 0 ? titles(films, kind: .movies) : nil]
+      .compactMap { $0 }.joined(separator: " · ")
+  }
+}
+
+extension View {
+  /// The count under the page's title, where the system has a line for it. nil while it is not
+  /// known: the Mac centres a title that stands alone, so the line is held empty and the title
+  /// does not move when the number comes.
+  @ViewBuilder
+  func titleCount(_ text: String?) -> some View {
+#if os(macOS)
+    navigationSubtitle(text ?? "\u{00A0}")
+#elseif os(iOS)
+    navigationSubtitle(text ?? "")
+#else
+    self
+#endif
+  }
+}
 
 /// The icon left of a sort field, one for every Sort menu off the TV, by the field's title key.
 enum SortMenuIcon {

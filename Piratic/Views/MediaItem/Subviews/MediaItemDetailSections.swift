@@ -1299,7 +1299,8 @@ private struct RatingTile: View {
       MediaScoreLogo(score.logo, height: MediaItemRatingsSection.iconSize, style: .compact)
 
       if !score.isPlaceholder {
-        ScoreValueText(score.display, font: MediaItemRatingsSection.valueUIFont)
+        ScoreValueText(score.display, font: MediaItemRatingsSection.valueUIFont,
+                       scale: score.value == nil ? nil : score.logo.unusualScale)
           .foregroundStyle(score.drawsFaint ? Color.Piratic.subtitle : Color.Piratic.text)
       }
 
@@ -1353,7 +1354,8 @@ struct RatingTileHeader: View {
       MediaScoreLogo(score.logo, height: scoreSize, style: .card)
       if !score.isPlaceholder {
         ScoreValueText(score.value == nil ? "?" : score.display,
-                       font: ScoreValueTypography.rounded(size: scoreSize, weight: .regular))
+                       font: ScoreValueTypography.rounded(size: scoreSize, weight: .regular),
+                       scale: score.value == nil ? nil : score.logo.unusualScale)
           .foregroundStyle(score.drawsFaint || score.value == nil
                            ? Color.Piratic.subtitle : Color.Piratic.text)
       }
@@ -1654,7 +1656,7 @@ struct MediaItemCastSection: View {
       parts.append(character)
     }
     if let episodes = entry.member.episodeCount, episodes > 0 {
-      parts.append(localizedEpisodeCount(episodes))
+      parts.append(localizedEpisodeCount(episodes, .of(entry.person.sourceItemID)))
     }
     return parts.isEmpty ? nil : parts.joined(separator: " · ")
   }
@@ -1702,6 +1704,14 @@ struct MediaItemCastSection: View {
 extension TitleCharacter {
   var displayName: String {
     AppLanguage.resolvedStoredCode() == "ru" ? (localizedName ?? name) : name
+  }
+}
+
+extension KnownRole {
+  var displayName: String {
+    let name = TitleCharacter.roleName(AppLanguage.resolvedStoredCode() == "ru" ? (localizedName ?? name) : name)
+    // Wikidata's label for an unnamed part is a common noun: «toymaker».
+    return name.prefix(1).uppercased() + name.dropFirst()
   }
 }
 
@@ -1758,7 +1768,8 @@ extension VoiceCredit {
   /// The voice actor's person page, asked by both spellings.
   func person(sourceItemID: Int?) -> MediaPerson {
     MediaPerson(name: displayName, role: .actor, photoURL: photo, tmdbPersonId: tmdbPersonId,
-                catalogNames: [localizedName, name].compactMap { $0 }, sourceItemID: sourceItemID)
+                catalogNames: [localizedName, name].compactMap { $0 }, sourceItemID: sourceItemID,
+                malPersonId: malPersonId)
   }
 }
 
@@ -1816,8 +1827,8 @@ struct MediaItemCharactersSection: View {
 #endif
 
 /// «2 серии» / «1 episode» — the declined unit, not «2 эп.» / «episodes».
-func localizedEpisodeCount(_ count: Int) -> String {
-  "\(count.formatted(.number.grouping(.automatic))) \(SeriesFacts.unit(count, .episode))"
+func localizedEpisodeCount(_ count: Int, _ noun: EpisodeNoun) -> String {
+  "\(count.formatted(.number.grouping(.automatic))) \(SeriesFacts.unit(count, .episode, noun))"
 }
 
 /// Portrait art shared by the cast rail (circle) and the person page hero (poster).
@@ -2030,8 +2041,18 @@ struct CastAvatarView: View {
 
   @MainActor
   private func fetchPortrait(_ url: URL) async -> FetchOutcome {
+    let first = await askPortrait(url)
+    guard first == .failed else { return first }
+    // Once more: on a slow network a whole rail timed out together and stayed initials.
+    try? await Task.sleep(for: .seconds(1))
+    return Task.isCancelled ? .cancelled : await askPortrait(url)
+  }
+
+  @MainActor
+  private func askPortrait(_ url: URL) async -> FetchOutcome {
     do {
-      let (data, response) = try await URLSession.shared.data(from: url)
+      // As long as the other pictures wait (`Artwork.pipeline`), not the session's 60 s.
+      let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 15))
       guard !Task.isCancelled else { return .cancelled }
       if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
         return http.statusCode == 404 ? .missing : .failed
@@ -2070,7 +2091,7 @@ struct CastAvatarView: View {
     String(
       name.split(separator: " ")
         .prefix(2)
-        .compactMap { $0.first }
+        .compactMap { $0.first { $0.isLetter || $0.isNumber } }
         .map { String($0).uppercased() }
         .joined()
         .prefix(2)
@@ -2121,7 +2142,7 @@ struct CastPortraitView: View {
 
   private var episodeLine: String? {
     guard let episodeCount = member.episodeCount, episodeCount > 0 else { return nil }
-    return localizedEpisodeCount(episodeCount)
+    return localizedEpisodeCount(episodeCount, .of(person.sourceItemID))
   }
 
   private var characterLine: String? {
@@ -2540,7 +2561,8 @@ struct MediaItemSetlistSection: View {
         }
         .horizontalPagingArrows()
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-        .scrollTargetBehavior(.viewAligned)
+        // `.never`: the default limit brakes an iPhone flick to one card.
+        .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
         .modifier(ContextMenuLiftRoom())
       }
       .onGeometryChange(for: CGFloat.self) { proxy in
@@ -4282,7 +4304,8 @@ struct MediaItemRatingsCard: View {
   /// four differently-indented lines.
   private func tableRow(_ score: RatingSources.Score) -> some View {
     HStack(spacing: 8) {
-      ScoreValueText(score.display, font: ScoreValueTypography.runningText)
+      ScoreValueText(score.display, font: ScoreValueTypography.runningText,
+                     scale: score.value == nil ? nil : score.logo.unusualScale)
         .foregroundStyle(score.drawsFaint ? Color.Piratic.subtitle : Color.Piratic.text)
         .frame(width: Self.valueColumn, alignment: .leading)
 
@@ -4322,7 +4345,8 @@ struct MediaItemRatingsCard: View {
           .font(TypeScale.detailBody)
           .foregroundStyle(.secondary)
       } else {
-        ScoreValueText(score.display, font: ScoreValueTypography.runningText)
+        ScoreValueText(score.display, font: ScoreValueTypography.runningText,
+                     scale: score.value == nil ? nil : score.logo.unusualScale)
           .foregroundStyle(score.drawsFaint ? Color.Piratic.subtitle : Color.Piratic.text)
       }
       if let votes = score.votesCompact {
@@ -4723,7 +4747,7 @@ private struct SkipSegmentsCard: View {
                 Text(verbatim: row.length)
                   .monospacedDigit()
                   .foregroundStyle(Color.primary)
-                Text(verbatim: SkipSegmentsPreview.title(for: row.kind))
+                Text(verbatim: SkipSegmentsPreview.title(for: row.kind, preview.noun))
                   .foregroundStyle(Color.secondary)
               }
               .accessibilityElement(children: .combine)
@@ -5729,6 +5753,8 @@ struct MediaItemInfoColumns: View {
   var musicLinks: [ConcertMusic.Link] = []
   /// The lists the title is in: a counter that opens the page of them.
   var lists: TitleLists?
+  /// Whose release day «Релиз» names; its window switches it.
+  @AppStorage(WhereToWatchPreferences.countryKey) private var watchCountry = WhereToWatchPreferences.defaultCountry
 
   /// System preferred languages plus the app's second-subtitle choice — the set the
   /// Languages column keeps expanded by default.
@@ -5801,7 +5827,7 @@ struct MediaItemInfoColumns: View {
       : mediaItem.mediaEntity.runtime.flatMap { RuntimeText(seconds: $0).withMinutesTotal() }
     if let duration {
       let caption = mediaItem.isSeries
-        ? "MediaItem_EpisodeRuntime"
+        ? mediaItem.episodeNoun.key("MediaItem_EpisodeRuntime")
         : "MediaItem_Runtime"
       sections.append(InfoSection(id: "duration",
                                   caption: caption,
@@ -5906,7 +5932,7 @@ struct MediaItemInfoColumns: View {
 
     // By its type too: before the details a series has no seasons yet.
     if !mediaItem.isEpisodic {
-      if let date = meta.releaseDate {
+      if let date = meta.releaseDate(in: ReleaseDates.country(stored: watchCountry)) {
         sections.append(InfoSection(id: "release", caption: "MediaItem_Release",
                                     values: [InfoValue(id: "release", title: Self.longDate(date))]))
       } else if mediaItem.year > 0 {
@@ -5920,6 +5946,10 @@ struct MediaItemInfoColumns: View {
     if let announced = announcedReleaseDate, kinoEpisodes == 0 {
       sections.append(InfoSection(id: "expected", caption: "MediaItem_ExpectedRelease",
                                   values: [InfoValue(id: "expected", title: Self.longDate(announced))]))
+    } else if meta.firstAirDate == nil, let years = meta.programme?.years {
+      // In place of Кинопаб's bare year, which may be one broadcast's («Музыкальный ринг», 1989).
+      sections.append(InfoSection(id: "years-aired", caption: "MediaItem_YearsAired",
+                                  values: [InfoValue(id: "years-aired", title: years)]))
     } else if let release = seriesReleaseText {
       sections.append(InfoSection(id: "release", caption: "MediaItem_Release",
                                   values: [InfoValue(id: "release", title: release)]))
@@ -5950,12 +5980,22 @@ struct MediaItemInfoColumns: View {
     let profile = mediaItem.presentation
     var sections: [InfoSection] = []
 
+    if let hosts = externalMetadata.programme?.hosts, !hosts.isEmpty {
+      sections.append(InfoSection(id: "credits-host",
+                                  caption: hosts.count == 1 ? "MediaItem_Host" : "MediaItem_Hosts",
+                                  values: [InfoValue(id: "credits-host", title: hosts.joined(separator: ", "))]))
+    }
+
     let authors = mediaItem.directorNames
     if !authors.isEmpty {
       sections.append(InfoSection(id: "credits-author",
                                   caption: profile.authorCaptionKey,
                                   values: [InfoValue(id: "credits-author",
                                                      title: authors.joined(separator: ", "))]))
+    } else if let directors = externalMetadata.programme?.directors, !directors.isEmpty {
+      sections.append(InfoSection(id: "credits-author",
+                                  caption: directors.count == 1 ? "Person_Role_Director" : "MediaItem_Directors",
+                                  values: [InfoValue(id: "credits-author", title: directors.joined(separator: ", "))]))
     }
 
     let people = mediaItem.castMembers
@@ -6032,7 +6072,7 @@ struct MediaItemInfoColumns: View {
     let isSeasonPremiere = lastAiredSeason.map { next.seasonNumber > $0 } ?? (next.episodeNumber == 1)
     let caption = isSeasonPremiere
       ? String(format: "MediaItem_SeasonPremiere".localized, next.seasonNumber)
-      : "MediaItem_NextEpisode".localized
+      : "MediaItem_NextEpisode".localized(mediaItem.episodeNoun)
 
     // With its weekday, like the episode Info: «4 декабря 2026, пт» (Sasha 2026-12-02).
     var values = [InfoValue(id: "next",
@@ -6054,7 +6094,7 @@ struct MediaItemInfoColumns: View {
           let seasonsTotal = externalMetadata.numberOfSeasons, seasonsTotal > 0 else { return nil }
     var text = "\(seasonsTotal) \(Self.unit(seasonsTotal, .season))"
     guard let episodesTotal = externalMetadata.numberOfEpisodes, episodesTotal > 0 else { return text }
-    text += ", \(episodesTotal) \(Self.unit(episodesTotal, .episode))"
+    text += ", \(episodesTotal) \(SeriesFacts.unit(episodesTotal, .episode, mediaItem.episodeNoun))"
 
     let specials = externalMetadata.seasonSummaries
       .filter { $0.seasonNumber == 0 }
@@ -6073,7 +6113,7 @@ struct MediaItemInfoColumns: View {
           let seasons = mediaItem.seasons, !seasons.isEmpty else { return nil }
     let numbers = seasons.map { $0.titleSeasonNumber ?? $0.number }.sorted()
     let episodes = seasons.reduce(0) { $0 + $1.episodes.count }
-    let episodesText = episodes > 0 ? ", \(episodes) \(Self.unit(episodes, .episode))" : ""
+    let episodesText = episodes > 0 ? ", \(episodes) \(SeriesFacts.unit(episodes, .episode, mediaItem.episodeNoun))" : ""
 
     guard let first = numbers.first, let last = numbers.last, first != last else {
       return String(format: "MediaItem_SeasonSingle".localized, numbers.first ?? 1) + episodesText
@@ -6176,7 +6216,8 @@ struct MediaItemInfoColumns: View {
         MediaItemAboutRows(title: mediaItem.displayTitle,
                            age: TitleAgeRating(metadata: externalMetadata, imdbID: imdbID),
                            lists: lists,
-                           sections: phoneSections)
+                           sections: phoneSections,
+                           releases: ReleaseDates(releases: externalMetadata.releases))
       } else {
         tagsAndLayout
       }
@@ -6287,6 +6328,7 @@ struct MediaItemInfoColumns: View {
       advisories: advisories,
       tags: tagValues,
       releaseSections: releaseCardSections,
+      releases: ReleaseDates(releases: externalMetadata.releases),
       detailSections: detailsCardSections,
       technicalSections: technicalSections,
       badges: aboutBadges,
@@ -7587,16 +7629,77 @@ struct InfoPopupHeading: View {
 struct InfoPopupDescription: View {
   let text: String
   var source: String? = nil
+  /// Кинопаб's notes about its copy and the titles its text links to, each on a line of its
+  /// own (Sasha, 2027-01-01).
+  var extras: PlotExtras? = nil
+  /// The title described: the list it stands in itself (10555) does not open it again.
+  var itemID: Int? = nil
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       SelectableText(text, font: InfoPopupMetrics.bodyFont, color: Color.Piratic.text)
+      if let extras {
+        ForEach(extras.notes, id: \.self) { note in
+          SelectableText(note, font: InfoPopupMetrics.bodyFont, color: Color.Piratic.subtitle)
+        }
+        ForEach(Array(extras.links.enumerated()), id: \.offset) { _, link in
+          InfoPopupPlotLink(link: link, isCurrent: link.itemID == itemID)
+        }
+      }
       if let source {
         Text(verbatim: String(format: "MediaItem_DescriptionSource".localized, source))
           .font(InfoPopupMetrics.captionFont)
           .foregroundStyle(Color.Piratic.subtitle)
       }
     }
+  }
+}
+
+/// A title, or a site, that a description links to, named by the words it stood with. On
+/// tvOS the popup is one focus stop, so there it is only its name.
+private struct InfoPopupPlotLink: View {
+  let link: PlotExtras.Link
+  let isCurrent: Bool
+#if !os(tvOS)
+  @Environment(NavigationState.self) private var navigationState: NavigationState?
+  @Environment(\.closeInfoPopup) private var closePopup
+#endif
+
+  var body: some View {
+#if os(tvOS)
+    // Another site is no use on a TV.
+    if link.itemID != nil { name().foregroundStyle(Color.Piratic.subtitle) }
+#else
+    if let id = link.itemID, !isCurrent, let navigationState {
+      Button {
+        closePopup()
+        navigationState.push(Route.detailsById(id))
+      } label: {
+        name(mark: "chevron.forward").contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .foregroundStyle(.tint)
+    } else if let url = link.url {
+      Link(destination: url) { name(mark: "arrow.up.right") }
+    } else {
+      name().foregroundStyle(Color.Piratic.subtitle)
+    }
+#endif
+  }
+
+  /// The mark after the last word says the line opens something: the tint alone is the
+  /// text's own colour.
+  private func name(mark: String? = nil) -> some View {
+    var text = Text(verbatim: link.title)
+    if let mark {
+      let glyph = Text(Image(systemName: mark)).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+      text = Text("\(text)\u{00A0}\(glyph)")
+    }
+    return text
+      .font(InfoPopupMetrics.bodyFont)
+      .multilineTextAlignment(.leading)
+      .fixedSize(horizontal: false, vertical: true)
+      .accessibilityLabel(Text(verbatim: link.title))
   }
 }
 
@@ -7687,7 +7790,7 @@ struct MediaItemSynopsisPopupContent: View {
           .fixedSize(horizontal: false, vertical: true)
       }
 
-      InfoPopupDescription(text: plot, source: source)
+      InfoPopupDescription(text: plot, source: source, extras: item.plotExtras, itemID: item.id)
 
       stripLine
 
@@ -7915,6 +8018,8 @@ struct MediaItemSynopsisPopupContent: View {
         ? (companies.count == 1 ? "SeasonInfo_Network" : "SeasonInfo_Networks")
         : (companies.count == 1 ? "InfoSheet_Studio" : "Studios")
       rows.append(Fact(key, companies.map(\.name).joined(separator: ", "), companies: companies))
+    } else if item.isEpisodic, let networks = metadata.programme?.networks, !networks.isEmpty {
+      rows.append(Fact(networks.count == 1 ? "SeasonInfo_Network" : "SeasonInfo_Networks", networks.joined(separator: ", ")))
     }
     // A series' studios besides its network: TMDB lists five for South Park (Comedy
     // Central, MTV Entertainment Studios, South Park Studios…; Sasha, 2026-12-07). A film's
@@ -7935,12 +8040,19 @@ struct MediaItemSynopsisPopupContent: View {
     }
     if let release = releaseRow {
       rows.append(Fact(release.label, release.value))
+    } else if let years = metadata.programme?.years {
+      rows.append(Fact("MediaItem_YearsAired", years))
     }
     if item.isEpisodic, let status = SeriesFacts.statusKey(item, metadata) {
       rows.append(Fact("MediaItem_Status", status.localized))
     }
+    if let hosts = metadata.programme?.hosts, !hosts.isEmpty {
+      rows.append(Fact(hosts.count == 1 ? "MediaItem_Host" : "MediaItem_Hosts", hosts.joined(separator: ", ")))
+    }
     if !item.directorNames.isEmpty {
       rows.append(Fact(item.presentation.authorCaptionKey, item.directorNames.joined(separator: ", ")))
+    } else if let directors = metadata.programme?.directors, !directors.isEmpty {
+      rows.append(Fact(directors.count == 1 ? "Person_Role_Director" : "MediaItem_Directors", directors.joined(separator: ", ")))
     }
     if !item.castMembers.isEmpty {
       rows.append(Fact("Starring.short", item.castMembers.joined(separator: ", ")))
@@ -7948,7 +8060,7 @@ struct MediaItemSynopsisPopupContent: View {
     if item.isSeries {
       let total = RuntimeText(seconds: item.duration.total)
       if let episode = RuntimeText(seconds: item.duration.average).formatted(.short) {
-        rows.append(Fact("MediaItem_EpisodeRuntime", episode))
+        rows.append(Fact(item.episodeNoun.key("MediaItem_EpisodeRuntime"), episode))
       }
       if let totalText = total.withMinutesTotal() {
         rows.append(Fact("MediaItem_TotalDuration", totalText))
@@ -7985,7 +8097,7 @@ struct MediaItemSynopsisPopupContent: View {
 
   private var releaseText: String? {
     if !item.isEpisodic {
-      return metadata.releaseDate.map { MediaItemInfoColumns.longDate($0) }
+      return metadata.releaseDate(in: ReleaseDates.country).map { MediaItemInfoColumns.longDate($0) }
     }
     guard let first = metadata.firstAirDate else { return nil }
     if first > Date() { return MediaItemInfoColumns.longDate(first) }
@@ -8304,8 +8416,8 @@ extension WatchOffer {
 
   /// The viewer's own Plex or Jellyfin server: nothing to pay or subscribe to, so its line
   /// says whose it is.
-  static func server(_ kind: TVSource.Kind) -> WatchOffer {
-    WatchOffer(provider: WatchProvider(id: kind.rawValue, name: kind.title), kinds: [], countries: [],
+  static func server(_ row: ServerRow) -> WatchOffer {
+    WatchOffer(provider: WatchProvider(id: row.id, name: row.title.source.label), kinds: [], countries: [],
                price: "WatchOffer_OwnServer".localized)
   }
 }
@@ -8404,7 +8516,7 @@ enum OnlineSearch {
   /// A series: its episodes found in the services' playlists; a film: its whole upload. A
   /// service the worker could not ask is left out (its row stays a plain search).
   static func states(series: Bool, title: String, original: String?, year: Int?,
-                     runtime: Int?) async -> [String: OnlineSearchState] {
+                     runtime: Int?, noun: EpisodeNoun) async -> [String: OnlineSearchState] {
     guard let base, !title.isEmpty else { return [:] }
     let original = original == title ? nil : original
     if series {
@@ -8414,7 +8526,7 @@ enum OnlineSearch {
       return Dictionary(uniqueKeysWithValues: OnlineVideoProvider.Service.allCases.map { service in
         let videos = found.videos(on: service)
         let first = videos.min { ($0.season, $0.episode) < ($1.season, $1.episode) }
-        return (service.rawValue, first.map { .found(episodes(videos.count), $0.video.page) } ?? .missing)
+        return (service.rawValue, first.map { .found(episodes(videos.count, noun), $0.video.page) } ?? .missing)
       })
     }
     guard let film = await OnlineVideoClient.film(base: base, title: title, original: original,
@@ -8424,8 +8536,8 @@ enum OnlineSearch {
     })
   }
 
-  private static func episodes(_ count: Int) -> String {
-    String(format: "WhereToWatch_OnlineEpisodes".localized, count)
+  private static func episodes(_ count: Int, _ noun: EpisodeNoun) -> String {
+    String(format: "WhereToWatch_OnlineEpisodes".localized(noun), count)
   }
 
   /// «1 ч 51 мин», in the viewer's own units.
@@ -8455,6 +8567,7 @@ struct MediaItemWhereToWatchSection: View {
   var playInApp: (WatchOffer) async -> Void = { _ in }
   /// The service has the series but not the episode Play opens: its card says so.
   var lacksEpisode: (WatchOffer) -> Bool = { _ in false }
+  var episodeNoun: EpisodeNoun = .episode
   /// kino.pub itself, where the title plays here (Sasha, 2026-12-01).
   var kinoPub: KinoPubWatchEntry? = nil
   /// kino.pub's card of a page opened without kino.pub, when kino.pub has the title: first
@@ -8558,8 +8671,7 @@ struct MediaItemWhereToWatchSection: View {
                     inset: MediaItemLayout.horizontalInset,
                     // Icons: the first icon's edge, not its wider name column, on the margin.
                     outset: style == WhereToWatchPreferences.Style.icons.rawValue ? WatchIconMetrics.namePadding : 0,
-                    spacing: style == WhereToWatchPreferences.Style.icons.rawValue ? 4 : BlockMetrics.spacing,
-                    snapLimit: .never) {
+                    spacing: style == WhereToWatchPreferences.Style.icons.rawValue ? 4 : BlockMetrics.spacing) {
             ForEach(here) { inAppCard($0, online: online, sources: sources) }
             ForEach(outside(offers, besides: here)) { offerCard($0, online: online) }
           }
@@ -8592,20 +8704,22 @@ struct MediaItemWhereToWatchSection: View {
     case .kinoPubCatalog:
       KinoPubConnectCard(copy: kinoPubCopy, facts: facts)
     case .server(let offer):
-      WatchOfferCard(offer: offer, country: country, facts: facts) { await playInApp(offer) }
+      WatchOfferCard(offer: offer, country: country, facts: facts,
+                     note: VersionSource.note(of: card.id, in: sources)) { await playInApp(offer) }
     case .offer(let offer):
       WatchOfferCard(offer: offer, country: country, online: online[offer.provider.id], facts: facts,
-                     lacksEpisode: lacksEpisode(offer),
+                     lacksEpisode: lacksEpisode(offer), noun: episodeNoun,
                      play: playsInApp(offer) ? { await playInApp(offer) } : nil)
     case .filmix:
       // Lampac's copy stands in for ours where it is the better one: its line, its video.
       if let source = sources.first(where: { $0.id == card.id && $0.status == .ready && $0.resolve != nil }) {
-        WatchOfferCard(offer: .filmix, country: country, facts: facts) { await playSource(source) }
+        WatchOfferCard(offer: WatchOffer(provider: source.watchProvider(), kinds: WatchOffer.filmix.kinds, countries: []),
+                       country: country, facts: facts) { await playSource(source) }
       } else {
         WatchOfferCard(offer: .filmix, country: country, play: filmix)
       }
     case .source(let source):
-      WatchOfferCard(offer: WatchOffer(provider: WatchProvider(id: source.id, name: source.name, logo: source.logo),
+      WatchOfferCard(offer: WatchOffer(provider: source.watchProvider(),
                                        kinds: [.free], countries: []),
                      country: country, facts: facts) { await playSource(source) }
     }
@@ -8662,6 +8776,7 @@ struct WhereToWatchSheet: View {
   /// viewer's Lampac sources get a row each once found, «Ищу…» while asked and none found yet.
   var sources: [VersionSource] = []
   var sourcesSearching = false
+  var lampacFound: Set<String> = []
   /// The viewer's Plex and Jellyfin servers that have it.
   var servers: [WatchOffer] = []
   /// Filmix's video in the voice picked: with several, each is a row of its own (Sasha
@@ -8836,7 +8951,7 @@ struct WhereToWatchSheet: View {
             ? source.files.map { .sourceFile(source.id, $0.id) } : [.source(source.id)]
         }
         // The viewer's own servers are not Lampac's search.
-        if found.isEmpty, sources.contains(where: { $0.status == .checking && !MediaServers.sourceIDs.contains($0.id) }) {
+        if found.isEmpty, sources.contains(where: { $0.status == .checking && ServerSourceID($0.id) == nil }) {
           rows.append(.lampacStatus)
         }
       }
@@ -9197,10 +9312,15 @@ struct WhereToWatchSheet: View {
     let key = "offer.\(offer.id)"
     let id = offer.provider.id
     // Lampac's Filmix stands in for ours where it is the better one, as on the page's card.
-    let resolve = id == WatchOffer.filmix.provider.id
-      ? sources.first { $0.id == id && $0.status == .ready }?.resolve : nil
-    return playerRow(.offer(offer.id), key: key, provider: offer.provider,
-                     line: action == .play ? WatchOfferText.line(offer) : "WatchOffer_SignInNeeded".localized,
+    let source = id == WatchOffer.filmix.provider.id
+      ? sources.first { $0.id == id && $0.status == .ready } : nil
+    let resolve = source?.resolve
+    var provider = offer.provider
+    if action == .play && (lampacFound.contains(id) || (resolve != nil && source?.viaLampac == true)) {
+      provider.viaLampac = true
+    }
+    return playerRow(.offer(offer.id), key: key, provider: provider,
+                     line: action == .play ? VersionSource.note(of: id, in: sources) ?? WatchOfferText.line(offer) : "WatchOffer_SignInNeeded".localized,
                      facts: action == .play ? facts(of: .offer(offer.id)) : nil, plays: action == .play) {
       if action == .play {
         load(key) { [resolveInApp] in
@@ -9223,7 +9343,7 @@ struct WhereToWatchSheet: View {
   private func sourceRow(_ source: VersionSource) -> some View {
     let key = "source.\(source.id)"
     return playerRow(.source(source.id), key: key,
-                     provider: WatchProvider(id: source.id, name: source.name, logo: source.logo),
+                     provider: source.watchProvider(),
                      line: WatchOfferText.kind(.free), facts: facts(of: .source(source.id))) {
       if let resolve = source.resolve { load(key, resolve) }
     }
@@ -9232,7 +9352,7 @@ struct WhereToWatchSheet: View {
   private func sourceFileRow(_ file: VersionSourceFile, of source: VersionSource) -> some View {
     let key = "source.\(source.id).\(file.id)"
     return playerRow(.sourceFile(source.id, file.id), key: key,
-                     provider: WatchProvider(id: source.id, name: file.title(in: source), logo: source.logo),
+                     provider: source.watchProvider(named: file.title(in: source)),
                      line: WatchOfferText.kind(.free), facts: file.facts.isEmpty ? nil : file.facts) {
       load(key, file.resolve)
     }
@@ -9308,7 +9428,7 @@ struct WhereToWatchSheet: View {
     if let kinoPubCopy {
       playerRow(.kinoPub, key: VersionSourceMemory.kinoPub,
                 provider: WatchProvider(id: VersionSourceMemory.kinoPub, name: "KinoPub".localized),
-                line: kinoPubCopy.lacksEpisode ? "VersionPicker_NoEpisode".localized : WatchOfferText.kind(.flatrate),
+                line: kinoPubCopy.lacksEpisode ? "VersionPicker_NoEpisode".localized(kinoPubCopy.noun) : WatchOfferText.kind(.flatrate),
                 facts: kinoPubCopy.shownFacts) {
         load(VersionSourceMemory.kinoPub, kinoPubCopy.resolve)
       }
@@ -9603,7 +9723,7 @@ private struct WhereToWatchFeedSheet: View {
                       kinoPubCopy: kinoPubCopy(),
                       playsInApp: playsInApp, resolveInApp: resolveInApp,
                       filmixVoices: feed.filmixVoices, sources: sources(),
-                      sourcesSearching: sourcesSearching(), servers: feed.servers,
+                      sourcesSearching: sourcesSearching(), lampacFound: feed.lampacFound, servers: feed.servers,
                       resolveFilmix: { translation in
                         feed.filmixPick = translation
                         return await resolveInApp(.filmix)
@@ -9740,6 +9860,8 @@ private struct WatchOfferLabel<Logo: View>: View {
   /// What it plays, in place of `caption` once known. The caption keeps its room, so a shorter
   /// line leaves the card's width, and the cards after it, where they were.
   var facts: TitlePlaybackFacts? = nil
+  /// The same for what it says till then («Проверяю…»).
+  var note: String? = nil
   @ViewBuilder var logo: (CGFloat) -> Logo
   @Environment(\.dynamicTypeSize) private var typeSize
   @ScaledMetric(relativeTo: .body) private var iconSize = WatchOfferCard.logoSize
@@ -9759,16 +9881,20 @@ private struct WatchOfferLabel<Logo: View>: View {
           .padding(.trailing, markRoom)
         ZStack(alignment: .leading) {
           caption
-            .opacity(facts == nil ? 1 : 0)
-            .accessibilityHidden(facts != nil)
+            .opacity(facts == nil && note == nil ? 1 : 0)
+            .accessibilityHidden(facts != nil || note != nil)
           if let facts {
             SourceFactsLine(facts: facts)
+              .transition(.opacity)
+          } else if let note {
+            Text(verbatim: note)
               .transition(.opacity)
           }
         }
         .font(TypeScale.cardMeta)
         .foregroundStyle(.secondary)
         .animation(.easeInOut(duration: 0.25), value: facts)
+        .animation(.easeInOut(duration: 0.25), value: note)
       }
       .lineLimit(typeSize > .large ? nil : 1)
     }
@@ -9806,8 +9932,11 @@ private struct WatchOfferCard: View {
   var online: OnlineSearchState? = nil
   /// What it plays, in place of the offer's line.
   var facts: TitlePlaybackFacts? = nil
+  /// A server's word until `facts` are known.
+  var note: String? = nil
   /// The service has the series but not the episode Play opens.
   var lacksEpisode = false
+  var noun: EpisodeNoun = .episode
   /// Plays the title in our player (soap4.me, Filmix, Lampac); nil: the card leads to
   /// signing in, or to the service's page where that is no obstacle. Awaited: the card
   /// spins in its corner meanwhile, as kino.pub's does.
@@ -9877,7 +10006,7 @@ private struct WatchOfferCard: View {
 
   private var caption: Text {
     if needsSignIn { return Text("WatchOffer_SignInNeeded") }
-    if lacksEpisode { return Text("VersionPicker_NoEpisode") }
+    if lacksEpisode { return Text(verbatim: "VersionPicker_NoEpisode".localized(noun)) }
     return switch online {
     case .checking?: Text("WhereToWatch_Searching")
     case .found(let detail?, _)?: Text(verbatim: detail)
@@ -9931,7 +10060,7 @@ private struct WatchOfferCard: View {
 
   private var cardBody: some View {
     BlockCard(kind, width: Self.width(typeSize), fillsHeight: true) {
-      WatchOfferLabel(title: Text(verbatim: offer.provider.name), caption: caption, facts: facts) { size in
+      WatchOfferLabel(title: Text(verbatim: offer.provider.name), caption: caption, facts: facts, note: note) { size in
         WatchProviderLogo(provider: offer.provider, size: size)
       }
       .opacity(online == .missing ? 0.5 : 1)
@@ -10103,7 +10232,7 @@ private struct KinoPubConnectCard: View {
 
   private var line: String {
     guard let copy else { return "WatchOffer_SignInNeeded".localized }
-    return copy.lacksEpisode ? "VersionPicker_NoEpisode".localized : WatchOfferText.kind(.flatrate)
+    return copy.lacksEpisode ? "VersionPicker_NoEpisode".localized(copy.noun) : WatchOfferText.kind(.flatrate)
   }
 
   var body: some View {
@@ -10184,6 +10313,7 @@ struct KinoPubCopyPlay {
   var facts: TitlePlaybackFacts?
   /// Кинопаб has the series but not the episode Play opens.
   var lacksEpisode = false
+  var noun: EpisodeNoun = .episode
   let resolve: @MainActor () async -> PlaybackAlternatives.Outcome
   let play: @MainActor (PlaybackAlternatives.Outcome) -> Void
 
@@ -10221,34 +10351,38 @@ struct WatchProviderLogo: View {
   let provider: WatchProvider
   let size: CGFloat
 
+  private var asset: String? {
+    WatchServiceMark.artworkName(id: provider.id, name: provider.name, viaLampac: provider.viaLampac)
+  }
+
   /// Kinopoisk's partner logos (Yandex's OTT avatars: «Кино1ТВ») are drawn for its dark
   /// pages, white on clear: they stand on a black tile, else a light row shows nothing.
   private var needsDarkTile: Bool {
-    guard WatchServiceMark.image(id: provider.id, name: provider.name) == nil,
+    guard asset == nil,
           let logo = provider.logo, logo.host() == "avatars.mds.yandex.net" else { return false }
     return logo.path.hasPrefix("/get-ott/")
   }
 
   var body: some View {
-    mark
-      .frame(width: size, height: size)
-      .background { if needsDarkTile { Color.black } }
-      // No tile behind the logo: every service has its own app-icon mark now (Sasha, 2026-11-29:
-      // «фон убери под иконками»), and a dark plate showed round their edges.
-      .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
-      // No edge round it either (Sasha, 2026-12-21: the hairline outlined round marks like Yandex's).
-      .accessibilityHidden(true)
-  }
-
-  /// Sasha's own mark where the catalogue has one (Netflix and its variants, Deep, Flex…),
-  /// else the worker's logo, else the initial.
-  @ViewBuilder private var mark: some View {
-    if let bundled = WatchServiceMark.image(id: provider.id, name: provider.name) {
-      bundled.resizable().aspectRatio(contentMode: .fit)
-    } else {
-      CachedRemoteImage(url: provider.logo, size: CGSize(width: size, height: size), contentMode: .fit,
-                        placeholder: { initial }, failure: { initial })
+    let bundled = asset
+    return Group {
+      if let bundled, let image = WatchServiceMark.artworkImage(named: bundled) {
+        image.resizable().scaledToFit()
+#if os(tvOS)
+          .clipShape(RoundedRectangle(cornerRadius: size * 0.14, style: .continuous))
+#else
+          .clipShape(RoundedRectangle(cornerRadius: WatchServiceMark.isAppArtwork(bundled) ? 0 : size * 0.22,
+                                      style: .continuous))
+#endif
+      } else {
+        CachedRemoteImage(url: provider.logo, size: CGSize(width: size, height: size), contentMode: .fit,
+                          placeholder: { initial }, failure: { initial })
+          .background { if needsDarkTile { Color.black } }
+          .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+      }
     }
+    .frame(width: size, height: size)
+    .accessibilityHidden(true)
   }
 
   private var initial: some View {
@@ -10259,4 +10393,14 @@ struct WatchProviderLogo: View {
         .foregroundStyle(.secondary)
     }
   }
+}
+
+#Preview("Watch Service Icons") {
+  HStack {
+    WatchProviderLogo(provider: WatchProvider(id: "8", name: "Netflix"), size: 64)
+    WatchProviderLogo(provider: WatchProvider(id: "570", name: "Premier"), size: 64)
+    WatchProviderLogo(provider: WatchProvider(id: "hdrezka", name: "HDRezka", viaLampac: true), size: 64)
+    WatchProviderLogo(provider: WatchProvider(id: "jellyfin", name: "Jellyfin"), size: 64)
+  }
+  .padding()
 }

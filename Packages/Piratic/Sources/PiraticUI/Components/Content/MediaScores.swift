@@ -305,6 +305,8 @@ public struct MediaScoreItem: Identifiable, Hashable, Sendable {
 
   public var id: String { source.rawValue }
   public var hasKnownScore: Bool { score != nil }
+  /// «/5» after a printed score that is out of neither ten nor a hundred.
+  public var scale: String? { score == nil || displayScore.isEmpty ? nil : source.unusualScale }
 
   /// Five voters or fewer is a handful, not an audience. TMDB and kino.pub at that
   /// size keep the number and draw it in secondary ink. A source that has voters but
@@ -516,10 +518,9 @@ public extension MediaScores {
   /// IMDb or Kinopoisk score of `lowTenScale` or under.
   static func phoneScale(_ item: MediaScoreItem) -> String? {
     switch item.source {
-    case .letterboxd, .myShows, .crunchyroll: return "/5"
     case .imdb, .kinopoisk:
       return (item.score ?? 10) <= lowTenScale ? "/10" : nil
-    default: return nil
+    default: return item.scale
     }
   }
 
@@ -597,6 +598,16 @@ public extension MediaScores {
 }
 
 extension MediaScoreLogo.Source {
+  /// What the number is out of where it is neither ten nor a hundred: Letterboxd's bare «2.8»
+  /// beside IMDb's «6.2» read as 2.8 out of ten (Sasha, 2027-01-01).
+  public var unusualScale: String? {
+    switch self {
+    case .letterboxd, .myShows, .crunchyroll: return "/5"
+    case .rogerEbert: return "/4"
+    default: return nil
+    }
+  }
+
   /// Rotten Tomatoes' critics and Metacritic: published scores with no audience count.
   var isCriticsScore: Bool {
     switch self {

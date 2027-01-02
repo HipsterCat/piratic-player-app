@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import PiraticMedia
 
 /// The trimmed-down item shape returned by `/v1/watching/movies` and
 /// `/v1/watching/serials`. These endpoints send only enough to draw a card, so this
@@ -41,6 +42,20 @@ public struct WatchingItem: Codable, Hashable, Identifiable, Sendable {
     self.watched = watched
     self.new = new
     self.kinopoisk = kinopoisk
+    if type == "tvshow" { ShowTitles.shared.insert(id) }
+  }
+
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    self.init(id: try c.decode(Int.self, forKey: .id),
+              type: try c.decode(String.self, forKey: .type),
+              subtype: try c.decodeIfPresent(String.self, forKey: .subtype),
+              title: try c.decode(String.self, forKey: .title),
+              posters: try c.decode(Posters.self, forKey: .posters),
+              total: try c.decodeIfPresent(Int.self, forKey: .total),
+              watched: try c.decodeIfPresent(Int.self, forKey: .watched),
+              new: try c.decodeIfPresent(Int.self, forKey: .new),
+              kinopoisk: try c.decodeIfPresent(Int.self, forKey: .kinopoisk))
   }
 }
 

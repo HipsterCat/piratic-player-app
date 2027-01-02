@@ -5,27 +5,18 @@ import Foundation
 /// City, NY» (Sasha, 2026-12-26). TMDB has the words in English only, so they stay in English.
 public enum Birthplace {
   public static func short(_ raw: String?, language: MediaLanguage = .current) -> String? {
-    guard var text = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
-    // «Moscow, RSFSR, USSR [now Russia]»: today's country has the flag.
-    var today: String?
-    if let bracket = text.range(of: #"\s*[\[(]\s*now\s+[^\])]+[\])]"#, options: [.regularExpression, .caseInsensitive]) {
-      today = text[bracket].trimmingCharacters(in: CharacterSet(charactersIn: " []()"))
-        .replacingOccurrences(of: #"^now\s+"#, with: "", options: [.regularExpression, .caseInsensitive])
-        .split(separator: ",").last.map { $0.trimmingCharacters(in: .whitespaces) }
-      text.removeSubrange(bracket)
-    }
-    var parts = text.replacingOccurrences(of: " - ", with: ", ").split(separator: ",")
-      .map { $0.trimmingCharacters(in: .whitespaces) }
-      .filter { !$0.isEmpty }
-    guard let last = parts.last else { return nil }
-
-    guard let country = today.flatMap(code) ?? code(last) else {
+    guard let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+    guard let country = BirthCountry.code(text) else {
       // No flag to stand for the country: its name stays.
-      return parts.suffix(2).joined(separator: ", ")
+      let parts = self.parts(text)
+      return parts.isEmpty ? nil : parts.suffix(2).joined(separator: ", ")
     }
-    parts.removeLast()
-    // A part of the country the flag already says: England, the Ukrainian SSR.
-    while let region = parts.last, isNation(region), parts.count > 1 { parts.removeLast() }
+    // «Moscow, RSFSR, USSR [now Russia]»: the flag is today's country, and says it all.
+    var parts = self.parts(BirthCountry.split(text).outside)
+    if parts.count == 1, BirthCountry.isSaidByFlag(parts[0], code: country) { parts = [] }
+    while let region = parts.last, parts.count > 1, BirthCountry.isSaidByFlag(region, code: country) {
+      parts.removeLast()
+    }
     if let region = parts.last, parts.count > 1, let state = states[country]?[region.lowercased()] {
       parts[parts.count - 1] = state
     }
@@ -34,17 +25,17 @@ public enum Birthplace {
     return "\(CountryName.flag(country)) \(place)"
   }
 
-  private static func code(_ name: String) -> String? {
-    switch name.lowercased() {
-    case "u.s.", "u.s.a.", "us", "united states of america": return "US"
-    case "england", "scotland", "wales", "northern ireland", "u.k.": return "GB"
-    default: return CountryName.isoCode(name)
-    }
+  /// The place as TMDB has it, the flag of today's country before it: «🇷🇺 Moscow, Russian SFSR,
+  /// USSR [now Russia]». No flag when the place does not say the country for certain.
+  public static func flagged(_ raw: String?) -> String? {
+    guard let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+    return BirthCountry.code(text).map { "\(CountryName.flag($0)) \(text)" } ?? text
   }
 
-  private static func isNation(_ region: String) -> Bool {
-    let name = region.lowercased()
-    return ["england", "scotland", "wales", "northern ireland", "rsfsr"].contains(name) || name.hasSuffix(" ssr")
+  private static func parts(_ text: String) -> [String] {
+    text.replacingOccurrences(of: " - ", with: ", ").split(separator: ",")
+      .map { $0.trimmingCharacters(in: .whitespaces) }
+      .filter { !$0.isEmpty }
   }
 
   private static let states: [String: [String: String]] = [

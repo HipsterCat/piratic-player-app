@@ -27,8 +27,9 @@ enum VersionSourceMemory {
     return VersionSourceStore.shared.source(for: titleID)
   }
 
+  /// A server is remembered by its service; which of two, `MediaServerPicks` knows.
   static func record(_ sourceID: String, for titleID: Int) {
-    VersionSourceStore.shared.record(sourceID, for: titleID)
+    VersionSourceStore.shared.record(ServerSourceID.service(of: sourceID), for: titleID)
   }
 
   static func voice(for titleID: Int) -> String? { VersionSourceStore.shared.voice(for: titleID) }
@@ -65,7 +66,7 @@ enum VersionSourceMemory {
 @MainActor
 enum SourceOrder {
   static func tier(_ id: String, last: String?) -> Int {
-    if id == last { return 0 }
+    if id == last || ServerSourceID.service(of: id) == last { return 0 }
     // Кинопаб stands with soap4.me.
     return id == VersionSourceMemory.kinoPub ? 2 : PlaybackSources.of(id).tier
   }

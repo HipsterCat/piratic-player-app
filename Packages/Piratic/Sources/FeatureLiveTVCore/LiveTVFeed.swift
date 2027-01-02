@@ -70,7 +70,7 @@ public struct LiveTVFeed: Sendable {
     case .playlist(let url, _):
       var request = URLRequest(url: url)
       request.timeoutInterval = 30
-      let (data, response) = try await session.data(for: request)
+      let (data, response) = try await session.resolvedData(for: request)
       if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
         throw JellyfinClient.ClientError.http(http.statusCode)
       }

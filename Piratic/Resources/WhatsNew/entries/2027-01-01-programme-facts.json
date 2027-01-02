@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "new",
+  "platforms": ["iphone", "ipad", "mac", "tv"],
+  "ru": ["У телепередач в «Информации» теперь ведущий, режиссёр, канал и годы эфира из Википедии"],
+  "en": ["TV shows now list their host, director, channel and years on air, from Wikipedia"]
+}

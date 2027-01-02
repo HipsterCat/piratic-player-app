@@ -79,6 +79,12 @@ public enum EpisodeServiceScores {
     }
   }
 
+  /// The worker answered before every service had: a title nobody had asked for yet.
+  static func isPartial(_ payload: Data) -> Bool {
+    struct Flag: Decodable { let partial: Bool? }
+    return (try? JSONDecoder().decode(Flag.self, from: payload))?.partial == true
+  }
+
   /// Each episode's services, in the worker's source order.
   static func scores(from dto: DTO) -> [Key: [EpisodeServiceScore]] {
     var out: [Key: [EpisodeServiceScore]] = [:]
@@ -170,6 +176,9 @@ private extension EpisodeSchedule {
 
 extension KinopoiskLiveRatingsSource {
   private static let serviceScoresTTL: TimeInterval = 6 * 60 * 60
+  /// A partial answer is asked again on the next look: One Piece stood at 9.2 without Trakt's
+  /// quarter of a million votes, which came seconds later, and would have for six hours.
+  private static let partialScoresTTL: TimeInterval = 15
 
   /// Every service's id and score per episode of the title, from the worker: by its kino.pub
   /// id, or by the stand-in one of a series kino.pub lacks (`ExternalTitle.itemID`).
@@ -179,10 +188,19 @@ extension KinopoiskLiveRatingsSource {
     var components = URLComponents(url: base.appending(path: "v1/episodes/scores"), resolvingAgainstBaseURL: false)
     components?.queryItems = [URLQueryItem(name: "kinopub", value: String(kinopub))]
     guard let url = components?.url else { return [:] }
-    let entry = await workerCache.deduped(key: "episodeServiceScores/\(kinopub)", ttl: Self.serviceScoresTTL,
-                                          serveStale: true) { [workerClient] in
+    let key = "episodeServiceScores/\(kinopub)"
+    // Only a partial copy is worth waiting for the whole one; an old whole one is shown at once.
+    var wait: Duration?
+    if await workerCache.entry(for: key, ttl: Self.serviceScoresTTL) == nil,
+       let held = await workerCache.entry(for: key, ttl: .infinity), EpisodeServiceScores.isPartial(held.payload) {
+      wait = .seconds(3)
+    }
+    let entry = await workerCache.deduped(key: key, ttl: Self.serviceScoresTTL,
+                                          serveStale: true, staleBudget: wait) { [workerClient] in
       do {
-        return MetadataCache.Entry(payload: try await workerClient.getData(url: url))
+        let payload = try await workerClient.getData(url: url)
+        let age = EpisodeServiceScores.isPartial(payload) ? Self.serviceScoresTTL - Self.partialScoresTTL : 0
+        return MetadataCache.Entry(storedAt: Date(timeIntervalSinceNow: -age), payload: payload)
       } catch {
         return nil
       }

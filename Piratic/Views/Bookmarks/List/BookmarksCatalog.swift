@@ -77,6 +77,12 @@ class BookmarksCatalog: ObservableObject {
       return
     }
 
+    // The last run's folders and their kept rows first: the list of folders is a request.
+    if folders.isEmpty {
+      folders = Self.shown(BookmarkFoldersStore.shared.folders)
+      assembleRows()
+      isLoaded = !rows.isEmpty
+    }
     await fetchFolders()
 
     // Cached rows first — instant paint on a warm store, still empty on a cold one.
@@ -109,9 +115,7 @@ class BookmarksCatalog: ObservableObject {
       // Unfiltered into the shared store: an empty folder is still one you can file a
       // title in from a card menu, even though this screen has nothing to draw for it.
       BookmarkFoldersStore.shared.adopt(fetched)
-      folders = fetched
-        .filter { LocalBookmarkHome.isFilled($0) }
-        .recentlyUpdatedFirst()
+      folders = Self.shown(fetched)
       foldersFetchFailed = false
       foldersError = nil
     } catch {
@@ -122,6 +126,10 @@ class BookmarksCatalog: ObservableObject {
     }
   }
 
+  private static func shown(_ folders: [Bookmark]) -> [Bookmark] {
+    folders.filter { LocalBookmarkHome.isFilled($0) }.recentlyUpdatedFirst()
+  }
+
   /// A folder the service still counts but returns nothing for never draws — a bare
   /// title over empty space is worse than no row at all.
   private func assembleRows() {
@@ -129,7 +137,9 @@ class BookmarksCatalog: ObservableObject {
     let older = LocalBookmarkHome.importedItems.map(MediaCard.init)
     let home = LocalBookmarkHome.folder(in: BookmarkFoldersStore.shared.folders)?.id
     var assembled: [MediaRow] = folders.compactMap { folder in
-      let cards = folder.id == home ? local + store.cards(.folder(folder.id)) + older : store.cards(.folder(folder.id))
+      let cards = LocalBookmarkHome.byDateAdded(store.cards(.folder(folder.id)), folder: folder.id, isWhole: false,
+                                                id: \.itemID, device: MediaCard.init)
+        + (folder.id == home ? older : [])
       guard !cards.isEmpty else { return nil }
       return Self.row(for: folder, cards: cards)
     }

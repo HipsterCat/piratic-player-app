@@ -337,6 +337,14 @@ enum PersonFilmography {
 
   static let featuredLimit = 20
 
+  /// How well known someone is by each title they acted in, by its key (`KnownRole.known`).
+  static func actingRenown(_ credits: [PersonCredit], now: Date = Date()) -> [String: Double] {
+    credits.reduce(into: [:]) { out, credit in
+      guard credit.roles.contains(.acting), credit.releaseDate.map({ $0 <= now }) ?? true else { return }
+      out[tmdbKey(credit)] = renown(credit, trade: .acting)
+    }
+  }
+
   private static func renown(_ credit: PersonCredit, trade: PersonCreditRole?) -> Double {
     let roles = credit.roles.subtracting([.asSelf])
     // 10763 news, 10767 talk shows.
@@ -409,7 +417,7 @@ enum PersonFilmography {
   }
 
   /// A series says so with its episodes after the year («Сериал · 4 эпизода»); the part
-  /// («как Jenny Miller», «Продюсер») goes where a score would (Sasha, 2026-11-30: a film and
+  /// («В роли Jenny Miller», «Продюсер») goes where a score would (Sasha, 2026-11-30: a film and
   /// a series could not be told apart before opening one).
   static func annotated(_ card: MediaCard, _ credit: PersonCredit) -> MediaCard {
     var card = card
@@ -423,8 +431,7 @@ enum PersonFilmography {
     }
     if credit.mediaType == "tv" {
       if let episodes = credit.episodeCount, episodes > 0 {
-        card.creditDetail = String(localized: "Person.EpisodeCount \(episodes)",
-                                   locale: AppLanguage.lookupLocale)
+        card.creditDetail = episodeCount(episodes, card.episodeNoun)
       } else {
         card.creditDetail = "Person_Series".localized
       }
@@ -433,52 +440,83 @@ enum PersonFilmography {
        !character.isEmpty {
       card.creditRole = characterTitle(character, gender: credit.gender)
     } else if let job = credit.job {
-      card.creditRole = partTitle(job: job, department: credit.department)
+      let title = partTitle(job: job, department: credit.department)
+      card.creditRole = title.prefix(1).uppercased() + title.dropFirst()
     }
-    card.creditLines = creditLines(credit)
+    card.creditLine = creditLine(credit, card.episodeNoun)
     return card
   }
 
-  /// One line per part, cast first, the same wording twice only once.
-  static func creditLines(_ credit: PersonCredit) -> [String] {
-    var lines: [String] = []
-    for part in credit.parts {
-      let title: String
-      if let character = part.character {
-        title = characterTitle(character, gender: credit.gender)
-      } else if let job = part.job {
-        title = partTitle(job: job, department: part.department)
-      } else {
-        continue
-      }
-      // «как Jack Reacher (2 серии)», declined like the card's own count.
-      let line = part.episodeCount.map {
-        "\(title) (\(String(localized: "Person.EpisodeCount \($0)", locale: AppLanguage.lookupLocale)))"
-      } ?? title
-      if !lines.contains(line) { lines.append(line) }
-    }
-    if lines.isEmpty, let role = credit.character.flatMap({ $0.isEmpty ? nil : $0 }) {
-      lines.append(characterTitle(role, gender: credit.gender))
-    }
-    return lines
+  private static func episodeCount(_ count: Int, _ noun: EpisodeNoun) -> String {
+    noun == .issue
+      ? String(localized: "Person.EpisodeCount.issue \(count)", locale: AppLanguage.lookupLocale)
+      : String(localized: "Person.EpisodeCount \(count)", locale: AppLanguage.lookupLocale)
   }
 
-  private static func partTitle(job: String, department: String?) -> String {
-    // TMDB jobs outside the header's roles, in the app's words, not TMDB's English
-    // (Sasha, 2026-12-05: «• Creator»). «Creator» comes under Writing: named first.
+  /// Every part in one line, cast first: «В роли Rocky Balboa, сценарист, продюсер»
+  /// (Sasha, 2027-01-01: a column of bullets before). The same wording only once.
+  static func creditLine(_ credit: PersonCredit, _ noun: EpisodeNoun = .episode) -> String? {
+    var named: [(title: String, episodes: Int?)] = []
+    var others: [(title: String, episodes: Int?)] = []
+    func add(_ title: String, _ episodes: Int?, to list: inout [(title: String, episodes: Int?)]) {
+      guard let index = list.firstIndex(where: { $0.title == title }) else {
+        list.append((title, episodes))
+        return
+      }
+      // Two jobs the app words alike: the longer of them, in episodes.
+      list[index].episodes = [list[index].episodes, episodes].compactMap { $0 }.max()
+    }
+    for part in credit.parts {
+      guard let character = part.character else { continue }
+      if let name = CreditWording.characterName(character) {
+        add(name, part.episodeCount, to: &named)
+      } else {
+        add(characterTitle(character, gender: credit.gender), part.episodeCount, to: &others)
+      }
+    }
+    for part in credit.parts where part.character == nil {
+      guard let job = part.job else { continue }
+      add(partTitle(job: job, department: part.department), part.episodeCount, to: &others)
+    }
+    // «Jack Reacher (2 серии)», declined like the card's own count.
+    func worded(_ entry: (title: String, episodes: Int?)) -> String {
+      entry.episodes.map {
+        "\(entry.title) (\(episodeCount($0, noun)))"
+      } ?? entry.title
+    }
+    var words: [String] = []
+    if !named.isEmpty {
+      words.append(String(format: "Person_AsCharacter".localized, named.map(worded).joined(separator: ", ")))
+    }
+    words += others.map { worded($0) }.map { $0.prefix(1).lowercased() + $0.dropFirst() }
+    let line = words.joined(separator: ", ")
+    return line.isEmpty ? nil : line.prefix(1).uppercased() + line.dropFirst()
+  }
+
+  /// A TMDB job in the app's words, never TMDB's English (Sasha, 2026-12-05: «• Creator»;
+  /// 2027-01-01: «• Choreographer»). «Creator» comes under Writing: named first.
+  static func partTitle(job: String, department: String?) -> String {
     switch job {
     case "Creator": return "MediaItem_CreatorRole".localized
-    case "Stunts", "Stunt Double", "Stunt Coordinator": return "Person_Job_Stunts".localized
-    case "Thanks", "Special Thanks": return "Person_Job_Thanks".localized
+    case "Actor", "Cameo", "Special Guest": return PersonRoleLine.title(.acting, gender: nil)
+    case "Voice": return "Person_VoiceRole".localized
+    case "Presenter": return "Person_Self_Host".localized
     default: break
     }
     if let role = PersonCreditRole.crew(job: job, department: department) {
       return PersonRoleLine.title(role, gender: nil)
     }
-    return job
+    switch CrewTrade(job: job) {
+    case .director: return PersonRoleLine.title(.directing, gender: nil)
+    case .producer: return PersonRoleLine.title(.producing, gender: nil)
+    case .editor: return PersonRoleLine.title(.editing, gender: nil)
+    case .composer: return PersonRoleLine.title(.music, gender: nil)
+    case .cameraOperator: return PersonRoleLine.title(.camera, gender: nil)
+    case let trade: return trade.titleKey.localized
+    }
   }
 
-  /// TMDB's character credit in the app's words, after «как»: see `CreditWording`.
+  /// TMDB's character credit in the app's words, after «В роли»: see `CreditWording`.
   static func characterTitle(_ raw: String, gender: PersonGender? = nil) -> String {
     CreditWording.filmographyLine(raw, gender: gender)
   }
@@ -584,8 +622,15 @@ enum PersonRoleLine {
     }
   }
 
-  static func title(_ role: PersonCreditRole, gender: PersonGender?) -> String {
+  /// `isVoice`: «Актриса озвучки» for who is heard more than seen.
+  static func title(_ role: PersonCreditRole, gender: PersonGender?, isVoice: Bool = false) -> String {
     switch role {
+    case .acting where isVoice:
+      return switch gender {
+      case .female: "Person_VoiceActress".localized
+      case .male: "Person_VoiceActor".localized
+      default: "Person_Voice".localized
+      }
     case .acting: return (gender == .female ? "Person_Actress" : "Person_Role_Actor").localized
     case .directing: return "Person_Role_Director".localized
     case .producing: return "Person_Role_Producer".localized
@@ -599,7 +644,8 @@ enum PersonRoleLine {
     }
   }
 
-  /// «6 авг. 1962 · 64 года» (or «6 авг. 1962 – 3 мар. 2020 · 57 лет»), then the birthplace.
+  /// «6 авг. 1962 · 64 года» (or «6 авг. 1962 – 3 мар. 2020 · 57 лет»), then the birthplace with
+  /// the flag of today's country.
   static func lifeLines(birthday: Date?, deathday: Date?, place: String?,
                         now: Date = Date()) -> [String] {
     var lines: [String] = []
@@ -607,9 +653,7 @@ enum PersonRoleLine {
       let years = birthday.flatMap { age(from: $0, to: deathday ?? now) }
       lines.append([life, years].compactMap { $0 }.joined(separator: " · "))
     }
-    if let place = place?.trimmingCharacters(in: .whitespacesAndNewlines), !place.isEmpty {
-      lines.append(place)
-    }
+    if let place = Birthplace.flagged(place) { lines.append(place) }
     return lines
   }
 
@@ -632,9 +676,9 @@ enum PersonRoleLine {
   }
 
   /// «Актёр, продюсер, сценарист»: one capital, the line's own (Sasha, 2026-12-26).
-  static func line(_ roles: [PersonCreditRole], gender: PersonGender?) -> String {
+  static func line(_ roles: [PersonCreditRole], gender: PersonGender?, isVoice: Bool = false) -> String {
     roles.enumerated().map { index, role in
-      let word = title(role, gender: gender)
+      let word = title(role, gender: gender, isVoice: isVoice)
       return index == 0 ? word : word.prefix(1).lowercased() + word.dropFirst()
     }.joined(separator: ", ")
   }
@@ -710,7 +754,7 @@ enum CreditWording {
     return parsed.voice ? String(format: "Person_AsCharacterVoice".localized, name) : name
   }
 
-  /// A filmography line: «как Woody (голос)», «Голос», «В роли себя · ведущий».
+  /// A filmography line: «В роли Woody (голос)», «Голос», «В роли себя · ведущий».
   static func filmographyLine(_ raw: String, gender: PersonGender? = nil) -> String {
     let parsed = parse(raw)
     if let selfLine = selfLine(parsed.name, gender: gender) { return selfLine }
@@ -719,6 +763,13 @@ enum CreditWording {
     }
     let title = String(format: "Person_AsCharacter".localized, name)
     return parsed.voice ? String(format: "Person_AsCharacterVoice".localized, title) : title
+  }
+
+  /// The role's own name, «Woody (голос)»; nil where they are themselves or only a voice.
+  static func characterName(_ raw: String) -> String? {
+    let parsed = parse(raw)
+    guard let name = parsed.name, selfLine(name, gender: nil) == nil else { return nil }
+    return parsed.voice ? String(format: "Person_AsCharacterVoice".localized, name) : name
   }
 
   private static func parse(_ raw: String) -> (name: String?, voice: Bool) {
@@ -775,4 +826,9 @@ enum CreditWording {
     default: return what
     }
   }
+}
+
+extension CrewTrade {
+  /// The trade's own word; the ones the header names too (director, producer…) take its words.
+  var titleKey: String { "Person_Job_\(rawValue.prefix(1).uppercased())\(rawValue.dropFirst())" }
 }

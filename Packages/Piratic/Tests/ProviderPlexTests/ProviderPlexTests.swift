@@ -222,6 +222,42 @@ final class ProviderPlexTests: XCTestCase {
     XCTAssertTrue(queries.allSatisfy { $0.contains(URLQueryItem(name: "includeGuids", value: "1")) })
   }
 
+  func testWatchlistStateAndChanges() async throws {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [StubProtocol.self]
+    var list = PlexServerClient.Watchlist(accountToken: "secret")
+    list.discover.session = URLSession(configuration: configuration)
+    list.metadata.session = list.discover.session
+
+    StubProtocol.reset(answer: Data(#"{"MediaContainer":{"Metadata":[{"ratingKey":"5d77","type":"movie"}]}}"#.utf8))
+    let key = try await list.key(tmdbID: 603, isSeries: false)
+    XCTAssertEqual(key, "5d77")
+    XCTAssertTrue(StubProtocol.requests[0].contains("type=1"))
+
+    StubProtocol.reset(answer: Data(#"{"MediaContainer":{"size":0}}"#.utf8))
+    let missing = try await list.key(tmdbID: 1, isSeries: true)
+    XCTAssertNil(missing)
+
+    StubProtocol.reset(answer: Data(#"{"MediaContainer":{"UserState":{"ratingKey":"5d77","watchlistedAt":1700000000}}}"#.utf8))
+    var isListed = try await list.contains("5d77")
+    XCTAssertTrue(isListed)
+    StubProtocol.reset(answer: Data(#"{"MediaContainer":{"UserState":[{"ratingKey":"5d77"}]}}"#.utf8))
+    isListed = try await list.contains("5d77")
+    XCTAssertFalse(isListed)
+    // No state in the answer: the list is read.
+    StubProtocol.reset(answer: Data(#"{"MediaContainer":{"totalSize":1,"Metadata":[{"ratingKey":"5d77","title":"Film","type":"movie"}]}}"#.utf8))
+    isListed = try await list.contains("5d77")
+    XCTAssertTrue(isListed)
+
+    StubProtocol.reset(answer: Data())
+    try await list.set("5d77", true)
+    try await list.set("5d77", false)
+    XCTAssertEqual(StubProtocol.requests, [
+      "https://discover.provider.plex.tv/actions/addToWatchlist?ratingKey=5d77",
+      "https://discover.provider.plex.tv/actions/removeFromWatchlist?ratingKey=5d77",
+    ])
+  }
+
   func testPlexMarks() {
     let marks = PlexServerClient.skipMarks(in: ["Marker": [
       ["type": "intro", "startTimeOffset": 1000, "endTimeOffset": 61_000],
@@ -229,6 +265,26 @@ final class ProviderPlexTests: XCTestCase {
       ["type": "credits", "startTimeOffset": 7_000_000, "endTimeOffset": 7_100_000],
     ]])
     XCTAssertEqual(marks, [.init(kind: .intro, start: 1, end: 61), .init(kind: .credits, start: 7000, end: 7100)])
+  }
+
+  /// The first connections hang: the file is asked about again, a write never is.
+  func testASilentServerIsAskedAboutTheFileAgain() async throws {
+    StubProtocol.reset(answer: Data(#"{"MediaContainer":{"Metadata":[{"Media":[{"width":1920,"Part":[{"id":1,"key":"/a.mp4"}]}]}]}}"#.utf8), silent: 2)
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [StubProtocol.self]
+    var plex = plex
+    plex.session = URLSession(configuration: configuration)
+    let copies = try await plex.copies(of: "48")
+    XCTAssertEqual(copies.map(\.width), [1920])
+    XCTAssertEqual(StubProtocol.requests.count, 3)
+    XCTAssertEqual(PlexServerClient.fileWaits.reduce(0, +), 20)
+
+    StubProtocol.reset(answer: Data(), silent: 1)
+    do {
+      try await plex.send("library/parts/1", method: "PUT")
+      XCTFail("answered")
+    } catch { XCTAssertEqual((error as? URLError)?.code, .timedOut) }
+    XCTAssertEqual(StubProtocol.requests.count, 1)
   }
 
   // MARK: The plugin
@@ -256,11 +312,14 @@ final class ProviderPlexTests: XCTestCase {
 private final class StubProtocol: URLProtocol {
   nonisolated(unsafe) static var answer: Data?
   nonisolated(unsafe) static var requests: [String] = []
+  nonisolated(unsafe) private static var silent = 0
   private static let lock = NSLock()
 
-  static func reset(answer: Data?) {
+  /// `silent`: how many of the first requests time out.
+  static func reset(answer: Data?, silent: Int = 0) {
     lock.withLock {
       self.answer = answer
+      self.silent = silent
       requests = []
     }
   }
@@ -269,9 +328,13 @@ private final class StubProtocol: URLProtocol {
   override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
   override func startLoading() {
-    let answer = Self.lock.withLock { () -> Data? in
+    let (answer, isSilent) = Self.lock.withLock { () -> (Data?, Bool) in
       Self.requests.append(request.url?.absoluteString ?? "")
-      return Self.answer
+      return (Self.answer, Self.requests.count <= Self.silent)
+    }
+    if isSilent {
+      client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
+      return
     }
     guard let answer, let url = request.url else {
       client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))

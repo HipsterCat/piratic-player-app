@@ -164,7 +164,10 @@ final class HomeFeed {
     } else if entries == nil {
       // The ready collections come last in the feed, so nothing waits long for them: late
       // ones join what is still to be shown.
-      let asking = Task { await lookup.listSections()?.flatMap(\.lists) ?? [] }
+      let asking = Task {
+        (await lookup.listSections()?.flatMap(\.lists) ?? [])
+          .filter { !(AnimeVisibility.isHidden && AnimeVisibility.namesAnime($0.title)) }
+      }
       let collections = await Self.inTime { await asking.value }
       guard current == generation, !Task.isCancelled else { return false }
       entries = HomeFeedEntry.feed(collections: collections ?? [], taken: taken).filter { admits($0) }
@@ -251,9 +254,11 @@ final class HomeFeed {
   }
 
   /// «Digital releases only»: nothing that cinemas show now or that is still to come.
+  /// «Hide anime»: no row made of it.
   private func admits(_ entry: HomeFeedEntry) -> Bool {
-    guard digitalOnly, case .list(let list) = entry.kind else { return true }
-    return !list.coming && !list.isInCinemas
+    guard case .list(let list) = entry.kind else { return true }
+    if AnimeVisibility.isHidden, AnimeVisibility.isAnimeList(list.path) || AnimeVisibility.namesAnime(list.titleKey) { return false }
+    return !digitalOnly || (!list.coming && !list.isInCinemas)
   }
 
   /// A row that is not a list, with what is kept for it once the page takes it.
@@ -303,6 +308,7 @@ final class HomeFeed {
       return PlacesRow(kind: entry.kind, row: row, capsules: capsules)
     case .kinopub:
       let cards = isGuest ? [] : store.cards(.homeSection(HomeMix.novelties.kinopubSection))
+        .filter { !(AnimeVisibility.isHidden && AnimeVisibility.isAnime($0)) }
       guard cards.count >= Self.fewestCards else { return nil }
       return PlacesRow(kind: entry.kind, row: Self.row(of: .kinopub, id: entry.id, cards: cards))
     case .calendar:
@@ -387,7 +393,7 @@ final class HomeFeed {
 
   /// Every service there is, ticked in the menu or not: the row is for looking into them.
   private var services: [Service] {
-    ServicePage.allCases.map { Service(page: $0, needsConnecting: $0 == .kinopub && !isSignedIn) }
+    ServicePage.allCases.filter { !(AnimeVisibility.isHidden && $0.isOfAnime) }.map { Service(page: $0, needsConnecting: $0 == .kinopub && !isSignedIn) }
   }
 
   private func studios(_ ids: [Int], lookup: CatalogTitlesClient) async -> [CatalogHub] {
@@ -463,7 +469,8 @@ final class HomeFeed {
       guard let index = rows.firstIndex(where: { $0.id == list.id }) else { return }
       let row = rows[index]
       let seen = Set(row.cards.map(\.id))
-      let shown = HomeCatalog.guestShown(page.titles, coming: false, digitalOnly: digitalOnly)
+      let shown = HomeCatalog.guestShown(page.titles, coming: false, digitalOnly: digitalOnly,
+                                         hidesAnime: AnimeVisibility.hides(inList: list.path))
       let fresh = HomeCatalog.listEntries(shown, images: metadata.images, isGuest: isGuest)
         .filter { !seen.contains($0.card.id) }
       guard !fresh.isEmpty else { continue }

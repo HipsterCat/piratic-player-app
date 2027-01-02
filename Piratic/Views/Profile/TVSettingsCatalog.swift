@@ -12,6 +12,7 @@
 //
 
 #if os(tvOS)
+import Combine
 import Integrations
 import ProviderAddon
 import SwiftUI
@@ -20,6 +21,7 @@ import KinoPubBackend
 import PiraticMedia
 import PiraticKit
 import PiraticUI
+import PiraticLogging
 import PiraticMetadata
 
 @MainActor
@@ -77,6 +79,7 @@ final class TVSettingsCatalog {
   private var watchProviders: [String: [WatchProvider]] = [:]
   private let whereToWatch = BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:))
     .map { WhereToWatchClient(configuration: MetadataConfiguration(proxyBaseURL: $0)) }
+  private var encryptedDNSObserver: AnyCancellable?
   /// «Чувствительные сцены» › topics, once asked (`/v1/dtdd/topics`).
   private var contentTopics: [ContentTopic]?
   private let contentTopicsClient = BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:))
@@ -447,22 +450,25 @@ final class TVSettingsCatalog {
   }
 
   /// The app's square mark for a source (`SourceProvider.markName`), or its symbol on a
-  /// tile when there is none (Lampac), with the system's app-icon rounding.
+  /// tile when there is none, with the system’s app-icon rounding.
   private static func sourceMark(_ provider: SourceProvider, side: CGFloat) -> UIImage? {
-    let mark = provider.squareMarkName.flatMap(ProviderMark.uiImage(named:))
+    let asset = provider.squareMarkName
+    let mark = asset.flatMap(ProviderMark.uiImage(named:))
     let size = CGSize(width: side, height: side)
     return UIGraphicsImageRenderer(size: size).image { _ in
       let rect = CGRect(origin: .zero, size: size)
       UIBezierPath(roundedRect: rect, cornerRadius: side * 0.22).addClip()
       if let mark {
+        if asset.map(WatchServiceMark.isAppArtwork) == true {
+          mark.draw(in: rect)
+          return
+        }
         // Aspect-fit on white: the marks are drawn for a light plate. Kinopub's mark is a
         // dark disc with a grey rim: its plate is the disc's own black and the rim is
-        // clipped off, or the rounded square shows white corners and a ring. Plex's is a
-        // dark rounded square of its own: the plate takes its colour (#282A2D).
+        // clipped off, or the rounded square shows white corners and a ring.
         let isDisc = provider == .kinopub
         let plate: UIColor = switch provider {
         case .kinopub: UIColor(white: 0.07, alpha: 1)
-        case .plex: UIColor(red: 0x28 / 255, green: 0x2A / 255, blue: 0x2D / 255, alpha: 1)
         default: .white
         }
         plate.setFill()
@@ -474,7 +480,7 @@ final class TVSettingsCatalog {
         let fit = mark.renderingMode == .alwaysTemplate ? side * 0.66 : side
         let scale = min(fit / mark.size.width, fit / mark.size.height)
         let fitted = CGSize(width: mark.size.width * scale, height: mark.size.height * scale)
-        // It also drew in the label colour: white on the white plate (Jellyfin).
+        // Template marks need dark ink against the white plate.
         let drawn = mark.renderingMode == .alwaysTemplate
           ? mark.withTintColor(.black, renderingMode: .alwaysOriginal) : mark
         drawn.draw(in: CGRect(x: (side - fitted.width) / 2, y: (side - fitted.height) / 2,
@@ -565,26 +571,41 @@ final class TVSettingsCatalog {
                }
              },
              trailingValue: personalMirror.isChecking ? "…" : snapshot.personal?.label),
+      TSKRow(title: "EncryptedDNS_Title".localized,
+             description: EncryptedDNSText.footer(EncryptedDNS.shared.active),
+             kind: .toggle(key: "encryptedDNS")),
     ]))
     return sections
   }
 
   /// The button first: it takes focus, and its description says what the test found.
   private func connectionTestSection() -> TSKSection {
-    let run = TSKRow(title: "ConnectionTest_Run".localized, description: connectionTest.note,
+    let settings = isSignedIn() && device.isReady ? device.settings : nil
+    let note = connectionTest.note(settings)
+    let run = TSKRow(title: "ConnectionTest_Run".localized, description: note,
                      kind: .action(pushes: false) { [unowned self] in
                        Task {
                          await self.connectionTest.run(isSignedIn: self.isSignedIn(),
-                                                       content: AppContext.shared.contentService) {
+                                                       content: AppContext.shared.contentService,
+                                                       settings: settings) {
                            self.host.reloadPages()
                          }
                        }
                      })
-    return TSKSection(title: "ConnectionTest_Title".localized, rows: [run] + ConnectionTestModel.Part.allCases.map { part in
+    var rows = [run]
+    rows += ConnectionTestModel.Part.allCases.map { part in
       TSKRow(title: part.titleKey.localized,
-             description: [connectionTest.host(part), connectionTest.note].compactMap { $0 }.joined(separator: "\n\n"),
+             description: [connectionTest.host(part), note].compactMap { $0 }.joined(separator: "\n\n"),
              kind: .info(value: connectionTest.value(part) ?? (connectionTest.isRunning ? "…" : "")))
-    })
+    }
+    if let option = connectionTest.serverToChoose(settings) {
+      rows.append(TSKRow(title: ConnectionTestModel.chooseTitle(option), description: note,
+                         kind: .action(pushes: false) { [unowned self] in
+                           self.connectionTest.choose(option.id, save: { self.chooseServer($0) })
+                           self.host.reloadPages()
+                         }))
+    }
+    return TSKSection(title: "ConnectionTest_Title".localized, rows: rows)
   }
 
   /// The address, typed here or from the iPhone's keyboard. One that does not answer brings
@@ -874,6 +895,16 @@ final class TVSettingsCatalog {
           self.host.reloadPages()
         },
         previewSymbol: "rectangle.stack"
+      ),
+      TSKRow(
+        title: "Settings_Sections_HideAnime".localized,
+        description: "Settings_Sections_HideAnimeFooter".localized,
+        kind: .action(pushes: false) { [unowned self] in
+          AnimeVisibility.set(!AnimeVisibility.isHidden)
+          self.host.reloadPages()
+        },
+        previewSymbol: "eye.slash",
+        trailingValue: AnimeVisibility.isHidden ? "Вкл" : "Выкл"
       ),
     ]
 
@@ -1936,15 +1967,25 @@ final class TVSettingsCatalog {
   private func integrationPreview(_ integration: Integration, description: String?) -> UIViewController {
     let side: CGFloat = 240
     var plate: UIView?
-    if let logo = integration.icon.mark.flatMap(ProviderMark.uiImage(named:)) {
-      let image = UIImageView(image: logo)
-      image.contentMode = .scaleAspectFit
-      image.translatesAutoresizingMaskIntoConstraints = false
-      NSLayoutConstraint.activate([
-        image.widthAnchor.constraint(equalToConstant: side),
-        image.heightAnchor.constraint(equalToConstant: side),
-      ])
-      plate = image
+    if let mark = integration.icon.mark {
+      let artwork = ProviderMark.integrationArtwork(named: mark)
+      if let logo = ProviderMark.uiImage(named: artwork) {
+        let image = UIImageView(image: logo)
+        image.contentMode = .scaleAspectFit
+        image.translatesAutoresizingMaskIntoConstraints = false
+        let isWide = WatchServiceMark.isWideAppArtwork(artwork)
+        let height = isWide ? side * logo.size.height / logo.size.width : side
+        if isWide {
+          image.layer.cornerCurve = .continuous
+          image.layer.cornerRadius = height * 0.14
+          image.clipsToBounds = true
+        }
+        NSLayoutConstraint.activate([
+          image.widthAnchor.constraint(equalToConstant: side),
+          image.heightAnchor.constraint(equalToConstant: height),
+        ])
+        plate = image
+      }
     }
     return TSKPreview.make(contentView: plate, description: TSKPreview.description(description))
       ?? UIViewController()
@@ -3237,6 +3278,8 @@ final class TVSettingsCatalog {
                        self.host.reloadPages()
                      })
     }
+    store.bindBool("encryptedDNS", get: { EncryptedDNS.isOn() },
+                   set: { isOn in Task { await EncryptedDNS.shared.setOn(isOn) } })
     for kind in KeepAfterSignOut.allCases {
       store.bindBool(kind.settingsKey, get: { kind.isOn() }, set: { kind.set($0) })
     }
@@ -3355,6 +3398,9 @@ final class TVSettingsCatalog {
       }
     }
     watchCloudSyncStatus()
+    // The row says which server is in use, and comes to it a moment after the switch.
+    encryptedDNSObserver = NotificationCenter.default.publisher(for: EncryptedDNS.didChangeNotification)
+      .sink { [weak self] _ in MainActor.assumeIsolated { self?.host.reloadPages() } }
   }
 
   /// The iCloud row's description is read when the page is built; a sync that finishes
@@ -3389,11 +3435,18 @@ final class TVSettingsCatalog {
     host.store.bind(key, get: { [unowned self] in NSNumber(value: self.device.settings[keyPath: keyPath]) },
                     set: { [unowned self] value in
                       guard let id = (value as? NSNumber)?.intValue else { return }
-                      // A server picked by hand is the viewer's, not `ServerLocationAuto`'s.
-                      if keyPath == \DeviceSettings.serverLocation { ServerLocationAuto.isOn = false }
+                      if keyPath == \DeviceSettings.serverLocation { return self.chooseServer(id) }
                       self.device.settings[keyPath: keyPath] = id
                       self.saveDevice()
                     })
+  }
+
+  /// A server picked by hand is the viewer's, not `ServerLocationAuto`'s.
+  private func chooseServer(_ id: Int) {
+    ServerLocationAuto.isOn = false
+    device.settings.serverLocation = id
+    host.reloadPages()
+    saveDevice()
   }
 
   private func saveDevice() {

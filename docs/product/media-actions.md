@@ -83,6 +83,14 @@ its main action and the known follow state. The episode name fills in when its d
 - Nothing left to mark: the checkmark leaves the row, and «…» has «Убрать просмотр» (a series
   loses the mark on every episode). Focus goes with it to «…», never to Play.
 
+### «Отметить просмотр ›» in «…» and card menus (Sasha, 2027-01-01)
+- No row that would mark the same episodes as another (`MediaItem.widerWatchedMarks`): an only season
+  has no row, «Все серии до» is there only with unwatched episodes before this one. Nine episodes of one
+  season, opened on the first: «Только эта серия» · «Весь сериал». With one thing to mark there is no
+  submenu. A card knows only its number of seasons, so it drops the only season's row.
+- «…» on a page just opened lists everything known by then. «Оценить» of a series and «Отметить
+  просмотр» need the details and stand grey in their places until those come.
+
 ### Series · awaiting next episode (promote Follow)
 When the series is **ongoing**, **everything watched**, and the **next episode of the
 last season on kino.pub has a date** on TMDB — ahead (any distance) or already aired and
@@ -126,9 +134,14 @@ row instead: `(download)` · `[Смотреть]` · `(bookmark)`; there a downl
 Tap idle download = start current title/episode.  
 **Long-press** on series download: whole season · all unwatched in season · all episodes.
 
+**In menus** (cards, episodes, seasons, the row in «Загружено») «Скачать» goes while the very thing it
+would download is queued, on its way, paused or on the device (Sasha, 2027-01-01). One that failed
+keeps it, except in «Загружено», where «Повторить загрузку» stands for it. A series' card that names
+no episode always has it: it opens the list of all episodes.
+
 ## Interactions (prd)
 
-- **Mark Watched:** tap = mark current episode/film. **Long-press** (series): current episode · whole season · all unwatched in season · all episodes.
+- **Mark Watched:** tap = mark current episode/film. **Long-press** (series): see «Отметить просмотр ›» above.
 - **Bookmark:** multi-select folders, names alone with a checkmark, then a divider and **New Folder** (plus in a
   circle); no heading, no folder symbols; on Apple TV the menu stays open. In «…» and card menus the row is
   **Save to Folder… / Сохранить в папку…** with the bookmark symbol. One list everywhere: `BookmarkFolderMenu`

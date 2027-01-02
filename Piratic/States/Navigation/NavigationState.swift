@@ -247,6 +247,12 @@ final class NavigationState {
        let keyPath = Self.routes(for: selectedTab) {
       self[keyPath: keyPath] = [.collection(Collection(id: id, title: ""))]
     }
+    // `service:<id>` — a service's page pushed, as from its card on Home.
+    if let route = UserDefaults.standard.string(forKey: "PIRATICInitialRoute"),
+       route.hasPrefix("service:"), let service = ServicePage(rawValue: String(route.dropFirst("service:".count))),
+       let keyPath = Self.routes(for: selectedTab) {
+      self[keyPath: keyPath] = [.homePlace(.service(service))]
+    }
     if UserDefaults.standard.string(forKey: "PIRATICInitialRoute") == "history" {
       libraryRoutes = [.history]
     }

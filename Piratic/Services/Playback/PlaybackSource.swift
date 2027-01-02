@@ -24,6 +24,9 @@ protocol PlaybackSource: Sendable {
   /// Found by the title's name in a live search, not by an id: «Где смотреть» always has a
   /// row for it, apart from the services that play here.
   var isFoundByName: Bool { get }
+  /// What it names of a title are files it has, matched by the title's ids: true even of a
+  /// title not out yet.
+  var listsOwnFiles: Bool { get }
   /// False where this build lacks what it takes to play it: it only opens the service's app.
   var playsInThisBuild: Bool { get }
 
@@ -128,6 +131,7 @@ enum SourceDownloadOutcome {
 extension PlaybackSource {
   var tier: Int { SourceOrder.rest }
   var isFoundByName: Bool { false }
+  var listsOwnFiles: Bool { false }
   var playsInThisBuild: Bool { true }
   var isNamedWhileAsked: Bool { false }
   var playFailedText: String { String(format: String(localized: "SourceUnavailable_NoVideo"), name) }
@@ -187,7 +191,7 @@ extension PlaybackSource {
 /// Every source there is. The plugins added by a link and the ones behind the viewer's Lampac
 /// server are known by their ids alone.
 enum PlaybackSources {
-  static let servers: [any PlaybackSource] = MediaServerPlugins.all.map { ServerPlaybackSource(id: $0.id.rawValue) }
+  static let servers: [any PlaybackSource] = MediaServerPlugins.all.map { ServerPlaybackSource(source: .init(service: $0.id.rawValue)) }
 
   /// In the order their downloads are listed.
   static let services: [any PlaybackSource] = [
@@ -198,6 +202,7 @@ enum PlaybackSources {
 
   static func of(_ id: String) -> any PlaybackSource {
     if let source = byID[id] { return source }
+    if let server = ServerSourceID(id) { return ServerPlaybackSource(source: server) }
     return AddonPlaybackSource(id: id) ?? LampacPlaybackSource(id: id)
   }
 

@@ -323,7 +323,7 @@ final class TVPageRatingCell: TVPageInfoCardCell {
   func configure(_ rating: TVPageInfoCard.Rating) {
     body.configure(rating)
     accessibilityIdentifier = "piratic.rating.\(rating.id)"
-    accessibilityLabel = [rating.title, rating.value, rating.caption].compactMap { $0 }.joined(separator: ", ")
+    accessibilityLabel = [rating.title, rating.value.map { $0 + (rating.source?.unusualScale ?? "") }, rating.caption].compactMap { $0 }.joined(separator: ", ")
   }
 
   override func prepareForReuse() {
@@ -349,6 +349,9 @@ final class TVPageRatingContent: TVPageCardContent {
   private let cornerMark = TVPageCornerMark()
   private var thumbs: TVPageInfoCard.Rating.Thumbs?
   private var hasValue = true
+  private var value: String?
+  /// «/5» after Letterboxd's number.
+  private var scale: String?
   private var hidesNumber = false
   private var faint = false
   private var looksFocused = false
@@ -428,6 +431,8 @@ final class TVPageRatingContent: TVPageCardContent {
     nameLabel.text = rating.title
     nameLabel.isHidden = mark != nil
     hasValue = rating.value != nil
+    value = rating.value
+    scale = rating.value == nil ? nil : rating.source?.unusualScale
     faint = rating.faint
     hidesNumber = rating.hidesNumber
     valueLabel.isHidden = hidesNumber
@@ -512,7 +517,13 @@ final class TVPageRatingContent: TVPageCardContent {
   override func applyFocusLook(_ focused: Bool) {
     self.looksFocused = focused
     nameLabel.textColor = Self.ink(focused: focused)
-    valueLabel.textColor = (hasValue && !faint) ? Self.ink(focused: focused) : Self.secondaryInk(focused: focused)
+    let valueInk = (hasValue && !faint) ? Self.ink(focused: focused) : Self.secondaryInk(focused: focused)
+    valueLabel.textColor = valueInk
+    // `textColor` paints the whole label, so the scale's own ink goes on after it.
+    if let value, let scale, !hidesNumber {
+      valueLabel.attributedText = ScoreValueTypography.nsAttributed(
+        value, scale: scale, font: Self.valueFont, color: valueInk, scaleColor: Self.secondaryInk(focused: focused))
+    }
     captionLabel.textColor = Self.secondaryInk(focused: focused)
     thumbsLabel.textColor = Self.secondaryInk(focused: focused)
     renderThumbs()
@@ -1095,6 +1106,7 @@ final class TVPageTrackContent: TVPageCardContent {
   private var hasArtwork = false
   /// The mark sits small on a black square (`Track.artworkMarkOnBlack`).
   private var markOnBlack = false
+  private var wideArtworkAspect: CGFloat?
 
   static let titleFont = TVPageFonts.font(.body, weight: .regular)
   static let subtitleFont = TVPageFonts.font(.caption1, weight: .regular)
@@ -1152,11 +1164,15 @@ final class TVPageTrackContent: TVPageCardContent {
     artTile.isHidden = !hasArtwork
     artInitial.text = track.artworkInitial
     markOnBlack = false
+    wideArtworkAspect = nil
     if let name = track.artworkMark, let mark = UIImage(named: name, in: .module, compatibleWith: nil) {
       artTask?.cancel()
       artTask = nil
       artURL = nil
       markOnBlack = track.artworkMarkOnBlack
+      if WatchServiceMark.isWideAppArtwork(name), mark.size.height > 0 {
+        wideArtworkAspect = mark.size.width / mark.size.height
+      }
       showArtwork(mark)
     } else {
       // A reused cell that showed a mark must not keep it for a track with no logo URL.
@@ -1264,13 +1280,15 @@ final class TVPageTrackContent: TVPageCardContent {
     let textX: CGFloat
     if hasArtwork {
       let side = Self.artSide
-      artTile.frame = CGRect(x: pad, y: (bounds.height - side) / 2, width: side, height: side)
-      artTile.layer.cornerRadius = side * 0.22
+      let width = wideArtworkAspect == nil ? side : side * 1.35
+      let height = wideArtworkAspect.map { min(side, width / $0) } ?? side
+      artTile.frame = CGRect(x: pad, y: (bounds.height - height) / 2, width: width, height: height)
+      artTile.layer.cornerRadius = height * (wideArtworkAspect == nil ? 0.22 : 0.14)
       artInitial.frame = artTile.bounds
       artView.frame = markOnBlack
         ? artTile.bounds.insetBy(dx: side * Self.markInset, dy: side * Self.markInset)
         : artTile.bounds
-      textX = pad + side + Self.numberGap * 2
+      textX = pad + width + Self.numberGap * 2
     } else {
       let numberWidth = ceil(numberLabel.sizeThatFits(CGSize(width: bounds.width, height: pitch)).width)
       numberLabel.frame = CGRect(x: pad, y: pad, width: numberWidth, height: pitch)

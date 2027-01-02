@@ -1,0 +1,6 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "ru": ["Отметили сезон просмотренным — число серий в «Подписках» сразу уменьшается на весь сезон"],
+  "en": ["Mark a season as watched, and Following's episode count drops by the whole season at once"]
+}

@@ -82,6 +82,65 @@ final class HomeCatalogListsTests: XCTestCase {
     XCTAssertEqual(shown("tv/popular"), [76_479])
   }
 
+  // MARK: «Скрыть аниме»
+
+  private func animated(_ id: Int, language: String) -> CatalogTitlesClient.ListTitle {
+    var title = CatalogTitlesClient.ListTitle(tmdbID: id, isSeries: true, title: "\(id)", originalTitle: nil, year: 2020,
+                                              posterPath: nil, voteAverage: nil, voteCount: nil, overview: nil)
+    title.releaseDay = "2020-01-01"
+    title.tmdbGenreIDs = [16]
+    title.originalLanguage = language
+    return title
+  }
+
+  func testHiddenAnimeLeavesListsButNotFranchisesOrAnimeCharts() {
+    let titles = [animated(1, language: "ja"), animated(2, language: "en")]
+    XCTAssertEqual(HomeCatalog.guestShown(titles, coming: false, hidesAnime: true, today: now).map(\.tmdbID), [2])
+    XCTAssertEqual(HomeCatalog.guestShown(titles, coming: false, hidesAnime: false, today: now).map(\.tmdbID), [1, 2])
+    XCTAssertEqual(HomeCatalog.openedListShown(titles, path: "v1/lists/franchise/tv-1", digitalOnly: false,
+                                               hidesAnime: true, today: now).count, 2)
+    for list in HomeCatalog.guestLists(contentType: nil, kind: .anime, now: now) + ServicePage.shikimori.lists + ServicePage.myAnimeList.lists {
+      XCTAssertTrue(AnimeVisibility.isAnimeList(list.path), list.path)
+    }
+    for list in HomeCatalog.guestLists(contentType: nil, kind: .cartoons, now: now) {
+      XCTAssertFalse(AnimeVisibility.isAnimeList(list.path), list.path)
+    }
+  }
+
+  func testAStudioOfAnimeIsAboutItAGenreIsNot() {
+    let page = [animated(1, language: "ja"), animated(2, language: "ja"), animated(3, language: "en")]
+    XCTAssertTrue(AnimeVisibility.isAboutAnime("discover/movie?with_companies=10342", firstPage: page))
+    XCTAssertFalse(AnimeVisibility.isAboutAnime("discover/tv?with_genres=16", firstPage: page))
+    XCTAssertFalse(AnimeVisibility.isAboutAnime("v1/lists/trakt/12", firstPage: []))
+  }
+
+  func testAFilterThatAsksForAnimeIsObeyed() {
+    var filter = LibraryFilter(sort: .views)
+    XCTAssertFalse(AnimeVisibility.asksForAnime(filter))
+    filter.genreIDs = [25]
+    XCTAssertTrue(AnimeVisibility.asksForAnime(filter))
+    filter = LibraryFilter(sort: .views)
+    filter.kinds = [.anime]
+    XCTAssertTrue(AnimeVisibility.asksForAnime(filter))
+  }
+
+  /// A page of nothing but anime adds no card, and a grid asks on only from a new one.
+  func testAnAllAnimePageIsReadPast() async throws {
+    func item(_ id: Int, anime: Bool) -> MediaItem {
+      title(.serial, year: 2020, created: 0, id: id, genres: anime ? [TypeClass(id: 25, title: "Аниме")] : [])
+    }
+    let pages = [1: [item(1, anime: true), item(2, anime: true)], 2: [item(3, anime: true), item(4, anime: false)], 3: [item(5, anime: false)]]
+    func read(_ page: Int) -> PaginatedData<MediaItem> {
+      PaginatedData(items: pages[page] ?? [], pagination: Pagination(total: 3, current: page, perpage: 2))
+    }
+    let hidden = try await AnimeVisibility.firstShown(from: 1, hides: true) { read($0) }
+    XCTAssertEqual(hidden.data.items.map(\.id), [4])
+    XCTAssertEqual(hidden.data.pagination.current, 2, "the next page is the third")
+    XCTAssertEqual(hidden.hidden, 3)
+    let all = try await AnimeVisibility.firstShown(from: 1, hides: false) { read($0) }
+    XCTAssertEqual(all.data.items.map(\.id), [1, 2])
+  }
+
   func testListsAreTakenInTurnsEachIdOnce() {
     XCTAssertEqual(HomeCatalog.inTurns([[1, 2, 3], [2, 4]]), [1, 2, 4, 3])
     XCTAssertEqual(HomeCatalog.inTurns([]), [])
@@ -133,9 +192,9 @@ final class HomeCatalogListsTests: XCTestCase {
     XCTAssertFalse(HomeCatalog.isBannerOutdated(drawnFrom: nil, latest: now))
   }
 
-  private func title(_ type: MediaType, year: Int, created: Int, updated: Int = 0) -> MediaItem {
-    MediaItem(id: 1, type: type.rawValue, subtype: "", title: "T", year: year, cast: "", director: "",
-              genres: [], countries: [], voice: nil, duration: KinoPubBackend.Duration(average: 0, total: 0), langs: 0, quality: 0,
+  private func title(_ type: MediaType, year: Int, created: Int, updated: Int = 0, id: Int = 1, genres: [TypeClass] = []) -> MediaItem {
+    MediaItem(id: id, type: type.rawValue, subtype: "", title: "T", year: year, cast: "", director: "",
+              genres: genres, countries: [], voice: nil, duration: KinoPubBackend.Duration(average: 0, total: 0), langs: 0, quality: 0,
               plot: "", imdb: 1, imdbRating: nil, imdbVotes: nil, kinopoisk: nil, kinopoiskRating: nil,
               kinopoiskVotes: nil, rating: 0, ratingVotes: 0, ratingPercentage: 0, views: 0, comments: 0,
               posters: Posters(small: "", medium: "", big: "", wide: ""), trailer: nil, finished: false,
@@ -385,6 +444,26 @@ final class HomeCatalogListsTests: XCTestCase {
     XCTAssertEqual(services.compactMap(\.service), ServicePage.allCases)
     XCTAssertTrue(services.allSatisfy { SidebarPlace.place(for: $0.tab) == $0 })
     XCTAssertFalse(SidebarPlace.kinopub.worksWithoutSource)
+    XCTAssertTrue(SidebarPlace.subscriptions.worksWithoutSource)
+    XCTAssertTrue(SidebarPlace.unfinished.worksWithoutSource)
     XCTAssertFalse(SidebarPlace.trakt.defaultVisible)
   }
+
+#if os(tvOS)
+  /// The screen saver shows titles once each, the banner's and the unfinished ones first, and
+  /// never a collection, a channel, a trailer or a card with no title behind it.
+  func testScreenSaverTakesTitlesOnce() {
+    func card(_ id: Int, opensCollection: Bool = false) -> MediaCard {
+      MediaCard(id: id, posterURL: "", title: "\(id)", opensCollection: opensCollection)
+    }
+    let cards = HomeCatalog.screenSaverCards(
+      banner: [card(1), card(2)],
+      rows: [MediaRow(id: "shelf", title: "", cards: [card(2), card(20), card(21), card(22)]),
+             MediaRow(id: HomeCatalog.continueWatchingRowID, title: "", cards: [card(10), card(1)]),
+             MediaRow(id: HomeCatalog.trailersRowID, title: "", cards: [card(30)]),
+             MediaRow(id: HomeCatalog.collectionsRowID, title: "", cards: [card(40, opensCollection: true)]),
+             MediaRow(id: "other", title: "", cards: [card(0), card(41, opensCollection: true), card(50)])])
+    XCTAssertEqual(cards.map(\.itemID), [1, 2, 10, 20, 21, 50])
+  }
+#endif
 }

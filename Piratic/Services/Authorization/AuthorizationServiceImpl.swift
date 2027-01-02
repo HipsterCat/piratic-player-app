@@ -172,6 +172,8 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
     // The device record belonged to the account we just left — the next activation has
     // to register its identity and streaming profile from scratch.
     DeviceProfileRegistry.reset()
+    // While the lists are still here: the sign-out below empties them.
+    KinoPubKeptLibrary.shared.noteLeaving()
     // Intentional sign-out drops personal data immediately. A ban / refused grant only
     // clears credentials here so the same person can re-auth without losing bookmarks
     // and continue-watching; a *different* account triggers `clearPersonalSessionData`
@@ -221,6 +223,7 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
     TitlePageFactsStore.shared.clear()
     TitlePageMemory.shared.clear()
     AppContext.shared.libraryState.clear()
+    DownloadWatched.accountItems = [:]
     if !(signedOut && KeepAfterSignOut.history.isOn()) {
       AppContext.shared.localProgressStore.clearAll()
     }

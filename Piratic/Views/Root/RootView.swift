@@ -52,6 +52,7 @@ struct RootView: View {
       .networkActivityOverlay(isEnabled: showsActivityOverlay)
 #if os(tvOS)
       .focusDebugOverlay(isEnabled: showsFocusOverlay)
+      .modifier(TVScreenSaverHost())
 #endif
       .task {
         // Detail and TV-channel fixtures own sign-in themselves. `check()` on a
@@ -162,6 +163,8 @@ struct RootView: View {
       }
     } else if DebugLaunch.detailFixture == "downloadsSettings" {
       NavigationStack { DownloadsSettingsPane().navigationTitle("Downloads") }
+    } else if DebugLaunch.detailFixture == "networkSettings" {
+      NavigationStack { NetworkSettingsPane().navigationTitle("Network") }
     } else if DetailFixture.isActive {
       DetailFixtureRoot()
     } else if FilterSheetFixture.page != nil {

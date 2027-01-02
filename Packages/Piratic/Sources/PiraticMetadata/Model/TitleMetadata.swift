@@ -570,10 +570,11 @@ extension StillImage {
     return [first] + others.filter { $0.url != first.url && $0.url != picture }
   }
 
-  /// The worker's name for a TMDB file: FNV-1a of the original's address, in base 36
-  /// (piratic-watch `shortHash`, title.js).
-  static func workerFileName(of url: URL) -> String {
-    let address = TMDBImageURL.cdnBase + "original/" + url.lastPathComponent
+  /// The worker's name for a picture's file: FNV-1a of its address (a TMDB file's original,
+  /// at whatever width and host it is asked here), in base 36 (piratic-watch `shortHash`, title.js).
+  public static func workerFileName(of url: URL) -> String {
+    let address = url.path.contains("/t/p/")
+      ? TMDBImageURL.cdnBase + "original/" + url.lastPathComponent : url.absoluteString
     let hash = address.utf16.reduce(UInt32(0x811c_9dc5)) { ($0 ^ UInt32($1)) &* 0x0100_0193 }
     return String(hash, radix: 36)
   }
@@ -1384,6 +1385,8 @@ public struct TitleMetadata: Sendable {
   public var lastAirDate: Date?
   /// Movie-only: the world premiere date the source knows.
   public var releaseDate: Date?
+  /// Movie-only: every release by country and kind, the earliest first (TMDB `release_dates`).
+  public var releases: [TitleRelease] = []
   public var ageRating: String?
   /// The source's own description of the title. kino.pub's plot outranks it
   /// (`MediaPrecedence`); it is what a title kino.pub never described falls back to.
@@ -1479,6 +1482,9 @@ public struct TitleMetadata: Sendable {
   /// `douban`…): they fill the form's rows nothing else knows.
   public var wikidataExternalIDs: [String: String] = [:]
   public var externalLinks: [ExternalLink] = []
+  /// A TV programme's host, director, channels and years from Wikidata, for the rows of
+  /// «Информация» nothing else fills.
+  public var programme: ProgrammeFacts?
   public var boxOfficeWorldwideUSD: Int?
   public var awardCounts: AwardCounts?
   public var myShowsStats: MyShowsStats?
@@ -1615,6 +1621,7 @@ public struct TitleMetadata: Sendable {
     if firstAirDate == nil { firstAirDate = other.firstAirDate }
     if lastAirDate == nil { lastAirDate = other.lastAirDate }
     if releaseDate == nil { releaseDate = other.releaseDate }
+    if releases.isEmpty { releases = other.releases }
     if ageRating == nil { ageRating = other.ageRating }
     if overview == nil { overview = other.overview }
     if overviewEnglish == nil { overviewEnglish = other.overviewEnglish }
@@ -1671,6 +1678,7 @@ public struct TitleMetadata: Sendable {
     for link in other.externalLinks where !externalLinks.contains(where: { $0.site == link.site }) {
       externalLinks.append(link)
     }
+    if programme == nil { programme = other.programme }
     if boxOfficeWorldwideUSD == nil { boxOfficeWorldwideUSD = other.boxOfficeWorldwideUSD }
     if awardCounts == nil { awardCounts = other.awardCounts }
     if myShowsStats == nil { myShowsStats = other.myShowsStats }

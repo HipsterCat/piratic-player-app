@@ -47,9 +47,9 @@ public struct CatalogMediaRow: View {
           line(people, limit: 1)
         }
 
-        // A filmography row: every part they had, one per line.
-        ForEach(creditLines, id: \.self) { credit in
-          line("• " + credit, limit: 2)
+        // A filmography row: every part they had, «В роли Rocky Balboa, сценарист, продюсер».
+        if let credit = card.creditLine ?? card.creditRole, !credit.isEmpty {
+          line(credit, limit: 3)
         }
       }
       .multilineTextAlignment(.leading)
@@ -126,12 +126,6 @@ public struct CatalogMediaRow: View {
     }
     return base.filteringPosterSources(imdb: settings.showIMDbRating,
                                        kinopoisk: settings.showKinopoiskRating)
-  }
-
-  private var creditLines: [String] {
-    if !card.creditLines.isEmpty { return card.creditLines }
-    if let role = card.creditRole, !role.isEmpty { return [role] }
-    return []
   }
 
   /// Same ladder as the poster grid (`coverURL` → kino.pub), every step of it, decoded at

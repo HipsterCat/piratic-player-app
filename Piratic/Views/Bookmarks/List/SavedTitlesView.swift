@@ -80,6 +80,7 @@ struct SavedTitlesView: View {
                                        : "Library_SavedTitlesEmpty".localized)
       } else {
         LoadingIndicatorView()
+          .pageStateScrollRoot()
       }
     }
     .platformNavigationTitle(LocalizedStringKey(source.titleKey))
@@ -104,6 +105,7 @@ struct SavedTitlesView: View {
     let retry: (() -> Void)? = listIDs.isEmpty ? nil : { Task { await load(input, force: true) } }
     return UnavailableView(title: LocalizedStringKey(source.titleKey), systemImage: source.systemImage,
                            message: message, retryTitle: retry == nil ? nil : "Retry", onRetry: retry, takesFocus: true)
+      .pageStateScrollRoot()
   }
 
   @MainActor private func load(_ requested: Input, force: Bool = false) async {

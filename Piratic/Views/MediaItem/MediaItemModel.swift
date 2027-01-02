@@ -37,6 +37,8 @@ final class WhereToWatchFeed {
   var filmixVoices: [FilmixVoice] = []
   /// The viewer's Plex and Jellyfin servers that have the title, as their offers.
   var servers: [WatchOffer] = []
+  /// Apple TV: what they have of the title, in words, by offer id.
+  var serverLines: [String: String] = [:]
   /// The voice picked on the popup's Filmix row, read once by the play that follows.
   var filmixPick: String?
   /// A concert: VK Видео's and Rutube's cards stay, as their search, when the live search
@@ -128,7 +130,7 @@ final class MediaItemModel: PlaybackTitle {
   func sourceChanged(_ source: PlaybackResolver.Source) {
     switch source {
     case .servers:
-      let offers = resolver.serverTitles.map { WatchOffer.server($0.source.kind) }
+      let offers = resolver.serverRows.map { WatchOffer.server($0) }
       if whereToWatchFeed.servers != offers { whereToWatchFeed.servers = offers }
     case .filmix:
       let voices = resolver.filmixRowFiles.map { FilmixVoice(name: $0.displayName, translation: $0.translation) }
@@ -1458,7 +1460,11 @@ final class MediaItemModel: PlaybackTitle {
   /// its Play opens TMDB instead (Sasha, 2026-11-30).
   private(set) var isUnreleased: Bool {
     get { hero.isUnreleased }
-    set { hero.isUnreleased = newValue }
+    set {
+      guard hero.isUnreleased != newValue else { return }
+      hero.isUnreleased = newValue
+      resolver.releaseChanged()
+    }
   }
 
   /// Its release day, as the opener or TMDB named it: the hero's date for one not out yet.
@@ -1466,6 +1472,11 @@ final class MediaItemModel: PlaybackTitle {
     get { hero.releaseDay }
     set { hero.releaseDay = newValue }
   }
+
+  /// Not out yet, but seen: a festival film has real scores months before the cinemas (The
+  /// Surgeon, 2027-01-01). IMDb takes no votes before a first showing, so its score, or
+  /// Kinopoisk's, is the sign; such a title shows its scores, not who waits for it.
+  var isRatedBeforeRelease: Bool { isUnreleased && ExternalTitle.isRated(externalMetadata, card: mediaItem) }
 
   /// In place of the year in the hero's facts, for a title not out yet: its day, its year,
   /// or «Скоро».
@@ -2013,6 +2024,7 @@ final class MediaItemModel: PlaybackTitle {
       subscribed: row.subscribed, ac3: row.ac3, bookmarks: row.bookmarks,
       seasons: row.seasons, videos: row.videos, tracklist: row.tracklist)
     item.otherCopies = row.otherCopies
+    item.plotExtras = row.plotExtras ?? card.plotExtras
     return item
   }
 
@@ -2350,7 +2362,9 @@ final class MediaItemModel: PlaybackTitle {
     guard let offers = watchOffers, !resolver.lampacOffers.isEmpty else { return watchOffers }
     return offers.map { offer in
       guard resolver.lampacOffers[offer.provider.id] != nil, offer.kinds.contains(.search) else { return offer }
-      return WatchOffer(provider: offer.provider, kinds: [.free], countries: offer.countries, url: offer.url)
+      var provider = offer.provider
+      provider.viaLampac = true
+      return WatchOffer(provider: provider, kinds: [.free], countries: offer.countries, url: offer.url)
     }
   }
 
@@ -2608,7 +2622,8 @@ final class MediaItemModel: PlaybackTitle {
     await MetadataCache.removeTitle(
       imdb: identity?.imdb,
       kinopoisk: mediaItem.kinopoisk,
-      tmdbID: externalMetadata.tmdbId
+      tmdbID: externalMetadata.tmdbId,
+      kinopub: mediaItemId
     )
     TitlePageFactsStore.shared.remove(id: mediaItemId)
     // The worker title's ids («Перейти в») are kept six hours by the catalogue client.
@@ -2676,10 +2691,11 @@ final class MediaItemModel: PlaybackTitle {
     if hero.externalMetadata.scoreStates != states { hero.externalMetadata.scoreStates = states }
   }
 
-  /// The pass is over: nobody is asked any more.
+  /// The pass is over: nobody is asked any more. A site still waited for never answered, so
+  /// its card says «Нет ответа», not «Оценок нет».
   private func stopAwaitingScores() {
     guard hero.externalMetadata.scoreStates.values.contains(.awaited) else { return }
-    hero.externalMetadata.scoreStates = hero.externalMetadata.scoreStates.filter { $0.value != .awaited }
+    hero.externalMetadata.scoreStates = hero.externalMetadata.scoreStates.mapValues { $0 == .awaited ? .unanswered : $0 }
   }
 
   /// A reload's partial step with what the page already showed under it, so scores and
@@ -2792,6 +2808,7 @@ final class MediaItemModel: PlaybackTitle {
     copy.episodeGridSettled = episodeGridSettled
     copy.sourceTrailers = sourceTrailers
     copy.heroEpisodeScores = heroEpisodeScores
+    copy.waiting = hero.waiting
     copy.videoCandidates = videoCandidates
     copy.videoChecked = videoChecked
     copy.videoAvailable = videoAvailable
@@ -2965,6 +2982,7 @@ final class MediaItemModel: PlaybackTitle {
     refreshingFrom = copy.metadata
     externalMetadataLoaded = true
     heroEpisodeScores = copy.heroEpisodeScores
+    hero.waiting = copy.waiting
     reopenedFromMemory = true
     wasReopened = !copy.metadata.externalRatings.isEmpty
     Logger.metadata.info("title reopened kinopub=\(self.mediaItemId) scores=\(copy.metadata.externalRatings.count) age=\(Int(now.timeIntervalSince(copy.keptAt))) s")
@@ -3187,8 +3205,11 @@ final class MediaItemModel: PlaybackTitle {
         if asking.imdb == nil, let linked = await metadataService.linkedIdentity(for: asking) {
           asking = linked
         }
-        guard asking.imdb != nil || asking.linkedTMDB != nil else {
-          Logger.metadata.info("TMDB skip kinopub=\(self.mediaItemId): no imdb id, nothing linked")
+        // A Kinopoisk id is enough: a Russian film with no IMDb or TMDB page was asked of
+        // nobody, and its Kinopoisk card said «Оценок нет» over 7.2 from 821 votes
+        // («Ну, Новый год, погоди!», Sasha 2027-01-01).
+        guard asking.canFindTMDB || (asking.kinopoisk ?? 0) > 0 else {
+          Logger.metadata.info("metadata skip kinopub=\(self.mediaItemId): no imdb or kinopoisk id, nothing linked")
           return
         }
         Logger.metadata.info(
@@ -3316,8 +3337,9 @@ final class MediaItemModel: PlaybackTitle {
 
   private func showEarlyMetadata(_ early: TitleMetadata, asking: MediaIdentity, generation: Int,
                                  drawnMilliseconds: Int) {
-    // Without TMDB the caller asks again by the worker's ids; nothing to draw yet.
-    guard generation == metadataLoadGeneration, early.tmdbId != nil else { return }
+    // Without TMDB the caller asks again by the worker's ids; nothing to draw yet. A title
+    // TMDB cannot be asked about is drawn from the others.
+    guard generation == metadataLoadGeneration, early.tmdbId != nil || !asking.canFindTMDB else { return }
     earlyDrawnMilliseconds = drawnMilliseconds
     var early = early
     identity = asking
@@ -3341,7 +3363,8 @@ final class MediaItemModel: PlaybackTitle {
   /// result redoes what the late sources changed.
   private func showProgressMetadata(_ progress: TitleMetadata, asking: MediaIdentity, generation: Int) {
     // Nothing drawn early (no TMDB yet): the caller may ask again by the worker's ids.
-    guard generation == metadataLoadGeneration, earlyMetadata != nil, progress.tmdbId != nil else { return }
+    guard generation == metadataLoadGeneration, earlyMetadata != nil,
+          progress.tmdbId != nil || !asking.canFindTMDB else { return }
     var progress = progress
     if (mediaItem.imdb ?? 0) <= 0 { progress.linkedIMDb = asking.imdb }
     externalMetadata = withConcertRatings(interim(progress))
@@ -3425,9 +3448,10 @@ final class MediaItemModel: PlaybackTitle {
     let original = identity.originalTitle.isEmpty ? nil : identity.originalTitle
     let year = identity.year > 0 ? identity.year : nil
     let runtime = identity.runtimeMinutes ?? externalMetadata.runtime
+    let noun = mediaItem.episodeNoun
     trackPageTask { [weak self] in
       let states = await OnlineSearch.states(series: identity.isSeries, title: title, original: original,
-                                             year: year, runtime: runtime)
+                                             year: year, runtime: runtime, noun: noun)
       guard let self, self.onlineSearchKey == key else { return }
       self.whereToWatchFeed.online = states
     }
@@ -3583,7 +3607,11 @@ final class MediaItemModel: PlaybackTitle {
       sourceTrailers = extra
       checkTitlePageVideos(meta, generation: generation)
     }
-    let list = found.isEmpty ? TitleCharacter.fromVoiceCast(meta.cast) : TitleCharacter.matched(found, cast: meta.cast)
+    // Off the main actor: an anime of hundreds of voices is compared with a cast as long.
+    let list = await Task.detached(priority: .userInitiated) { [found] in
+      found.isEmpty ? TitleCharacter.fromVoiceCast(meta.cast) : TitleCharacter.matched(found, cast: meta.cast)
+    }.value
+    guard generation == metadataLoadGeneration else { return }
     if list != characters { characters = list }
   }
 
@@ -3645,17 +3673,25 @@ final class MediaItemModel: PlaybackTitle {
     asking = asking.withDocument(held)
     self.identity = asking
     tmdb.linkedIMDb = tmdb.linkedIMDb ?? asking.imdb
+    // Shown at festivals alone: not out, whatever the list or TMDB's «Released» says, unless
+    // this page already found where to watch it.
+    let festivalOnly = tmdb.isFestivalOnly() && kinoPubCatalogID == nil
+      && watchOffers?.contains(where: \.isOnService) != true
     // The list's dating, when the page was opened from one, stands: no button swap.
-    let unreleased = ExternalTitle.releasedHints[external.itemID].map { !$0 }
-      ?? ExternalTitle.isUnreleased(tmdb, year: mediaItem.year)
+    let unreleased = festivalOnly || (ExternalTitle.releasedHints[external.itemID].map { !$0 }
+      ?? ExternalTitle.isUnreleased(tmdb, year: mediaItem.year))
+    // Festival films are seen, rated and reviewed: every source is asked about them.
+    let unrated = unreleased && !festivalOnly
     if isUnreleased != unreleased { isUnreleased = unreleased }
-    let day = ExternalTitle.releaseDayHints[external.itemID]
+    // The viewer's own country's day, as «Релиз» has it, over the list's, which is the first anywhere.
+    let ownDay = tmdb.releases.isEmpty ? nil : tmdb.releaseDate(in: ReleaseDates.country)
+    let day = ownDay ?? ExternalTitle.releaseDayHints[external.itemID]
       ?? (external.isSeries ? tmdb.firstAirDate : (tmdb.releaseDate ?? tmdb.firstAirDate))
     if releaseDay != day { releaseDay = day }
     // The other sources are asked next, unless the title is not out yet.
     var drawn = tmdb
     drawn.scoreStates.merge(metadataService.awaitedScores(
-      excluding: ExternalTitle.unaskedSources.union(unreleased ? ExternalTitle.unreleasedUnaskedSources : []).union([.tmdb])
+      excluding: ExternalTitle.unaskedSources.union(unrated ? ExternalTitle.unreleasedUnaskedSources : []).union([.tmdb])
     )) { mine, _ in mine }
     showExternalTitle(interim(drawn), external: external, imdb: asking.imdb)
     // TMDB's genres can make it anime (the page says «Аниме-сериал»): MAL, Simkl's anime
@@ -3679,6 +3715,10 @@ final class MediaItemModel: PlaybackTitle {
     // Only «Где смотреть» shows it, and a title not out yet has none.
     if !unreleased {
       trackPageTask { [weak self] in await self?.findOnKinoPub(external, generation: generation) }
+    } else if festivalOnly {
+      trackPageTask { [weak self] in
+        await self?.findFestivalFilm(tmdb, external: external, generation: generation)
+      }
     } else if kinoPubCatalogID != nil {
       kinoPubCatalogID = nil
     }
@@ -3700,8 +3740,9 @@ final class MediaItemModel: PlaybackTitle {
     askEarlySeasons()
     let tmdbMilliseconds = MetadataTiming.milliseconds(since: started)
 
+    let waiting = unreleased ? Task { [metadataService, asking] in await metadataService.waiting?.counts(for: asking) } : nil
     var skipped = ExternalTitle.unaskedSources
-    if unreleased { skipped.formUnion(ExternalTitle.unreleasedUnaskedSources) }
+    if unrated { skipped.formUnion(ExternalTitle.unreleasedUnaskedSources) }
     skipped.insert(.tmdb)
     // Each source drawn as it answers (the live ratings from the worker's KV in a fraction
     // of a second), not all of them once the slowest has (Sasha 2026-12-20).
@@ -3713,17 +3754,29 @@ final class MediaItemModel: PlaybackTitle {
         await self?.showExternalProgress(progress, external: external, imdb: imdb, generation: generation)
       }
     )
+    if unrated, ExternalTitle.isRated(all, card: mediaItem), generation == metadataLoadGeneration {
+      all = await metadataService.metadata(for: asking, only: ExternalTitle.ratedEarlySources,
+                                           excluding: ExternalTitle.unaskedSources, base: all)
+    }
     guard generation == metadataLoadGeneration else { return }
     all.linkedIMDb = all.linkedIMDb ?? asking.imdb
     all = settled(all)
     showExternalTitle(all, external: external, imdb: asking.imdb)
     remember()
+    // After the scores: a title that has them never shows the waiting line first.
+    if let waiting {
+      trackPageTask { [weak self] in
+        guard let counts = await waiting.value, let self, generation == self.metadataLoadGeneration else { return }
+        if self.hero.waiting != counts { self.hero.waiting = counts }
+        self.remember()
+      }
+    }
     // Kinopoisk's id comes only with this step (its score by IMDb, Wikidata, MyShows). The
     // worker's ratings call already asked Okko, Иви and Яндекс with the id it found; the page
     // does not ask its sources a second time (Sasha 2026-12-20: «повтор не нужен»).
     // Kinopoisk's reviews load when the ratings and reviews page opens. «Где смотреть» takes
     // Kinopoisk's own list with the id.
-    if !unreleased, (asking.kinopoisk ?? 0) <= 0, let kinopoisk = all.kinopoiskID, kinopoisk > 0 {
+    if !isUnreleased, (asking.kinopoisk ?? 0) <= 0, let kinopoisk = all.kinopoiskID, kinopoisk > 0 {
       asking = asking.withKinopoisk(kinopoisk)
       self.identity = asking
       let shown = all
@@ -3765,10 +3818,30 @@ final class MediaItemModel: PlaybackTitle {
     loadKinoPubCopy()
   }
 
+  /// A film shown at festivals alone has no Play (Sasha, 2027-01-01, The Surgeon), unless
+  /// Кинопаб or a streaming service does have it: TMDB's dates lag behind some releases. What
+  /// a search by name finds proves nothing here.
+  private func findFestivalFilm(_ meta: TitleMetadata, external: ExternalTitle, generation: Int) async {
+    await findOnKinoPub(external, generation: generation)
+    guard generation == metadataLoadGeneration else { return }
+    if kinoPubCatalogID == nil {
+      guard let client = metadataService.whereToWatch, let identity,
+            let offers = await client.offers(watchQuery(meta, identity: identity, country: WhereToWatchPreferences.allCountries)),
+            generation == metadataLoadGeneration, offers.contains(where: \.isOnService) else { return }
+    }
+    isUnreleased = false
+    await loadWatchOffers(meta, generation: generation)
+    await loadSkipPreview(generation: generation)
+  }
+
   /// The stand-in item takes what TMDB (and after it Kinopoisk) say: the overview, in English
   /// when nobody wrote one in Russian, the runtime and the countries; the metadata goes out
   /// once per step. Nothing is written when nothing changed, so the page draws once a step.
   private func showExternalTitle(_ meta: TitleMetadata, external: ExternalTitle, imdb: String?) {
+    // TMDB's own kind, where the genres (`MediaItem.noteShow`) do not say it.
+    if external.isSeries, let type = meta.seriesType?.lowercased(), ["reality", "talk show", "news"].contains(type) {
+      ShowTitles.shared.insert(mediaItem.id)
+    }
     let plot = meta.overview ?? meta.overviewEnglish ?? mediaItem.plot
     // The opener's names stand; TMDB's fill what it did not know — a page opened by a bare
     // name lost the original under the logo (Sasha, 2026-12-04: «Whalefall · США» → «США»).
@@ -4529,12 +4602,19 @@ final class MediaItemModel: PlaybackTitle {
     if hasImportedBookmark != saved { hasImportedBookmark = saved }
   }
 
+  /// What the page offers beside the title, without anime where it is hidden. An anime's own
+  /// page keeps its like.
+  private func offered(_ items: [MediaItem]) -> [MediaItem] {
+    guard AnimeVisibility.isHidden, !AnimeVisibility.isAnime(mediaItem) else { return items }
+    return items.filter { !AnimeVisibility.isAnime($0) }
+  }
+
   /// Related items are a tail-end extra, so — like the bookmark state — a failure is
   /// logged and swallowed rather than thrown at the user over the artwork.
   private func loadSimilar() async {
     defer { if !Task.isCancelled { similarLoaded = true } }
     do {
-      similarItems = try await itemsService.fetchSimilar(for: "\(mediaItemId)").items
+      similarItems = offered(try await itemsService.fetchSimilar(for: "\(mediaItemId)").items)
     } catch {
       Logger.app.error("Failed to load similar items for \(self.mediaItemId): \(error)")
     }
@@ -4573,16 +4653,15 @@ final class MediaItemModel: PlaybackTitle {
   /// One card per film for the other reason too: kino.pub files the 3D encoding as its
   /// own entry under the same credits. Which copy survives follows the page — a 3D
   /// title keeps 3D company — and collapsing happens before the shelf is cut to length,
-  /// so a duplicate never costs a slot.
+  /// so a duplicate never costs a slot. Sorting comes before the cut too: the shelf is the
+  /// newest of everybody's titles, not the first name's with the second's fetched for nothing.
   private func fetchPeopleShelf(people: [MediaPerson], onlyType: MediaType? = nil) async -> [MediaItem] {
     guard !people.isEmpty else { return [] }
     var merged: [MediaItem] = []
     for person in people {
       merged.append(contentsOf: await fetchPersonShelf(person: person, onlyType: onlyType))
     }
-    let items = merged
-      .collapsingFilmVariants(preferring3D: mediaItem.is3D)
-    return Array(items.prefix(Self.peopleShelfLimit)).sortedNewestFirst()
+    return merged.newestFilms(Self.peopleShelfLimit, preferring3D: mediaItem.is3D)
   }
 
   private func fetchPersonShelf(person: MediaPerson, onlyType: MediaType?) async -> [MediaItem] {
@@ -4631,7 +4710,7 @@ final class MediaItemModel: PlaybackTitle {
         // The collection page's own order (year, newest first, or the one picked there),
         // not the curator's: the shelf is that page's first cards, and the same request's
         // answer (shared read) is what the page sorts when it opens.
-        let cards = CollectionOrders.shared.filter(for: collection.id).sortingLocally(items)
+        let cards = CollectionOrders.shared.filter(for: collection.id).sortingLocally(offered(items))
           .filter { $0.filmIdentity != mediaItem.filmIdentity }
           .collapsingFilmVariants(preferring3D: mediaItem.is3D)
         guard !cards.isEmpty else { continue }
@@ -4751,7 +4830,7 @@ final class MediaItemModel: PlaybackTitle {
   private static let collectionShelfLimit = 3
 
   /// Something of this title was played or marked here or on kino.pub: only then does
-  /// «…» offer «Убрать из Недавно просмотренных». It used to be there on every page, even
+  /// «…» offer «Удалить из истории просмотров». It used to be there on every page, even
   /// for titles never watched (Sasha, 2026-12-16).
   var isInWatchHistory: Bool {
     if external != nil { return false }  // nothing of kino.pub's to remove
@@ -4907,6 +4986,7 @@ final class MediaItemModel: PlaybackTitle {
           model.libraryState.setWatched(ref, watched > 0)
         }
         model.markOnServers(watched: (watched ?? target) > 0, episodes: [(season.number, episode.number)])
+        LocalFollowCopies.shared.take(model.mediaItem)
         HomeCatalog.forgetTitleDetails(model.mediaItemId)
         model.contentStore.invalidate(family: .watch)
       } catch {
@@ -4998,6 +5078,14 @@ final class MediaItemModel: PlaybackTitle {
                                              video: episode.number, season: season.number)
         }
         model.markOnServers(watched: target > 0, episodes: season.episodes.map { (season.number, $0.number) })
+        // The finish the season's own mark left here would keep its last episode watched.
+        if target == 0 {
+          for episode in season.episodes where !episode.isWatchedToEnd {
+            AppContext.shared.localProgressStore.recordUnwatched(
+              mediaId: model.mediaItemId, duration: Double(max(episode.duration, 1)),
+              season: season.number, episode: episode.number)
+          }
+        }
         HomeCatalog.forgetTitleDetails(model.mediaItemId)
         model.contentStore.invalidate(family: .watch)
         // The optimistic flip above is a guess at what a bulk toggle did; the item's
@@ -5006,6 +5094,7 @@ final class MediaItemModel: PlaybackTitle {
         refreshed.stampSeasons()
         model.mediaItem = refreshed
         AppContext.shared.localProgressStore.cacheItem(refreshed)
+        LocalFollowCopies.shared.take(refreshed)
         model.isWatched = model.mediaItem.playbackAction == .playAgain
       } catch {
         model.setWatched(previous)
@@ -5473,8 +5562,7 @@ final class MediaItemModel: PlaybackTitle {
       season: target.season
     ) {
     case .none:
-      // A title Кинопаб lacks, and no source of it known: nothing to offer.
-      if isExternal, downloadSources.isEmpty, downloadSeasons.isEmpty { return nil }
+      guard offersDownload else { return nil }
       return isPreparingDownload ? .preparing : .idle
     case .downloading(let progress): return .downloading(progress: progress)
     case .downloaded: return .downloaded
@@ -5533,8 +5621,24 @@ final class MediaItemModel: PlaybackTitle {
 
   // MARK: Downloads from another source
 
+  /// Whether there is anything to download. On a page without Кинопаб a series needs episodes
+  /// known by number: a source that only names the series gave a button that did nothing, and
+  /// one not out yet had it from a search by name (Sasha, 2027-01-01, «Восход корпорации Vought»).
+  private var offersDownload: Bool {
+    guard isExternal else { return true }
+    if !downloadSeasons.isEmpty { return true }
+    return !downloadSources.isEmpty && (!mediaItem.isSeriesTitle || mediaItem.primaryEpisode != nil)
+  }
+
   /// The sources a download can come from besides Кинопаб, as far as the page knows them.
-  var downloadSources: [String] { FeatureFlags.downloadsEnabled ? resolver.downloadSources : [] }
+  /// For a title not out yet, only the ones that list their own files of it: what a search by
+  /// name finds then is a trailer or another title.
+  var downloadSources: [String] {
+    guard FeatureFlags.downloadsEnabled else { return [] }
+    let sources = resolver.downloadSources
+    guard isExternal, isUnreleased else { return sources }
+    return sources.filter { PlaybackSources.of($0).listsOwnFiles }
+  }
 
   /// Where Download takes from, never asked beforehand (Sasha, 2026-12-27): the source the
   /// viewer watches the title in, as Play does; on a page without Кинопаб, else the first
@@ -5900,6 +6004,7 @@ final class MediaItemModel: PlaybackTitle {
     refreshed.stampSeasons()
     mediaItem = refreshed
     AppContext.shared.localProgressStore.cacheItem(refreshed)
+    LocalFollowCopies.shared.take(refreshed)
     isWatched = mediaItem.playbackAction == .playAgain
   }
 
@@ -5948,6 +6053,7 @@ final class MediaItemModel: PlaybackTitle {
         refreshed.stampSeasons()
         model.mediaItem = refreshed
         AppContext.shared.localProgressStore.cacheItem(refreshed)
+        LocalFollowCopies.shared.take(refreshed)
         model.isWatched = model.mediaItem.playbackAction == .playAgain
       } catch {
         // Some toggles may have landed: kino.pub's own flags, not the old ones, or a retry
@@ -5962,6 +6068,7 @@ final class MediaItemModel: PlaybackTitle {
           if !landed { model.revertLocalFinish(finish) }
           model.mediaItem = refreshed
           AppContext.shared.localProgressStore.cacheItem(refreshed)
+          LocalFollowCopies.shared.take(refreshed)
           model.isWatched = model.mediaItem.playbackAction == .playAgain
         }
         model.errorHandler.setError(error)
@@ -6171,11 +6278,21 @@ struct ExternalTitle: Hashable, Sendable {
   ]
 
   /// …and for one not out yet, every source that rates, reviews or sells it: nobody has seen
-  /// it, and those that find a title by its name matched the wrong film.
+  /// it, and those that find a title by its name matched the wrong film. IMDb's and Kinopoisk's
+  /// scores go by id and tell a festival film that has been seen (`isRated`).
   static let unreleasedUnaskedSources: Set<MetadataSourceID> = [
     .soap4me, .trakt, .omdb, .douban, .myShows, .must, .yandex, .ivi, .okko, .kion, .wink, .amediateka, .simkl, .wetrakr, .kinoMail, .myAnimeList,
-    .kinopoiskLive, .criticsLive, .advisory,
+    .criticsLive, .advisory,
   ]
+
+  /// What a title rated before its release is asked besides: the sources that go by its ids.
+  static let ratedEarlySources: Set<MetadataSourceID> = [.criticsLive, .trakt, .douban, .simkl]
+
+  /// IMDb or Kinopoisk has a score of it, in the answers or on the card the page was opened from.
+  static func isRated(_ meta: TitleMetadata, card: MediaItem) -> Bool {
+    [meta.relayedIMDbRating, meta.relayedKinopoiskRating, card.imdbRating, card.kinopoiskRating]
+      .contains { ($0 ?? 0) > 0 }
+  }
 
   /// Not out yet: TMDB's status says so («Planned», «In Production», «Post Production»,
   /// «Rumored»), or its first date is still ahead; with neither, a year ahead of this one.
@@ -6607,6 +6724,7 @@ struct TitlePageCopy {
   var seasonSchedules: [Int: [EpisodeSchedule]] = [:]
   var episodeGridSettled = false
   var heroEpisodeScores: HeroEpisodeScores?
+  var waiting: [WaitingCount] = []
   var sourceTrailers: [TrailerRef] = []
   var videosPlace = TitleVideosPlace.unknown
   var videoCandidates: [TrailerRef] = []

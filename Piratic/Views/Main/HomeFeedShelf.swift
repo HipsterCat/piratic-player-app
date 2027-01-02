@@ -165,18 +165,18 @@ struct HomeFeedShelf: View {
         .pageMarginPadding(fallback: metrics.inset)
       switch places {
       case .services(let services):
-        BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never,
+        BlockRail(inset: metrics.inset, spacing: metrics.gutter,
                   artworkHeight: CollectionTileArt.height(width: cardWidth)) {
           ForEach(services) { HomePlaceCard(service: $0).frame(width: cardWidth) }
         }
       case .streaming(let services):
-        BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never,
+        BlockRail(inset: metrics.inset, spacing: metrics.gutter,
                   artworkHeight: CollectionTileArt.height(width: cardWidth)) {
           ForEach(services) { HomePlaceCard(streaming: $0).frame(width: cardWidth) }
         }
       case .broadcasts(let moment, let all):
         TimelineView(.everyMinute) { context in
-          BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never,
+          BlockRail(inset: metrics.inset, spacing: metrics.gutter,
                     artworkHeight: ChannelTile.artworkHeight(width: cardWidth)) {
             ForEach(TVBroadcasts.at(moment, of: all, now: context.date, varied: true)) {
               TVBroadcastCard(broadcast: $0, now: context.date).frame(width: cardWidth)
@@ -184,7 +184,7 @@ struct HomeFeedShelf: View {
           }
         }
       case .studios(let hubs):
-        BlockRail(inset: metrics.inset, spacing: MediaItemCastSection.spacing, snapLimit: .never,
+        BlockRail(inset: metrics.inset, spacing: MediaItemCastSection.spacing,
                   artworkHeight: CompanyTile.artworkHeight(width: studioWidth)) {
           ForEach(hubs, id: \.key) { HomeStudioCard(hub: $0).frame(width: studioWidth) }
         }
@@ -229,7 +229,12 @@ struct HomePlaceCard: View {
   init(streaming service: StreamingService) {
     id = service.id
     route = .homePlace(.streaming(service))
-    tile = CollectionTile(title: service.name, total: nil, posters: [], cover: .art(Image.piraticUI(service.artwork)))
+    let cover: CollectionCover = if let appArtwork = service.appArtwork {
+      .logo(Image.piraticUI(appArtwork))
+    } else {
+      .art(Image.piraticUI(service.artwork))
+    }
+    tile = CollectionTile(title: service.name, total: nil, posters: [], cover: cover)
   }
 
   var body: some View {

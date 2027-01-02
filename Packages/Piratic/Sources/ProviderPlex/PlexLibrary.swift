@@ -79,8 +79,16 @@ extension PlexServerClient: MediaServerLibrary {
     }
   }
 
+  /// A connection to a Plex server now and then hangs before its first byte while the next one
+  /// answers at once. Together no longer than one ordinary request.
+  static let fileWaits: [TimeInterval] = [5, 5, 10]
+
   public func copies(of itemID: String) async throws -> [MediaServerCopy] {
-    let answer = try await json("library/metadata/\(itemID)")
+    // The file alone: with the cast and the pictures the answer is several times as long.
+    let answer = try await json("library/metadata/\(itemID)", query: [
+      URLQueryItem(name: "excludeElements", value: "Image,Genre,Country,Director,Writer,Producer,Role,Collection,Similar,Guid,Rating,Field,UltraBlurColors"),
+      URLQueryItem(name: "excludeFields", value: "summary,tagline"),
+    ], waits: Self.fileWaits)
     guard let item = Self.dictionaries(answer["Metadata"]).first else { return [] }
     return copies(in: item, itemID: itemID)
   }
@@ -320,6 +328,42 @@ extension PlexServerClient {
   public static func watchlist(accountToken: String) async throws -> [MediaServerSavedTitle] {
     let client = PlexServerClient(baseURL: URL(string: "https://discover.provider.plex.tv")!, token: accountToken)
     return try await client.discoverWatchlist()
+  }
+
+  /// The Watchlist's own side: any film or series Plex's catalogue knows can be put on it,
+  /// whether or not a server has the file.
+  public struct Watchlist: Sendable {
+    var discover: PlexServerClient
+    var metadata: PlexServerClient
+
+    public init(accountToken: String) {
+      discover = PlexServerClient(baseURL: URL(string: "https://discover.provider.plex.tv")!, token: accountToken)
+      metadata = PlexServerClient(baseURL: URL(string: "https://metadata.provider.plex.tv")!, token: accountToken)
+    }
+
+    /// Plex's own key of a TMDB title; nil when its catalogue has none.
+    public func key(tmdbID: Int, isSeries: Bool) async throws -> String? {
+      let answer = try await metadata.json("library/metadata/matches", query: [
+        URLQueryItem(name: "type", value: isSeries ? "2" : "1"),
+        URLQueryItem(name: "guid", value: "tmdb://\(tmdbID)"),
+      ])
+      return PlexServerClient.dictionaries(answer["Metadata"]).first.flatMap { PlexServerClient.string($0["ratingKey"]) }
+    }
+
+    /// `userState` names the day a title was put on the list. An answer without it is not
+    /// taken for «no»: the list itself is read then.
+    public func contains(_ key: String) async throws -> Bool {
+      if let answer = try? await metadata.json("library/metadata/\(key)/userState"),
+         let state = PlexServerClient.dictionaries(answer["UserState"]).first {
+        return (PlexServerClient.double(state["watchlistedAt"]) ?? 0) > 0
+      }
+      return try await discover.discoverWatchlist().contains { $0.id == key }
+    }
+
+    public func set(_ key: String, _ isOn: Bool) async throws {
+      _ = try await discover.send("actions/\(isOn ? "addToWatchlist" : "removeFromWatchlist")",
+                              query: [URLQueryItem(name: "ratingKey", value: key)], method: "PUT")
+    }
   }
 
   func discoverWatchlist() async throws -> [MediaServerSavedTitle] {

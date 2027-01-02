@@ -728,7 +728,8 @@ public struct MediaScoresView: View {
     )
     .foregroundStyle(fadedIcons ? Color.Piratic.subtitle : Color.Piratic.text)
     if !item.displayScore.isEmpty {
-      Text(item.displayScore)
+      // The phone's line writes its own scale below, full size.
+      ScoreLineNumber(text: item.displayScore, scale: phoneLine ? nil : item.scale)
         .fontDesign(.rounded)
         .fontWeight(.semibold)
         .contentTransition(.numericText(value: item.score ?? 0))
@@ -767,9 +768,9 @@ public struct MediaScoresView: View {
   /// The TV's marks are twice the Mac's size; 3 pt there ran the mark into its number
   /// (Sasha, 2026-12-17).
 #if os(tvOS)
-  nonisolated private static let markSpacing: CGFloat = 8
+  nonisolated fileprivate static let markSpacing: CGFloat = 8
 #else
-  nonisolated private static let markSpacing: CGFloat = 3
+  nonisolated fileprivate static let markSpacing: CGFloat = 3
 #endif
   nonisolated private static let wrapLineSpacing: CGFloat = 6
 
@@ -791,6 +792,64 @@ public struct MediaScoresView: View {
   nonisolated public static let imdbHeight: CGFloat = 12
   nonisolated public static let kinopoiskHeight: CGFloat = 12
 #endif
+}
+
+/// A service's mark and a number of people beside it, laid as a score of the title page's line.
+public struct MediaCountMark: View {
+  private let source: MediaScoreLogo.Source
+  private let count: Int
+
+  public init(source: MediaScoreLogo.Source, count: Int) {
+    self.source = source
+    self.count = count
+  }
+
+  public var body: some View {
+#if os(tvOS)
+    HStack(spacing: MediaScoresView.markSpacing) { content }
+      .fixedSize()
+      .modifier(MediaScorePlate())
+#else
+    MarkFillsLineHeight(spacing: MediaScoresView.markSpacing) { content }
+      .fixedSize()
+      .modifier(MediaScorePlate())
+#endif
+  }
+
+  @ViewBuilder
+  private var content: some View {
+    MediaScoreLogo(source, height: MediaScoresView.lineIconHeight, style: .line)
+    Text(verbatim: CompactCountFormat.string(count))
+      .fontDesign(.rounded)
+      .fontWeight(.semibold)
+      .contentTransition(.numericText(value: Double(count)))
+      .foregroundStyle(Color.Piratic.text)
+  }
+}
+
+/// A score in a line with its «/5» after it, smaller and on the digits' baseline. One text, so
+/// the scale adds nothing to the line's height (Sasha, 2027-01-01: «3.5/5?» in the hero).
+public struct ScoreLineNumber: View {
+  let text: String
+  let scale: String?
+  @Environment(\.font) private var font
+
+  public init(text: String, scale: String?) {
+    self.text = text
+    self.scale = scale
+  }
+
+  public var body: some View {
+    if let scale {
+      let suffix = Text(verbatim: scale)
+        .font((font ?? .body).scaled(by: ScoreValueTypography.lineScaleSize))
+        .fontWeight(.regular)
+        .foregroundStyle(Color.Piratic.subtitle)
+      Text("\(Text(verbatim: text))\(suffix)")
+    } else {
+      Text(verbatim: text)
+    }
+  }
 }
 
 /// A row whose first subview — a resizable mark — is as tall as the tallest of the rest,
