@@ -1379,7 +1379,7 @@ private struct SourceListRow: View {
         movieTitle: "Amadeus"
       ),
       PlaybackVariant(
-        video: PreviewVideo.make(id: 2, title: "Режиссерская Версия", duration: 10_800),
+        video: PreviewVideo.make(id: 2, title: "Режиссёрская версия", duration: 10_800),
         mediaId: 1,
         movieTitle: "Amadeus"
       )
