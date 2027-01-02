@@ -113,10 +113,11 @@ final class TVSidebarPagesUITests: XCTestCase {
   /// A page found by name tells what was searched behind its ⓘ; Menu closes only the card.
   func testTitleFindCardOpensAndCloses() throws {
     launch(["-PIRATICImagePickerFixture", "YES", "-PIRATICImagePickerSection", "ids"], style: "sidebar")
-    XCTAssertTrue(app.collectionViews["piratic.page.title-editor"].waitForExistence(timeout: 30), "no editor")
+    // The IDs are a form, not one of the editor's grids: its own buttons say that it is there.
+    let info = app.buttons.matching(identifier: "piratic.title-ids.find-info")
+    XCTAssertTrue(info.firstMatch.waitForExistence(timeout: 30), "no finds")
     pause(3)
     press(.right, 1.5)
-    let info = app.buttons.matching(identifier: "piratic.title-ids.find-info")
     for find in 0..<2 {
       let button = info.element(boundBy: find)
       for _ in 0..<8 where !button.hasFocus {
@@ -131,7 +132,8 @@ final class TVSidebarPagesUITests: XCTestCase {
       let asked = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Запрос'")).firstMatch
       XCTAssertTrue(asked.exists, "the query is not named")
       press(.menu, 1.5)
-      XCTAssertTrue(app.collectionViews["piratic.page.title-editor"].exists, "Menu closed the editor")
+      XCTAssertFalse(asked.exists, "Menu left the card open")
+      XCTAssertTrue(button.exists, "Menu closed the editor")
       XCTAssertTrue(button.hasFocus, "Menu out of the card: \(focused)")
     }
   }

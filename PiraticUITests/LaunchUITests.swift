@@ -370,6 +370,9 @@ final class LaunchUITests: XCTestCase {
       for (index, query) in ["«Курс на Ирландию»", "«Спасатели Малибу»"].enumerated() {
         let info = app.buttons.matching(identifier: "piratic.title-ids.find-info").element(boundBy: index)
         XCTAssertTrue(info.waitForExistence(timeout: 60), "no find \(index)")
+        // Until the card before is gone, XCTest has no point to tap and taps nowhere.
+        let reachable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == YES"), object: info)
+        XCTAssertEqual(XCTWaiter().wait(for: [reachable], timeout: 10), .completed, "the ⓘ of find \(index) is out of reach")
         info.tap()
         let asked = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", query)).firstMatch
         XCTAssertTrue(asked.waitForExistence(timeout: 5), "the query is not named")

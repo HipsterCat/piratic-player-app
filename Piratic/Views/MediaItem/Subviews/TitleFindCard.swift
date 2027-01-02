@@ -26,6 +26,13 @@ struct TitleFindCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: Self.spacing) {
+#if os(tvOS)
+      // A still across the whole card would leave the sheet no height for the lines under it.
+      HStack(alignment: .top, spacing: Self.spacing) {
+        picture(width: isUpload ? Self.stillWidth : Self.posterWidth, ratio: isUpload ? 16 / 9 : 2 / 3)
+        names
+      }
+#else
       if isUpload {
         picture(width: nil, ratio: 16 / 9)
         names
@@ -35,6 +42,7 @@ struct TitleFindCard: View {
           names
         }
       }
+#endif
       if !lines.isEmpty {
         Grid(alignment: .topLeading, horizontalSpacing: Self.spacing, verticalSpacing: 4) {
           ForEach(lines) { line in
@@ -55,6 +63,7 @@ struct TitleFindCard: View {
         }
       }
     }
+    .fixedSize(horizontal: false, vertical: true)
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
@@ -189,7 +198,8 @@ struct TitleFindCard: View {
   private static let uploads: Set<String> = ["vkvideo_page", "rutube", "youtube", "youtube_video"]
 
 #if os(tvOS)
-  static let width: CGFloat = 640
+  static let width: CGFloat = 760
+  private static let stillWidth: CGFloat = 320
   private static let posterWidth: CGFloat = 200
   private static let spacing: CGFloat = 20
 #else

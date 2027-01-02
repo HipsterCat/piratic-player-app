@@ -220,7 +220,7 @@ struct TitleIDsForm: View {
         content.contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      infoButton {
+      infoButton(isCard: true) {
         TitleFindCard(service: name, origin: originText(candidate), source: candidate.source, facts: candidate.facts,
                       pageTitle: model.pageTitles.titles[candidate.url], pagePicture: model.pageTitles.pictures[candidate.url])
           // Only a page whose search gave no picture is asked for its own.
@@ -424,7 +424,8 @@ struct TitleIDsForm: View {
           .focused($focusedKey, equals: namespace.key)
         }
         infoButton(warns: stored.map(Self.isDoubtful) ?? false,
-                   isEmpty: !hasInfo(namespace, stored: stored)) {
+                   isEmpty: !hasInfo(namespace, stored: stored),
+                   isCard: model.filedFacts(namespace.key) != nil) {
           rowInfo(namespace, stored: stored)
         }
       }
@@ -518,10 +519,10 @@ struct TitleIDsForm: View {
   }
 
   @ViewBuilder
-  private func infoButton<Info: View>(warns: Bool = false, isEmpty: Bool = false,
+  private func infoButton<Info: View>(warns: Bool = false, isEmpty: Bool = false, isCard: Bool = false,
                                       @ViewBuilder info: @escaping () -> Info) -> some View {
 #if !os(tvOS)
-    RowInfoButton(warns: warns, isEmpty: isEmpty, info: info)
+    RowInfoButton(warns: warns, isEmpty: isEmpty, isCard: isCard, info: info)
 #endif
   }
 
@@ -574,8 +575,12 @@ struct TitleIDsForm: View {
 struct RowInfoButton<Info: View>: View {
   var warns = false
   var isEmpty = false
+  /// A page's card (`TitleFindCard`), too tall to stand beside its button on an iPhone: a sheet
+  /// of its height there, a popover wherever there is room.
+  var isCard = false
   @ViewBuilder let info: () -> Info
   @State private var isOpen = false
+  @State private var cardHeight: CGFloat?
 
   var body: some View {
     // The binding alone: a row's opened menu keeps the row's buttons for good
@@ -589,18 +594,48 @@ struct RowInfoButton<Info: View>: View {
     .buttonStyle(.borderless)
     .accessibilityLabel(Text("Info"))
     .popover(isPresented: $isOpen) {
-      VStack(alignment: .leading, spacing: 8) { info() }
-        .font(.callout)
-        // The row's value is secondary, and the popover would inherit it.
-        .foregroundStyle(Color.primary)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding()
-        .frame(idealWidth: 280, maxWidth: 320, alignment: .leading)
-        .presentationCompactAdaptation(.popover)
+      if isCard {
+#if os(iOS)
+        ViewThatFits(in: .vertical) {
+          content(maxWidth: .infinity)
+          // Large text on a small screen.
+          ScrollView { content(maxWidth: .infinity) }
+        }
+        .presentationCompactAdaptation(.sheet)
+        .presentationDetents([cardHeight.map { .height($0) } ?? .medium])
+        .presentationDragIndicator(.visible)
+#else
+        content(maxWidth: 320)
+#endif
+      } else {
+        content(maxWidth: 320)
+          .presentationCompactAdaptation(.popover)
+      }
     }
     .opacity(isEmpty ? 0 : 1)
     .disabled(isEmpty)
     .accessibilityHidden(isEmpty)
+  }
+
+  private func content(maxWidth: CGFloat) -> some View {
+    VStack(alignment: .leading, spacing: 8) { info() }
+      .font(.callout)
+      // The row's value is secondary, and the popover would inherit it.
+      .foregroundStyle(Color.primary)
+      .fixedSize(horizontal: false, vertical: true)
+      .padding()
+      .padding(.top, isSheet ? 12 : 0)
+      .frame(idealWidth: 280, maxWidth: maxWidth, alignment: .leading)
+      .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if isCard { cardHeight = $0 } }
+  }
+
+  /// Clear of the sheet's grabber.
+  private var isSheet: Bool {
+#if os(iOS)
+    isCard && UIDevice.current.userInterfaceIdiom == .phone
+#else
+    false
+#endif
   }
 }
 #endif
@@ -1278,16 +1313,14 @@ final class PageTitles {
     guard askedPictures.insert(url).inserted else { return }
     let provider = LPMetadataProvider()
     provider.timeout = 10
-    let item: NSItemProvider? = await withCheckedContinuation { continuation in
+    // The picture's bytes are read in the callback: the item provider itself is not Sendable.
+    let data: Data? = await withCheckedContinuation { continuation in
       provider.startFetchingMetadata(for: url) { metadata, _ in
-        continuation.resume(returning: metadata?.imageProvider)
+        guard let item = metadata?.imageProvider else { return continuation.resume(returning: nil) }
+        _ = item.loadDataRepresentation(for: .image) { data, _ in continuation.resume(returning: data) }
       }
     }
     withExtendedLifetime(provider) {}
-    guard let item else { return }
-    let data: Data? = await withCheckedContinuation { continuation in
-      _ = item.loadDataRepresentation(for: .image) { data, _ in continuation.resume(returning: data) }
-    }
 #if os(macOS)
     if let image = data.flatMap(NSImage.init(data:)) { pictures[url] = Image(nsImage: image) }
 #else
