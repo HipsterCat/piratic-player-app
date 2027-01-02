@@ -231,9 +231,9 @@ final class TVPageMastheadCell: UICollectionViewCell {
     // A list's name can be a sentence: it takes a second line. A person's shrinks to keep one.
     nameLabel.numberOfLines = isPerson ? 1 : 2
     nameLabel.adjustsFontSizeToFitWidth = isPerson
-    logoRow.isHidden = header.companyLogoURL == nil && header.companyLogoAsset == nil
+    logoRow.isHidden = header.companyLogoURL == nil
     // The name stands under the logo, so the box stays bare until the logo is there.
-    logo.configure(url: header.companyLogoURL, name: "", asset: header.companyLogoAsset)
+    logo.configure(url: header.companyLogoURL, name: "")
     factsLabel.attributedText = header.facts.line(font: Self.lineFont, color: .secondaryLabel)
     factsLabel.accessibilityLabel = header.facts.spoken
     factsLabel.isHidden = header.facts.isEmpty
@@ -255,6 +255,7 @@ final class TVPageMastheadCell: UICollectionViewCell {
     configure(actions: header.actions)
     show(header.portraits)
     picture.isHidden = header.pictureURL == nil
+    picture.isCompact = header.compactPicture
     layer.zPosition = picture.isHidden ? 0 : -1
     layoutPicture()
     picture.show(header.pictureURL)
@@ -289,7 +290,7 @@ final class TVPageMastheadCell: UICollectionViewCell {
   private func layoutPicture() {
     guard !picture.isHidden, picturePageWidth > 0, !pictureItemFrame.isEmpty else { return }
     let placed = CGRect(x: -(pictureItemFrame.minX + pictureLeading), y: -(pictureItemFrame.minY + pictureTopInset),
-                        width: picturePageWidth, height: picturePageWidth * TVPageMastheadPictureView.heightRatio)
+                        width: picturePageWidth, height: picturePageWidth * picture.heightRatio)
     if picture.frame != placed { picture.frame = placed }
   }
 
@@ -451,7 +452,14 @@ final class TVPageMastheadCell: UICollectionViewCell {
 @MainActor
 final class TVPageMastheadPictureView: UIView {
   /// Of the screen's width.
-  static let heightRatio: CGFloat = 0.34
+  var heightRatio: CGFloat { isCompact ? 0.24 : 0.34 }
+
+  var isCompact = false {
+    didSet {
+      guard isCompact != oldValue else { return }
+      updateFade()
+    }
+  }
 
   private let imageView = UIImageView()
   /// Two masks, one in the other: a layer has one.
@@ -475,8 +483,7 @@ final class TVPageMastheadPictureView: UIView {
     acrossMask.colors = [UIColor.black.withAlphaComponent(0.1).cgColor, UIColor.black.withAlphaComponent(0.2).cgColor,
                          UIColor.black.cgColor]
     acrossMask.locations = [0, 0.2, 0.6]
-    downMask.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
-    downMask.locations = [0, 0.45, 1]
+    updateFade()
     layer.mask = acrossMask
     fadeDown.layer.mask = downMask
   }
@@ -493,6 +500,18 @@ final class TVPageMastheadPictureView: UIView {
     downMask.frame = bounds
     CATransaction.commit()
     load()
+  }
+
+  private func updateFade() {
+    if isCompact {
+      downMask.colors = [1.0, 1.0, 0.94, 0.72, 0.32, 0.07, 0.0].map {
+        UIColor.black.withAlphaComponent($0).cgColor
+      }
+      downMask.locations = [0, 0.64, 0.72, 0.80, 0.89, 0.96, 1]
+    } else {
+      downMask.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
+      downMask.locations = [0, 0.45, 1]
+    }
   }
 
   func show(_ next: URL?) {

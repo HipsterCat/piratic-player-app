@@ -113,6 +113,27 @@ final class PlaybackButtonContentTests: XCTestCase {
     XCTAssertEqual(item(seasons: [year]).playbackButtonContent, .play(season: 1, episode: 2))
   }
 
+  /// «Фитиль»: seasons named by decade are not seasons 60, 70… 0; the block's number stays.
+  func testANumberInsideASeasonsNameIsNotItsNumber() {
+    let names = ["60-е", "70-е годы", "80-е", "90-е", "00-е"]
+    let decades = names.enumerated().map { season($0.offset + 1, title: $0.element, episodes: []) }
+    XCTAssertEqual(decades.map(\.displaySeasonNumber), [1, 2, 3, 4, 5])
+    XCTAssertEqual(decades.compactMap(\.titleSeasonNumber), [])
+  }
+
+  func testASeasonsNumberIsReadFromItsTitle() {
+    let titles = ["Сезон 14", "сезон №14", "Season 14", "14 сезон", "14-й сезон", "14th Season", " 14 ", "14."]
+    for title in titles {
+      XCTAssertEqual(season(2, title: title, episodes: []).titleSeasonNumber, 14, title)
+    }
+    // A year is kept for matching (a merged run), though never shown.
+    for title in ["2012", "2012 год"] {
+      let year = season(2, title: title, episodes: [])
+      XCTAssertEqual(year.titleSeasonNumber, 2012, title)
+      XCTAssertEqual(year.displaySeasonNumber, 2, title)
+    }
+  }
+
   func testPrimaryEpisodeSkipsWatchedOnes() {
     let seasons = [season(1, episodes: [episode(number: 1, watched: 1), episode(number: 2, watched: 0)])]
     let primary = item(seasons: seasons).primaryEpisode

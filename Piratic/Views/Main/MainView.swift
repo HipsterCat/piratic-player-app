@@ -105,8 +105,6 @@ struct MainView: View {
   private let streamingService: StreamingService?
 #if os(tvOS)
   @ObservedObject private var streamingFollows = TopicFollowStore.shared
-#else
-  @State private var streamingHeaderLayout = PictureHeaderLayout()
 #endif
   @State private var catalogStorage: LazyModel<HomeCatalog>
   private var catalog: HomeCatalog { catalogStorage.value }
@@ -433,9 +431,10 @@ struct MainView: View {
   private var titledRows: some View {
 #if !os(tvOS)
     if let streamingService {
-      rowsView.modifier(PictureHeaderPage(title: streamingService.name,
-                                         showsHeader: !showsLoadingIndicator && (!catalog.rows.isEmpty || !catalog.loadFailed),
-                                         layout: $streamingHeaderLayout))
+      rowsView.modifier(StreamingServicePageChrome(service: streamingService,
+                                                  showsBanner: streamingService.headerPictureURL != nil
+                                                    && !showsLoadingIndicator
+                                                    && (!catalog.rows.isEmpty || !catalog.loadFailed)))
     } else {
       rowsView.modifier(PageTitle(title: title, windowTitle: windowTitle, isBlank: titleIsBlank, heroPhase: heroPhase,
                                   service: catalog.service, isPushed: isPushed, hasHero: rowsHero != nil))
@@ -621,10 +620,9 @@ struct MainView: View {
       let topic = TopicFollow(streaming: streamingService)
       let header = TVPageMasthead(style: .collection, title: streamingService.name,
                                   actions: [.follow(isFollowed: streamingFollows.contains(topic))],
-                                  companyLogoAsset: WatchServiceMark.appArtwork(named: streamingService.id)
-                                    ?? WatchServiceMark.artworkName(id: streamingService.id, name: streamingService.name),
                                   facts: [TVPageFact(value: "Service_Streaming".localized)],
-                                  pictureURL: streamingService.headerPictureURL)
+                                  pictureURL: streamingService.headerPictureURL,
+                                  compactPicture: true)
       result.append(.masthead(id: "list-page-header", header))
     } else if let page = catalog.listPage {
       result.append(.masthead(id: "list-page-header", TVPageMasthead(style: .collection, title: page.title)))
@@ -714,8 +712,8 @@ struct MainView: View {
 #if os(tvOS)
     nil // tvOS offers it as the page's chips (`sourceConnectSection`).
 #else
-    if let streamingService {
-      return AnyView(StreamingServiceHeader(service: streamingService, layout: $streamingHeaderLayout))
+    if let pictureURL = streamingService?.headerPictureURL {
+      return AnyView(StreamingServiceHeader(pictureURL: pictureURL))
     }
     return showsSourceConnect ? AnyView(SourceConnectCard()) : nil
 #endif
@@ -969,7 +967,7 @@ struct MainView: View {
         return MediaCardContextMenus.youTubeEntries(for: card, menu: cardMenu) + menuEntries(for: card, surface: surface, isContinueWatching: card.isLandscape && card.trailer == nil)
       },
       header: sourceConnectHeader,
-      headerUsesPageMargins: streamingService == nil,
+      headerUsesPageMargins: streamingService?.headerPictureURL == nil,
       capsules: capsuleRow,
       placesProvider: { row in
         AnyView(HomeFeedShelf(row: row, places: catalog.feed?.places[row.id]))
