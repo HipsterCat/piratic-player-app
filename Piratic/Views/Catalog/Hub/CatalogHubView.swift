@@ -78,6 +78,7 @@ struct CatalogHubView: View {
     .background(Color.Piratic.background)
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
     .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
+    .coordinateSpace(.named(PagePictureStretch.pageSpace))
     .modifier(ScrolledTitleBar(title: hub.name, showsTitle: headerScrolledAway))
     .toolbar {
       if !links.isEmpty {
