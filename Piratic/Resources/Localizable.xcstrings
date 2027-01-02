@@ -4601,6 +4601,24 @@
         }
       }
     },
+    "Collection_Kind" : {
+      "comment" : "Under a collection's name on its page: what the page is.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collection"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подборка"
+          }
+        }
+      }
+    },
     "Collection_SourceName" : {
       "extractionState" : "manual",
       "localizations" : {

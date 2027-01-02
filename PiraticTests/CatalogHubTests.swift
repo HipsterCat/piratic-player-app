@@ -92,6 +92,19 @@ final class CatalogHubTests: XCTestCase {
   }
 #endif
 
+  func testWhichListsAreCollections() {
+    XCTAssertEqual(CollectionSource(path: "v1/lists/kinopub/280"), CollectionSource(kinopub: 280))
+    let starWars = CollectionSource(path: "v1/lists/collection/10")
+    XCTAssertEqual(starWars?.kind, .franchise)
+    XCTAssertEqual(starWars?.id, "10")
+    XCTAssertEqual(CollectionSource(path: "v1/lists/trakt/832943")?.id, "trakt-832943")
+    XCTAssertEqual(CollectionSource(path: "v1/lists/franchise/tv-1405")?.kindTitleKey, "MediaItem_Franchise")
+    for path in ["v1/lists/trakt/films-trending", "v1/lists/mal/season", "v1/lists/week/returning",
+                 "trending/all/week", "discover/movie?with_genres=28"] {
+      XCTAssertNil(CollectionSource(path: path), path)
+    }
+  }
+
   // MARK: One company, two roles
 
   private func companies(network: ProductionCompany, studio: ProductionCompany) -> [TitleCompany] {

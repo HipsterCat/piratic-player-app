@@ -15,10 +15,12 @@ struct CollectionDetailView: View {
   @Environment(NavigationState.self) var navigationState
   @Environment(ErrorHandler.self) var errorHandler
   @Environment(\.openURL) private var openURL
+  @Environment(\.dynamicTypeSize) private var typeSize
   @StateObject private var model: CollectionDetailModel
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
 #if !os(tvOS)
   @State private var showingFilters = false
+  @State private var headerLayout = PictureHeaderLayout()
 #endif
 
   init(model: @autoclosure @escaping () -> CollectionDetailModel) {
@@ -28,16 +30,13 @@ struct CollectionDetailView: View {
   var body: some View {
     @Bindable var errorHandler = errorHandler
     content
+#if os(tvOS)
       .platformNavigationTitle(model.title)
+#else
+      .modifier(PictureHeaderPage(title: model.title, showsHeader: !model.items.isEmpty || isFirstLoad,
+                                  layout: $headerLayout))
+#endif
 #if !os(tvOS) && !os(visionOS)
-      .navigationSubtitle(
-        LibraryBrowserSubtitle.text(
-          resultCount: model.isLoading && model.items.isEmpty ? nil : model.items.count,
-          isLoading: model.isLoading && model.items.isEmpty,
-          isSearching: false,
-          activeFilterCount: 0
-        )
-      )
       .toolbar {
         LibraryFiltersToolbar(catalog: model, chrome: .sort, showingFilters: $showingFilters)
       }
@@ -52,6 +51,21 @@ struct CollectionDetailView: View {
       .mediaCardNewFolderAlert(cardMenu)
       .handleError(state: $errorHandler.state)
   }
+
+#if !os(tvOS)
+  private var isFirstLoad: Bool { model.isLoading && !model.loadFailed }
+
+  private var header: some View {
+    CollectionPageHeader(source: CollectionSource(kinopub: model.collection.id), title: model.title,
+                         pictureURL: model.pictureURL,
+                         count: model.items.isEmpty ? model.collection.itemsCount : model.items.count,
+                         watchers: model.collection.watchers, views: model.collection.views,
+                         inset: gridInset, layout: $headerLayout)
+  }
+
+  /// The grid's own, which the header stands on.
+  private var gridInset: CGFloat { ShelfMetrics.posters(width: headerLayout.width, typeSize: typeSize).inset }
+#endif
 
   @ViewBuilder
   private var content: some View {
@@ -89,6 +103,7 @@ struct CollectionDetailView: View {
         // The whole collection arrives in one page, so the count is its size.
         footer: Text(verbatim: TitleCountText.titles(model.items.count, onlyIsSeries: model.items.first?.isSeries))
       ) {
+        header
 #if !os(macOS)
         filterBar
 #endif
@@ -154,7 +169,8 @@ struct CollectionDetailView: View {
     }
     let header = TVPageSection.masthead(
       id: "collection-header",
-      TVPageMasthead(style: .collection, title: model.title, facts: facts(total: unhidden.count)))
+      TVPageMasthead(style: .collection, title: model.title, facts: facts(total: unhidden.count),
+                     pictureURL: model.pictureURL))
     let hasBothKinds = Set(all.map(\.isSeries)).count > 1
     let controls = TVSearchFilters.titleControls(
       catalog: model, works: hasBothKinds ? TVSearchFilters.worksChip(kind) { cards($0).count } : nil,

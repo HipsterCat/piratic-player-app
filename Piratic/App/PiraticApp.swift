@@ -479,6 +479,16 @@ struct PiraticApp: App {
                                                  studioKey: kind == .network && parts.count > 3 ? parts[3] : nil,
                                                  emoji: kind != .network && parts.count > 3 ? parts[3] : nil))]
       }
+      // `-PIRATICOpenList "v1/lists/collection/10|Звёздные войны"`: a collection's page; a bare
+      // number is Кинопаб's own one, which needs the account or a fixture.
+      .task(id: authState.userState) {
+        guard let raw = UserDefaults.standard.string(forKey: "PIRATICOpenList") else { return }
+        let parts = raw.split(separator: "|").map(String.init)
+        guard parts.count == 2 else { return }
+        navigation.selectBrowseTab(.home)
+        navigation.mainRoutes = [Int(parts[0]).map { .collection(Collection(id: $0, title: parts[1])) }
+                                 ?? .tmdbList(path: parts[0], title: parts[1], coming: false)]
+      }
       // `-PIRATICPerfWalk auto|<id>,<id>…|movie/<tmdb>,tv/<tmdb>…` (the last signed out too,
       // for a simulator): opens title pages one after another and logs
       // how long the main thread stalled on each (`perf walk` lines, category app). Release
