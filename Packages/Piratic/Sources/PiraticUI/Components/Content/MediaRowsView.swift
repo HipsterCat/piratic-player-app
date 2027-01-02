@@ -306,6 +306,7 @@ public struct MediaRowsView: View {
   /// Drawn on the page margin between the hero (or banner) and the first row: Home's
   /// «connect a source» card while no source is.
   private let header: AnyView?
+  private let headerUsesPageMargins: Bool
   /// A service page's «Все» and genres, after its Continue Watching.
   private let capsules: MediaCapsuleRow?
   /// Draws a row of `MediaRow.Places.drawnByPage`, header included. Its view observes what it
@@ -380,6 +381,7 @@ public struct MediaRowsView: View {
               onSectionsFootVisible: ((Bool) -> Void)? = nil,
               contextMenuProvider: ((MediaCard, MediaCardContextSurface) -> [MediaCardContextEntry])? = nil,
               header: AnyView? = nil,
+              headerUsesPageMargins: Bool = true,
               capsules: MediaCapsuleRow? = nil,
               placesProvider: ((MediaRow) -> AnyView)? = nil) {
     self.rows = rows
@@ -404,6 +406,7 @@ public struct MediaRowsView: View {
     self.onSectionsFootVisible = onSectionsFootVisible
     self.contextMenuProvider = contextMenuProvider
     self.header = header
+    self.headerUsesPageMargins = headerUsesPageMargins
     self.capsules = capsules
     self.placesProvider = placesProvider
   }
@@ -419,6 +422,7 @@ public struct MediaRowsView: View {
 #else
     scroll
       .environment(\.pageWidth, containerWidth)
+      .environment(\.pageArtworkTopInset, barInsets.top)
       // Size and insets as one value: the hero is sized from both.
       .onGeometryChange(for: PageFrame.self) { proxy in
         PageFrame(size: proxy.size, insets: proxy.safeAreaInsets)
@@ -481,7 +485,7 @@ public struct MediaRowsView: View {
   private var verticalScroll: some View {
     ScrollView(.vertical) {
       stack
-        .padding(.top, showsHero ? 0 : Self.pageVerticalInset)
+        .padding(.top, showsHero || (header != nil && !headerUsesPageMargins) ? 0 : Self.pageVerticalInset)
         .padding(.bottom, Self.pageVerticalInset)
     }
 #if !os(tvOS)
@@ -520,6 +524,7 @@ public struct MediaRowsView: View {
 #if os(tvOS)
     .scrollClipDisabled()
 #else
+    .scrollClipDisabled(header != nil && !headerUsesPageMargins)
     .modifier(HeroUnderChrome(isActive: showsHero, heroUnderBar: heroUnderBar,
                               profile: heroProfile))
 #if os(iOS)
@@ -620,8 +625,11 @@ public struct MediaRowsView: View {
 #endif
 
     if let header {
-      header
-        .pageMarginPadding(fallback: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset)
+      if headerUsesPageMargins {
+        header.pageMarginPadding(fallback: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset)
+      } else {
+        header
+      }
     }
 
     // The capsules split the shelves in two runs, so each run keeps one view per row.
@@ -990,6 +998,9 @@ private struct HeroUnderChrome: ViewModifier {
       // Over the picture not even the edge.
 #if !os(visionOS)
       // visionOS has no scroll edge effect.
+      // Soft by name: `.automatic` drew a plate with a hairline under an inline title
+      // (a service's page, 2027-01-02).
+      .scrollEdgeEffectStyle(.soft, for: .top)
       .scrollEdgeEffectHidden(showsArtworkUnderBar, for: .top)
 #endif
       // No scheme of our own either: the glass picks light or dark glyphs from what is

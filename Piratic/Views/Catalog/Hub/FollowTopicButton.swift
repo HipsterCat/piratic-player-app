@@ -14,10 +14,24 @@ import PiraticUI
 /// A plus, then a checkmark. The bell is a series' own: new episodes (Sasha, 2026-12-23).
 struct FollowTopicButton: View {
   let topic: TopicFollow
+  var inToolbar = false
   @ObservedObject private var store = TopicFollowStore.shared
 
   var body: some View {
     let isFollowed = store.contains(topic)
+    Group {
+      if inToolbar {
+        button(isFollowed: isFollowed)
+      } else {
+        button(isFollowed: isFollowed)
+          .modifier(LibraryFilterGlassStyle(isProminent: !isFollowed))
+      }
+    }
+    .sensoryFeedback(.selection, trigger: isFollowed)
+    .accessibilityIdentifier("piratic.follow-topic")
+  }
+
+  private func button(isFollowed: Bool) -> some View {
     Button {
       let current = store.current(topic)
       if store.toggle(topic) {
@@ -33,9 +47,6 @@ struct FollowTopicButton: View {
         .contentTransition(.opacity)
     }
     .fixedSize()
-    .modifier(LibraryFilterGlassStyle(isProminent: !isFollowed))
-    .sensoryFeedback(.selection, trigger: isFollowed)
-    .accessibilityIdentifier("piratic.follow-topic")
   }
 }
 
@@ -78,7 +89,8 @@ struct FollowedTopicsRails: View {
 
   var body: some View {
     let people = topics.filter { $0.kind == .person }
-    let companies = topics.filter { $0.kind != .person }
+    let companies = topics.filter { $0.hub != nil }
+    let streaming = topics.compactMap(\.streamingService)
     VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
       if !people.isEmpty {
         rail("Search_People", spacing: MediaItemCastSection.spacing) {
@@ -89,6 +101,18 @@ struct FollowedTopicsRails: View {
               }
               .buttonStyle(PortraitButtonStyle())
             }
+          }
+        }
+      }
+      if !streaming.isEmpty {
+        rail("Service_Streaming", spacing: MediaItemCastSection.spacing) {
+          ForEach(streaming) { service in
+            NavigationLink(value: Route.homePlace(.streaming(service))) {
+              CollectionTile(title: service.name, total: nil, posters: [],
+                             cover: .art(Image.piraticUI(service.artwork)))
+            }
+            .buttonStyle(CardPressStyle())
+            .frame(width: tileWidth)
           }
         }
       }

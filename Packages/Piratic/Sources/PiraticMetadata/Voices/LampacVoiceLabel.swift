@@ -42,7 +42,7 @@ public enum LampacVoiceLabel {
 
   /// The language a dub is in: Russian unless its label names another one («Українська»,
   /// «LostFilm (Укр)») or is written in Georgian.
-  public static func dubLanguage(_ label: String) -> String {
+  public static func dubLanguage(_ label: String, fallback: String = "ru") -> String {
     if label.unicodeScalars.contains(where: { (0x10A0...0x10FF).contains($0.value) }) { return "ka" }
     let words = split(label)
     let others: [(id: String, codes: Set<String>, stems: [String])] = [
@@ -53,7 +53,7 @@ public enum LampacVoiceLabel {
     ]
     return others.first { other in
       words.contains { word in other.codes.contains(word) || other.stems.contains { word.hasPrefix($0) } }
-    }?.id ?? "ru"
+    }?.id ?? words.lazy.compactMap { languages[$0] }.first ?? fallback
   }
 
   /// «DUB», «MVO», «DVO», «VO», «AVO» where the label says the kind, by whole words: «Network»

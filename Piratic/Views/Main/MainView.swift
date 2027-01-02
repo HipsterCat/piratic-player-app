@@ -101,6 +101,10 @@ struct MainView: View {
   @Environment(\.scenePhase) private var scenePhase
 
   private let tab: NavigationTabs
+  private let streamingService: StreamingService?
+#if os(tvOS)
+  @ObservedObject private var streamingFollows = TopicFollowStore.shared
+#endif
   @State private var catalogStorage: LazyModel<HomeCatalog>
   private var catalog: HomeCatalog { catalogStorage.value }
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
@@ -210,10 +214,12 @@ struct MainView: View {
   init(tab: NavigationTabs = .home,
        catalog: @autoclosure @escaping () -> HomeCatalog,
        settings: AnyView? = nil,
-       isPushed: Bool = false) {
+       isPushed: Bool = false,
+       streamingService: StreamingService? = nil) {
     self.tab = tab
     self.settings = settings
     self.isPushed = isPushed
+    self.streamingService = streamingService
     _catalogStorage = State(wrappedValue: LazyModel(catalog))
   }
 
@@ -258,14 +264,12 @@ struct MainView: View {
     //
     // The navigation bar is likewise left to the system: on 26 it is already
     // Liquid Glass with the scroll-edge effect.
-    rowsView
+    titledRows
       .environment(\.scrollMemory, catalog.scrollMemory)
       // Anime / Cartoons / Documentaries pages: every cover would say the page's own
       // kind, so the caption names the next genre (`CatalogKind.redundantCaptionGenreID`).
       .environment(\.catalogCaptionOmittedGenreIDs,
                    catalog.kind?.redundantCaptionGenreID.map { [$0] } ?? [])
-      .modifier(PageTitle(title: title, windowTitle: windowTitle, isBlank: titleIsBlank, heroPhase: heroPhase,
-                          service: catalog.service, isPushed: isPushed, hasHero: rowsHero != nil))
       // The banner's trailer (`HomeHeroTrailer`): the carousel reads it from the
       // environment (tvOS's UIKit hero too, Sasha 2026-12-17), the bar's speaker
       // reads it in its own modifier.
@@ -421,13 +425,30 @@ struct MainView: View {
     Task.detached(priority: .utility) { await WatchMarkOutbox.shared.flush(using: service) }
   }
 
+  @ViewBuilder
+  private var titledRows: some View {
+#if !os(tvOS)
+    if let streamingService {
+      rowsView.modifier(StreamingServicePageChrome(service: streamingService,
+                                                  showsBanner: streamingService.headerPictureURL != nil
+                                                    && !showsLoadingIndicator
+                                                    && (!catalog.rows.isEmpty || !catalog.loadFailed)))
+    } else {
+      rowsView.modifier(PageTitle(title: title, windowTitle: windowTitle, isBlank: titleIsBlank, heroPhase: heroPhase,
+                                  service: catalog.service, isPushed: isPushed, hasHero: rowsHero != nil))
+    }
+#else
+    rowsView
+#endif
+  }
+
   /// Nothing on screen until the rows arrive, then a spinner if the wait drags on —
   /// the Apple TV app's own loading behaviour. A failed cold start (nothing cached,
   /// every shelf errored) gets a retry state instead of a blank page.
   @ViewBuilder
   var rowsView: some View {
 #if os(tvOS)
-    if FeatureFlags.tvPageSections {
+    if FeatureFlags.tvPageSections || streamingService != nil {
       page
     } else {
       legacyRowsView
@@ -542,7 +563,7 @@ struct MainView: View {
       onRetry: {
         Task { await catalog.refresh() }
       },
-      prefersFirstPosterFocus: DebugLaunch.focusFirstPoster || catalog.listPage != nil
+      prefersFirstPosterFocus: DebugLaunch.focusFirstPoster || (catalog.listPage != nil && streamingService == nil)
     )
     .modifier(TVComingBroadcastAlert(broadcast: $comingBroadcast))
     // Tab bar: the page spans the screen under the bar, the way a UIKit tab's content
@@ -593,7 +614,15 @@ struct MainView: View {
     }
 
     // tvOS has no navigation title, and this page has no menu row that would name it.
-    if let page = catalog.listPage {
+    if let streamingService {
+      let topic = TopicFollow(streaming: streamingService)
+      let header = TVPageMasthead(style: .collection, title: streamingService.name,
+                                  actions: [.follow(isFollowed: streamingFollows.contains(topic))],
+                                  facts: [TVPageFact(value: "Service_Streaming".localized)],
+                                  pictureURL: streamingService.headerPictureURL,
+                                  compactPicture: true)
+      result.append(.masthead(id: "list-page-header", header))
+    } else if let page = catalog.listPage {
       result.append(.masthead(id: "list-page-header", TVPageMasthead(style: .collection, title: page.title)))
     }
 
@@ -681,7 +710,10 @@ struct MainView: View {
 #if os(tvOS)
     nil // tvOS offers it as the page's chips (`sourceConnectSection`).
 #else
-    showsSourceConnect ? AnyView(SourceConnectCard()) : nil
+    if let pictureURL = streamingService?.headerPictureURL {
+      return AnyView(StreamingServiceHeader(pictureURL: pictureURL))
+    }
+    return showsSourceConnect ? AnyView(SourceConnectCard()) : nil
 #endif
   }
 
@@ -729,6 +761,8 @@ struct MainView: View {
 
   private func handleChipSelection(_ chip: TVPageChip) {
     switch chip.id {
+    case TVPageChip.followID:
+      if let streamingService { streamingFollows.toggle(TopicFollow(streaming: streamingService)) }
     case Self.sourceConnectChipID:
       SourceConnection.shared.connectKinoPub()
     case Self.sourceLaterChipID:
@@ -931,6 +965,7 @@ struct MainView: View {
         return MediaCardContextMenus.youTubeEntries(for: card, menu: cardMenu) + menuEntries(for: card, surface: surface, isContinueWatching: card.isLandscape && card.trailer == nil)
       },
       header: sourceConnectHeader,
+      headerUsesPageMargins: streamingService?.headerPictureURL == nil,
       capsules: capsuleRow,
       placesProvider: { row in
         AnyView(HomeFeedShelf(row: row, places: catalog.feed?.places[row.id]))
