@@ -678,7 +678,7 @@ struct CatalogHubView: View {
     return TVPageMasthead(style: .collection,
                           title: [hub.emoji, hub.name].compactMap { $0 }.joined(separator: " "),
                           actions: topic.map { [.follow(isFollowed: follows.contains($0))] } ?? [],
-                          companyLogoURL: logoURL,
+                          companyLogoURL: hub.chosenLogoURL ?? model.company?.logoURL ?? hub.logoURL,
                           facts: about + CollectionCounts.facts(total: model.total),
                           pictureURL: hub.chosenPictureURL)
   }
