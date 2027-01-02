@@ -881,12 +881,20 @@ struct GuestListView: View {
   @Environment(NavigationState.self) private var navigationState
   @EnvironmentObject private var authState: AuthState
   @Environment(\.openURL) private var openURL
+  @Environment(\.dynamicTypeSize) private var typeSize
   @State private var cards: [MediaCard]
   @State private var items: [Int: MediaItem]
   @State private var nextPage: Int
   @State private var isLoading = false
   @State private var loadFailed = false
   @State private var reachedEnd: Bool
+  /// Somebody's collection: its page has the header with a picture, as Кинопаб's own do.
+  private let collection: CollectionSource?
+  @State private var pictureURL: URL?
+  @State private var counts: CatalogTitlesClient.ListPage?
+#if !os(tvOS)
+  @State private var headerLayout = PictureHeaderLayout()
+#endif
   /// The list is mostly anime, by its first page: shown whole (`AnimeVisibility.isAboutAnime`).
   @State private var isAboutAnime = false
   /// Hosts Change Images for the cards' menus (admin only).
@@ -911,8 +919,12 @@ struct GuestListView: View {
     self.fromRow = fromRow
     self.scoredBy = scoredBy
     self.seed = seed
+    let collection = coming ? nil : CollectionSource(path: path)
+    self.collection = collection
     _cards = State(initialValue: seed?.cards ?? [])
     _items = State(initialValue: seed?.items ?? [:])
+    _pictureURL = State(initialValue: collection == nil ? nil
+      : (seed?.cards.first).flatMap { CollectionSource.picture(itemID: $0.itemID) })
     _nextPage = State(initialValue: seed?.nextPage ?? 1)
     _reachedEnd = State(initialValue: seed?.reachedEnd ?? false)
   }
@@ -921,8 +933,7 @@ struct GuestListView: View {
   private var descending: Binding<Bool> { fromRow ? $rowDescending : $storedDescending }
 
   var body: some View {
-    content
-      .platformNavigationTitle(title)
+    titled
       .background(Color.Piratic.background)
 #if !os(tvOS)
       // As a kino.pub collection's page: View (posters / list), then Sort.
@@ -978,7 +989,38 @@ struct GuestListView: View {
       .mediaCardNewFolderAlert(cardMenu)
   }
 
+  @ViewBuilder
+  private var titled: some View {
+#if os(tvOS)
+    content.platformNavigationTitle(title)
+#else
+    if collection != nil {
+      content.modifier(PictureHeaderPage(title: title, showsHeader: !cards.isEmpty || showsSkeleton,
+                                         layout: $headerLayout))
+    } else {
+      content.platformNavigationTitle(title)
+    }
+#endif
+  }
+
 #if !os(tvOS)
+  private func header(inset: CGFloat) -> AnyView {
+    guard let collection else { return AnyView(EmptyView()) }
+    return AnyView(CollectionPageHeader(source: collection, title: title, pictureURL: pictureURL,
+                                        count: reachedEnd ? cards.count : counts?.itemCount,
+                                        watchers: counts?.watchers, views: counts?.views,
+                                        inset: inset, layout: $headerLayout))
+  }
+
+  /// nil, not an empty view: a list with no header has no place for one.
+  private var gridHeader: ((CGFloat) -> AnyView)? {
+    collection == nil ? nil : { header(inset: $0) }
+  }
+
+  private var showsSkeleton: Bool {
+    (cards.isEmpty && (isLoading || (!loadFailed && !reachedEnd))) || waitsForWholeList
+  }
+
   private var sortMenu: some View {
     Menu {
       SortMenuSections(fields: offeredSorts,
@@ -1088,7 +1130,7 @@ struct GuestListView: View {
 
   private var tvSections: [TVPageSection] {
     let header = TVPageSection.masthead(id: "guest-list-header",
-                                        TVPageMasthead(style: .collection, title: title))
+                                        TVPageMasthead(style: .collection, title: title, facts: facts, pictureURL: pictureURL))
     guard !cards.isEmpty else {
       // Failed or empty: the status speaks under the name.
       guard !loadFailed, !reachedEnd else { return [header] }
@@ -1097,6 +1139,12 @@ struct GuestListView: View {
     let posters = TVPageSection.posters(id: "guest-list", title: nil, flow: .grid, caption: .always,
                                         loadsMore: !reachedEnd && !loadFailed, cards: cards)
     return loadFailed ? [header, posters, .listRetry(id: "guest-list-retry")] : [header, posters]
+  }
+
+  private var facts: [TVPageFact] {
+    guard collection != nil else { return [] }
+    return CollectionCounts.facts(total: reachedEnd ? cards.count : counts?.itemCount,
+                                  watchers: counts?.watchers, views: counts?.views)
   }
 
   private var tvStatus: TVPageStatus {
@@ -1109,9 +1157,9 @@ struct GuestListView: View {
 #else
   @ViewBuilder
   private var listing: some View {
-    if (cards.isEmpty && (isLoading || (!loadFailed && !reachedEnd))) || waitsForWholeList {
+    if showsSkeleton {
       MediaCardsListView(cards: [], onLoadMoreContent: { _ in }, navigationLinkProvider: { $0.id },
-                         skeleton: .poster)
+                         header: gridHeader, skeleton: .poster)
     } else if cards.isEmpty && loadFailed {
       UnavailableView(title: "Couldn't Load",
                       systemImage: "wifi.exclamationmark",
@@ -1145,7 +1193,7 @@ struct GuestListView: View {
         onRetryPagination: { Task { await loadNext() } },
         // The rows keep the cards' TMDB scores and dates.
         rowCard: { item in cardsByID[item.id] ?? MediaCard(item) }
-      ) { EmptyView() }
+      ) { header(inset: ShelfMetrics.posters(width: headerLayout.width, typeSize: typeSize).inset) }
     } else {
       let shown = shownCards
       MediaCardsListView(
@@ -1167,7 +1215,8 @@ struct GuestListView: View {
             pushRoute: { navigationState.push($0) })
         },
         pagination: pagination,
-        onRetryPagination: { Task { await loadNext() } }
+        onRetryPagination: { Task { await loadNext() } },
+        header: gridHeader
       )
     }
   }
@@ -1212,6 +1261,10 @@ struct GuestListView: View {
       // The order changed while this page was on its way: it belongs to the old list.
       guard list == serverPath, number == nextPage else { return }
       loadFailed = false
+      if collection != nil, number == 1 {
+        counts = page
+        pictureURL = page.backdropURL ?? pictureURL
+      }
       nextPage += 1
       let seen = Set(cards.map(\.id))
       if number == 1 { isAboutAnime = AnimeVisibility.isAboutAnime(list, firstPage: page.titles) }
@@ -1221,6 +1274,7 @@ struct GuestListView: View {
         .filter { !seen.contains($0.card.id) }
       for entry in fresh { items[entry.card.id] = entry.item }
       cards += fresh.map(\.card)
+      if collection != nil, pictureURL == nil { pictureURL = cards.first.flatMap { CollectionSource.picture(itemID: $0.itemID) } }
       if page.isLast { break }
       if !fresh.isEmpty { return }
     }
