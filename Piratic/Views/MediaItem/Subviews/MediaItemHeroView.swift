@@ -4903,6 +4903,21 @@ struct MediaItemHeroView: View {
 #endif
   }
 
+  /// Кинопаб's views, named on hover by the scores' own capsule instead of the system
+  /// tooltip (Sasha, 2027-01-02: «почему только она такая обычная»). They open no page.
+  @ViewBuilder
+  private func viewsMark(linked: Bool, @ViewBuilder mark: () -> some View) -> some View {
+#if os(tvOS)
+    mark()
+#else
+    if linked {
+      ScoreMarkLink(name: "Scores.viewsTooltip".localized, url: nil) { mark() }
+    } else {
+      mark()
+    }
+#endif
+  }
+
   private func scoresLines(_ scores: MediaScores, views: Int, badge: Bool, othersCounted: Bool, probes: Bool,
                            lineCount: Int = 2) -> some View {
     let order = scoresPreference.sourceOrder
@@ -4934,18 +4949,19 @@ struct MediaItemHeroView: View {
           .heroScorePlace(value: item)
       }
       if views > 0 {
-        // The marks' own gap to their number (`MediaScoresView`): 6 read wider than the
-        // scores beside it (Sasha, 2026-12-01).
-        HStack(spacing: Self.scoreMarkSpacing) {
-          Image(systemName: Self.viewsSymbol)
-          Text(verbatim: formattedViewCount(views))
-            .contentTransition(.numericText(value: Double(views)))
+        viewsMark(linked: !probes) {
+          // The marks' own gap to their number (`MediaScoresView`): 6 read wider than the
+          // scores beside it (Sasha, 2026-12-01).
+          HStack(spacing: Self.scoreMarkSpacing) {
+            Image(systemName: Self.viewsSymbol)
+            Text(verbatim: formattedViewCount(views))
+              .contentTransition(.numericText(value: Double(views)))
+          }
+          .fixedSize()
+          .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
         }
-        .fixedSize()
-        .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("\(Text("MediaItem_Views")) \(views.formatted())"))
-        .help("Scores.viewsTooltip".localized)
         .heroScorePlace(value: views)
       }
       // The others after them on the first line while they fit, then on the second, in
