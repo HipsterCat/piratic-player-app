@@ -105,6 +105,8 @@ final class MacCommandPalette {
   /// The field as last put into a window. Kept here because a panel opened again while it is
   /// still fading out is the same view: nothing in it is told of the second opening.
   @ObservationIgnored private weak var field: NSTextField?
+  /// Keys pressed between ⌘K and the panel's first frame, for the field to get in their order.
+  @ObservationIgnored private var early: [NSEvent] = []
   /// Where the pointer lay when the rows last changed by themselves: one that has not moved
   /// since chooses nothing.
   @ObservationIgnored private var pointerAtRest = NSPoint.zero
@@ -176,6 +178,7 @@ final class MacCommandPalette {
   func close() {
     guard isOpen else { return }
     isOpen = false
+    early = []
     query = ""
     // At once: the field stays in the window while the panel fades, and a later hand-over
     // would take the focus from a panel opened again meanwhile.
@@ -188,7 +191,10 @@ final class MacCommandPalette {
 
   func fieldArrived(_ field: NSTextField) {
     self.field = field
-    focusField()
+    guard focusField() else { return }
+    // Ahead of whatever has been pressed since.
+    for event in early.reversed() { NSApp.postEvent(event, atStart: true) }
+    early = []
   }
 
   /// Puts the keyboard into the open panel's field; false while there is no field yet.
@@ -220,7 +226,10 @@ final class MacCommandPalette {
     }
     guard isOpen else { return false }
     // Every key, so that no letter goes past the field whatever took the focus.
-    let hasField = focusField()
+    guard focusField() else {
+      early.append(event)
+      return true
+    }
     guard (window?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
     switch (event.keyCode, modifiers) {
     case (53, []):  // Escape: the text first, then the panel, as Spotlight's
@@ -237,12 +246,7 @@ final class MacCommandPalette {
     case (48, .shift): step(by: -1)
     case (124, []) where query.isEmpty: step(by: 1)
     case (123, []) where query.isEmpty: step(by: -1)
-    default:
-      // Typed between ⌘K and the panel's first frame.
-      guard !hasField, modifiers.isDisjoint(with: [.command, .control]) else { return false }
-      if let text = event.characters, text.unicodeScalars.allSatisfy({
-        !CharacterSet.controlCharacters.contains($0) && !(0xF700...0xF8FF).contains($0.value)
-      }) { query += text }
+    default: return false
     }
     return true
   }
