@@ -1362,6 +1362,8 @@ private struct HeroArtworkTransition: View {
   let isVideoResting: Bool
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// The trailer with a frame on screen: a wide hero's still goes only then, not once it is ready.
+  @State private var framedPlayer: ObjectIdentifier?
   @State private var shown: HomeHeroFeature?
   @State private var fading: HomeHeroFeature?
   @State private var revealsIncoming = false
@@ -1404,7 +1406,8 @@ private struct HeroArtworkTransition: View {
         let waits = isIncoming && !revealsIncoming
         HeroPagePicture(feature: feature, width: width, height: height, topBleed: topBleed,
                         isCompact: isCompact, showsWholePicture: showsWholePicture, stage: stage,
-                        underVideo: hand == nil && !isIncoming && incoming == nil && video?.cardID == feature.card.id,
+                        underVideo: hand == nil && !isIncoming && incoming == nil && video?.cardID == feature.card.id
+                          && (stage == nil || video.map { ObjectIdentifier($0.player) } == framedPlayer),
                         onReady: { pictureReady(feature) })
           // The turn reads as movement, with no edge in the frame: both pictures drift
           // the way the page turns by scaling from one side, never below 1×, so each
@@ -1430,7 +1433,10 @@ private struct HeroArtworkTransition: View {
       ZStack(alignment: .top) {
         if let video, incoming == nil, video.cardID == current.card.id {
           HeroVideoLayer(player: video.player, width: width, height: height,
-                         topBleed: topBleed, isCompact: isCompact, stage: stage, isResting: isVideoResting)
+                         topBleed: topBleed, isCompact: isCompact, stage: stage, isResting: isVideoResting,
+                         onFrame: { [player = ObjectIdentifier(video.player)] shown in
+                           if shown { framedPlayer = player } else if framedPlayer == player { framedPlayer = nil }
+                         })
             .transition(.opacity)
         }
       }
@@ -1587,12 +1593,16 @@ private struct HeroVideoLayer: View {
   let isCompact: Bool
   let stage: WideHeroStage?
   let isResting: Bool
+  let onFrame: @MainActor (Bool) -> Void
   @Environment(\.pageMargins) private var pageMargins
   @Environment(\.heroVideo) private var heroVideo
   @Environment(\.showsWiderPhoneHero) private var showsWiderPhoneHero
 
   private var onShowing: @MainActor (Bool) -> Void {
-    { [heroVideo, player] shown in heroVideo?.noteFrameShown(shown, of: player) }
+    { [heroVideo, player, onFrame] shown in
+      heroVideo?.noteFrameShown(shown, of: player)
+      onFrame(shown)
+    }
   }
 
   var body: some View {
