@@ -783,10 +783,6 @@ final class ReviewFeed {
   }
 }
 
-extension Review {
-  var isByCritic: Bool { source == .criticsLive || source == .rottenTomatoes || source == .plex }
-}
-
 #Preview("Ratings and reviews page") {
   var metadata = TitleMetadata()
   metadata.reviews = [
@@ -844,6 +840,10 @@ enum TitleReviewRail {
     var seen: Set<String> = []
     return Array((marked + viewers + named).filter { seen.insert($0.id).inserted }.prefix(limit))
   }
+}
+
+extension Review {
+  var isByCritic: Bool { source == .criticsLive || source == .rottenTomatoes || source == .plex }
 }
 
 extension RatingsAndReviews {
