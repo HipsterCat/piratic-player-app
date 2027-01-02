@@ -13,6 +13,9 @@ import OSLog
 import QuartzCore
 #if os(iOS)
 import WidgetKit
+#if os(iOS)
+import VisionKit
+#endif
 #endif
 
 #if os(macOS)
@@ -477,6 +480,16 @@ struct PiraticApp: App {
                                                  studioKey: kind == .network && parts.count > 3 ? parts[3] : nil,
                                                  emoji: kind != .network && parts.count > 3 ? parts[3] : nil))]
       }
+      // `-PIRATICOpenList "v1/lists/collection/10|Звёздные войны"`: a collection's page; a bare
+      // number is Кинопаб's own one, which needs the account or a fixture.
+      .task(id: authState.userState) {
+        guard let raw = UserDefaults.standard.string(forKey: "PIRATICOpenList") else { return }
+        let parts = raw.split(separator: "|").map(String.init)
+        guard parts.count == 2 else { return }
+        navigation.selectBrowseTab(.home)
+        navigation.mainRoutes = [Int(parts[0]).map { .collection(Collection(id: $0, title: parts[1])) }
+                                 ?? .tmdbList(path: parts[0], title: parts[1], coming: false)]
+      }
       // `-PIRATICPerfWalk auto|<id>,<id>…|movie/<tmdb>,tv/<tmdb>…` (the last signed out too,
       // for a simulator): opens title pages one after another and logs
       // how long the main thread stalled on each (`perf walk` lines, category app). Release
@@ -487,6 +500,17 @@ struct PiraticApp: App {
               authState.userState == .authorized || raw.contains("/") else { return }
         await PerfWalk.run(raw, navigation: navigation)
       }
+#if os(iOS)
+      // `AVPlayerViewController.init` asks VisionKit what it can recognise in a paused frame,
+      // on the main thread, and the first answer in a run takes its time: 300 of the 520 ms
+      // the first Play of a run hung an iPhone for (iphone_run.trace, 2027-01-01). Asked for
+      // here in the background, once the first page is up, it is on hand by then.
+      .task {
+        try? await Task.sleep(for: .seconds(3))
+        guard !Task.isCancelled else { return }
+        await Task.detached(priority: .utility) { _ = ImageAnalyzer.isSupported }.value
+      }
+#endif
       // `-PIRATICPerfCloud 6`: that many times, iCloud says that another device changed
       // something, and the main thread's stall is logged (`perf cloud` lines).
       .task {

@@ -332,13 +332,9 @@ enum WhereToWatchPreferences {
   /// канал» beside the channel's own free «Первый канал» (Sasha 2026-12-22: «это одно и то
   /// же»). The «… · Name» row folds into «Name»: one row, its ways in joined (free first), the
   /// channel's own link, the logo whichever has one.
-  static func mergingBrands(_ offers: [WatchOffer]) -> [WatchOffer] {
+  static func mergingBrands(_ offered: [WatchOffer]) -> [WatchOffer] {
+    let offers = mergingAppleTV(offered)
     func primaryName(for name: String) -> String? {
-      if name.caseInsensitiveCompare("Apple TV Store") == .orderedSame {
-        return ["Apple TV", "Apple TV+", "Apple TV Plus"].first { alias in
-          offers.contains { $0.provider.name.caseInsensitiveCompare(alias) == .orderedSame }
-        }
-      }
       guard let dot = name.range(of: " · ") else { return nil }
       return String(name[dot.upperBound...])
     }
@@ -348,22 +344,47 @@ enum WhereToWatchPreferences {
       guard let brand = primaryName(for: offer.provider.name),
             let target = result.firstIndex(where: { $0.provider.name.caseInsensitiveCompare(brand) == .orderedSame })
       else { continue }
-      let base = result[target]
-      let kinds = base.kinds + offer.kinds.filter { !base.kinds.contains($0) }
-      let countries = base.countries + offer.countries.filter { !base.countries.contains($0) }
-      let linked = base.hasPage || !offer.hasPage && base.url != nil ? base : offer
-      result[target] = WatchOffer(provider: WatchProvider(id: base.provider.id, name: base.provider.name,
-                                                          logo: base.provider.logo ?? offer.provider.logo,
-                                                          viaLampac: base.provider.viaLampac || offer.provider.viaLampac),
-                                  kinds: kinds, countries: countries, price: base.price ?? offer.price,
-                                  url: linked.url, tvos: base.tvos ?? offer.tvos)
-      result[target].isSearchLink = linked.isSearchLink
-      result[target].credit = base.credit ?? offer.credit
+      result[target] = mergedBrand(result[target], with: offer)
     }
     return result.filter { offer in
       guard let brand = primaryName(for: offer.provider.name) else { return true }
       return !offers.contains { $0.provider.name.caseInsensitiveCompare(brand) == .orderedSame }
     }
+  }
+
+  private static func mergingAppleTV(_ offers: [WatchOffer]) -> [WatchOffer] {
+    let aliases: Set<String> = ["apple tv", "apple tv+", "apple tv plus"]
+    let subscriptions = offers.indices.filter { aliases.contains(offers[$0].provider.name.lowercased()) }
+    guard let primary = subscriptions.first(where: { offers[$0].provider.name.lowercased() == "apple tv" })
+      ?? subscriptions.first else { return offers }
+
+    let family = Set(subscriptions + offers.indices.filter { offers[$0].provider.name.lowercased() == "apple tv store" })
+    let appleTV = offers.indices.filter { family.contains($0) && $0 != primary }
+      .reduce(mergedBrand(offers[primary], name: "Apple TV")) { combined, index in
+        mergedBrand(combined, with: offers[index])
+      }
+    return offers.indices.compactMap { index in
+      if index == primary { return appleTV }
+      return family.contains(index) ? nil : offers[index]
+    }
+  }
+
+  private static func mergedBrand(_ base: WatchOffer, with additional: WatchOffer? = nil, name: String? = nil) -> WatchOffer {
+    let offer = additional ?? base
+    let kinds = base.kinds + offer.kinds.filter { !base.kinds.contains($0) }
+    let countries = base.countries + offer.countries.filter { !base.countries.contains($0) }
+    let linked = base.hasPage || !offer.hasPage && base.url != nil ? base : offer
+    let provider = WatchProvider(id: base.id, name: name ?? base.provider.name,
+                                 logo: base.provider.logo ?? offer.provider.logo,
+                                 viaLampac: base.provider.viaLampac || offer.provider.viaLampac)
+    var merged = WatchOffer(provider: provider, kinds: kinds, countries: countries, price: base.price ?? offer.price,
+                            url: linked.url, tvos: base.tvos ?? offer.tvos)
+    merged.isSearchLink = linked.isSearchLink
+    merged.credit = base.credit ?? offer.credit
+    merged.quality = base.quality ?? offer.quality
+    merged.soap4meMovieID = base.soap4meMovieID ?? offer.soap4meMovieID
+    merged.soap4meSeriesID = base.soap4meSeriesID ?? offer.soap4meSeriesID
+    return merged
   }
 
   /// The offers with a way in for each: one without a link opens the title's page from its

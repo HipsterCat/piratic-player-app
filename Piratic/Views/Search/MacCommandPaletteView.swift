@@ -374,7 +374,8 @@ private struct PaletteQueryLine: View {
   }
 
   var body: some View {
-    PaletteField(text: $palette.query, caret: $caret, prompt: "Palette_Prompt".localized)
+    PaletteField(text: $palette.query, caret: $caret, prompt: "Palette_Prompt".localized,
+                 arrived: palette.fieldArrived)
       .frame(height: 30)
       .overlay(alignment: .leading) {
         if let ending {
@@ -461,11 +462,14 @@ private struct PaletteField: NSViewRepresentable {
   /// From the field's leading edge; nil while there is none (a selection, no focus).
   @Binding var caret: CGFloat?
   let prompt: String
+  /// The field is in a window and can take the keyboard.
+  let arrived: @MainActor (NSTextField) -> Void
 
   static var font: NSFont { .preferredFont(forTextStyle: .title1) }
 
   final class Field: NSTextField {
     var caretMoved: (CGFloat?) -> Void = { _ in }
+    var arrived: @MainActor (NSTextField) -> Void = { _ in }
     /// SwiftUI is setting the text: the caret is reported after its update.
     var isBeingSet = false
     private var observer: (any NSObjectProtocol)?
@@ -474,10 +478,8 @@ private struct PaletteField: NSViewRepresentable {
       super.viewDidMoveToWindow()
       guard window != nil else { return }
       DispatchQueue.main.async { [weak self] in
-        guard let self, let window else { return }
-        window.makeFirstResponder(self)
-        // Focus selects the whole text; the caret belongs after it.
-        currentEditor()?.selectedRange = NSRange(location: (stringValue as NSString).length, length: 0)
+        guard let self, window != nil else { return }
+        arrived(self)
       }
     }
 
@@ -528,6 +530,7 @@ private struct PaletteField: NSViewRepresentable {
 
   func makeNSView(context: Context) -> Field {
     let field = Field()
+    field.arrived = arrived
     field.delegate = context.coordinator
     field.isBordered = false
     field.drawsBackground = false

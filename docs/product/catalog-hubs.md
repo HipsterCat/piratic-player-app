@@ -12,8 +12,14 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   the name ties them, whatever its case («iQiyi», «iQIYI»); namesakes of two countries stay two unless
   they share the logo. `TitleCompany`.
 - **idea** — Following it on that page and on its studio's page is one follow.
-- **prd** — «Скоро» on these pages is folded by default and says how many titles it holds. A studio's go by day, with
-  or without a poster; a genre's are the 40 most awaited, posters only.
+- **prd** — «Скоро» stands under the filters and follows them, as on a person's page; the titles that are
+  out are then under «Вышедшие» with their own number. A studio with nothing out yet has all its titles in
+  the one grid (Sasha, 2027-01-02). A studio's is open from the start, a tag's folded.
+- **prd** — A studio's titles to come go by day, then the announced ones with no day yet, with or without a
+  poster (Sasha, 2027-01-02); a genre's are the 40 most awaited, posters only. TMDB has no way to ask for the
+  undated alone: they are picked out of the titles without a vote (`CatalogHub.unvoted`).
+- **prd** — Posters / list is in the filter row, as on a person's page, not in the bar; «Перейти в» has the
+  studio's own site beside TMDB (Sasha, 2027-01-02).
 - **prd** — The titles are narrowed by the app's own filter sheet. No picture quality there: the list
   is TMDB's, and the rating is TMDB's too.
 - **idea** — Rating order and rating limits leave out titles under 20 votes; year order does so for
@@ -24,6 +30,12 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   series' own.
 - **prd** — A studio's plate fills the top of the screen, under the bar and the clock. Its name stands
   there until the logo comes, or instead of it.
+- **prd** — A collection opens with the same header as these pages, a picture on top (Sasha, 2027-01-02):
+  Кинопаб's collections and the lists of TMDB, Trakt and Иви somebody put together, not charts or a
+  service's whole catalogue (`CollectionSource`). Under the name: what it is, how many titles, its
+  subscribers and views. `PagePictureHeader` draws it for tags, collections and companies.
+- **idea** — Its picture: TMDB's own for a franchise, else the first title's in the curator's order; it
+  does not change with the sort. On Apple TV it stands behind the header's right side.
 - **prd** — A company with no logo is named once, on the plate: no big name under it. «Подписаться»
   stands under the name on a narrow page; a wide one keeps it at the name's side, which is Claude's
   choice (Sasha, 2026-12-30).
@@ -82,7 +94,7 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   shown, the actions are in the menu under a long press.
 - **idea** — A person's page on Apple TV has no choice of the look.
 - **idea** — A follow made on Apple TV notifies on the other devices, where iCloud takes it.
-- **idea** — On Apple TV a company's titles to come are a «Скоро» row under its titles.
+- **idea** — On Apple TV a company's titles to come are a «Скоро» row over its titles, as a person's.
 - **idea** — To come is a later day on TMDB, or no day and no votes; never a title Кинопаб has. With
   nothing out yet the titles stay in the grid.
 - **prd** — People can be followed as well, from their page. Followed people and companies stand under
