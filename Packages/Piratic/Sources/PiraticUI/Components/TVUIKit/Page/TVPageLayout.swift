@@ -251,7 +251,7 @@ public enum TVPageLayout {
     let item = NSCollectionLayoutItem(layoutSize: size)
     // The group reserves the zoom envelope. Only the resting art needs to
     // clear the safe area when UIKit scrolls the focused cell into view.
-    if section.kind.isLockup || section.kind == .card {
+    if section.cellsAreArtWide {
       item.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: recipe.artInsets.leading,
                                                    bottom: 0, trailing: recipe.artInsets.trailing)
     }
@@ -1194,5 +1194,13 @@ extension TVPageCellKind {
   /// Drawn by `TVPosterView`: the envelope is the focused size, the caption is the
   /// lockup's footer, and whether it shows changes the measured height.
   var isLockup: Bool { self == .poster || self == .square }
+}
+
+extension TVPageSection {
+  /// Whether the layout gives this row's cells the width of the resting art (`TVPageLayout.rail`)
+  /// and not of the envelope around it. A strip is a `.rail` too, but it places envelopes
+  /// (`TVPageStripPlan`): taken for art, each of its cards was drawn a focus room too wide on
+  /// both sides and ran over the next one (Cast & Crew, Characters, 2026-12-26).
+  var cellsAreArtWide: Bool { flow == .rail && (kind.isLockup || kind == .card) }
 }
 #endif
