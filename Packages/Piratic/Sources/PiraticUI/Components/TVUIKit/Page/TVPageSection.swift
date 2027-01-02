@@ -457,12 +457,12 @@ public struct TVPageMasthead: Hashable, Sendable {
   public let actions: [TVPageChip]
   /// A studio's or a network's logo over the name. Its room is kept while it loads.
   public let companyLogoURL: URL?
-  public let companyLogoAsset: String?
   /// A line under the name: a studio's kind, place and number of titles, a collection's numbers.
   public let facts: [TVPageFact]
   /// A wide picture behind the header, from the screen's top and right edges, fading into the
   /// page under the words and the first row.
   public let pictureURL: URL?
+  public let compactPicture: Bool
 
   public init(style: Style,
               eyebrow: String? = nil,
@@ -476,9 +476,9 @@ public struct TVPageMasthead: Hashable, Sendable {
               portraits: [Portrait] = [],
               actions: [TVPageChip] = [],
               companyLogoURL: URL? = nil,
-              companyLogoAsset: String? = nil,
               facts: [TVPageFact] = [],
-              pictureURL: URL? = nil) {
+              pictureURL: URL? = nil,
+              compactPicture: Bool = false) {
     self.style = style
     self.eyebrow = eyebrow
     self.title = title
@@ -491,9 +491,9 @@ public struct TVPageMasthead: Hashable, Sendable {
     self.portraits = portraits
     self.actions = actions
     self.companyLogoURL = companyLogoURL
-    self.companyLogoAsset = companyLogoAsset
     self.facts = facts
     self.pictureURL = pictureURL
+    self.compactPicture = compactPicture
   }
 }
 

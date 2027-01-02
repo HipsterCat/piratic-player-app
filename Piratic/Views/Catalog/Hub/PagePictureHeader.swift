@@ -10,6 +10,33 @@
 import SwiftUI
 import PiraticUI
 
+enum PagePictureHeaderStyle {
+  case standard
+  case compactBanner
+
+  func height(width: CGFloat) -> CGFloat {
+    switch self {
+    case .standard: width * (width > 700 ? 0.32 : 9 / 16)
+    case .compactBanner: min(width * (width > 700 ? 0.24 : 0.4), 300)
+    }
+  }
+
+  var fade: [Gradient.Stop] {
+    switch self {
+    case .standard:
+      [.init(color: .black, location: 0), .init(color: .black, location: 0.45),
+       .init(color: .clear, location: 1)]
+    case .compactBanner:
+      [.init(color: .black, location: 0), .init(color: .black, location: 0.64),
+       .init(color: .black.opacity(0.94), location: 0.72),
+       .init(color: .black.opacity(0.72), location: 0.80),
+       .init(color: .black.opacity(0.32), location: 0.89),
+       .init(color: .black.opacity(0.07), location: 0.96),
+       .init(color: .clear, location: 1)]
+    }
+  }
+}
+
 struct PagePictureHeader<Logo: View, Lines: View>: View {
   let name: String
   /// nil: on its way, or there is none; its place is held either way.
@@ -20,16 +47,29 @@ struct PagePictureHeader<Logo: View, Lines: View>: View {
   let topInset: CGFloat
   /// Where the name ends in the page's content (`ScrolledTitleBar`).
   @Binding var nameBottom: CGFloat
+  var style: PagePictureHeaderStyle = .standard
   /// Over the picture's middle, in white.
   @ViewBuilder let logo: Logo
   /// Under the name.
   @ViewBuilder let lines: Lines
 
   private var isWide: Bool { width > 700 }
-  private var pictureHeight: CGFloat { width * (isWide ? 0.32 : 9 / 16) }
+  private var pictureHeight: CGFloat { style.height(width: width) }
   private var nameTop: CGFloat { pictureHeight * 0.62 }
 
   var body: some View {
+    switch style {
+    case .standard:
+      namedPicture
+    case .compactBanner:
+      Color.clear
+        .frame(width: width, height: pictureHeight)
+        .background(alignment: .bottom) { picture }
+        .accessibilityHidden(true)
+    }
+  }
+
+  private var namedPicture: some View {
     VStack(alignment: .leading, spacing: 2) {
       Text(verbatim: name)
         .font(.largeTitle.weight(.bold))
@@ -44,7 +84,7 @@ struct PagePictureHeader<Logo: View, Lines: View>: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .cardGridMargins(inset)
     .padding(.top, nameTop)
-    .background(alignment: .top) { picture }
+    .background(alignment: .top) { picture.offset(y: -topInset) }
     .overlay(alignment: .top) {
       logo
         .foregroundStyle(.white)
@@ -71,11 +111,8 @@ struct PagePictureHeader<Logo: View, Lines: View>: View {
     .frame(width: width, height: pictureHeight + topInset)
     .clipped()
     .mask {
-      LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.45),
-                             .init(color: .clear, location: 1)],
-                     startPoint: .top, endPoint: .bottom)
+      LinearGradient(stops: style.fade, startPoint: .top, endPoint: .bottom)
     }
-    .offset(y: -topInset)
     .allowsHitTesting(false)
     .accessibilityHidden(true)
   }
@@ -90,49 +127,88 @@ extension PagePictureHeader where Logo == EmptyView {
 }
 
 struct StreamingServiceHeader: View {
-  let service: StreamingService
-  @Binding var layout: PictureHeaderLayout
-  @Environment(\.pageMargins) private var pageMargins
-  @Environment(\.dynamicTypeSize) private var typeSize
+  let pictureURL: URL
+  @Environment(\.pageWidth) private var pageWidth
+  @Environment(\.pageArtworkTopInset) private var topInset
 
   var body: some View {
-    PagePictureHeader(name: service.name, pictureURL: service.headerPictureURL,
-                      width: layout.width, inset: pageMargins?.leading
-                        ?? ShelfMetrics.posters(width: layout.width, typeSize: typeSize).inset,
-                      topInset: layout.topInset, nameBottom: $layout.nameBottom) {
-      if let mark = WatchServiceMark.artworkName(id: service.id, name: service.name) {
-        Image.piraticUI(mark).resizable().scaledToFit().accessibilityHidden(true)
+    PagePictureHeader(name: "", pictureURL: pictureURL, width: pageWidth ?? 390, inset: 0,
+                      topInset: topInset, nameBottom: .constant(0), style: .compactBanner,
+                      logo: { EmptyView() }, lines: { EmptyView() })
+  }
+}
+
+struct StreamingServicePageChrome: ViewModifier {
+  let service: StreamingService
+  let showsBanner: Bool
+  @State private var width: CGFloat = 390
+  @State private var pastBanner = false
+#if os(macOS)
+  @State private var toolbarGlassStaysSystem = false
+#endif
+
+  private var overPicture: Bool { showsBanner && !pastBanner }
+
+  func body(content: Content) -> some View {
+    content
+      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
+      .onScrollReading(for: Bool.self) { [height = PagePictureHeaderStyle.compactBanner.height(width: width)] geometry in
+        geometry.contentOffset.y + geometry.contentInsets.top >= height
+      } action: { _, past in
+        pastBanner = past
       }
-    } lines: {
-      ViewThatFits(in: .horizontal) {
-        HStack {
-          kind
-          Spacer()
-          followButton
+#if os(macOS)
+      .navigationTitle(overPicture ? "" : service.name)
+      .preference(key: MacWindowMenuTitleKey.self, value: service.name)
+      .macSolidToolbar(isBare: overPicture)
+      .preference(key: MacToolbarOverDarkPageKey.self, value: overPicture && !toolbarGlassStaysSystem)
+      .background {
+        MacDarkToolbarGlass(isOn: overPicture) { toolbarGlassStaysSystem = true }
+          .accessibilityHidden(true)
+      }
+#else
+      .navigationTitle(service.name)
+      .toolbarTitleDisplayMode(.inline)
+      .toolbarBackgroundVisibility(overPicture ? .hidden : .automatic, for: .navigationBar)
+#if os(iOS)
+      .preference(key: StatusBarOverDarkKey.self, value: overPicture)
+#endif
+#endif
+#if !os(visionOS)
+      .scrollEdgeEffectStyle(.soft, for: .top)
+      .scrollEdgeEffectHidden(overPicture, for: .top)
+#endif
+      .toolbar {
+#if os(macOS)
+        if overPicture {
+          ToolbarItem(placement: .principal) { toolbarTitle }
         }
-        VStack(alignment: .leading, spacing: 8) {
-          kind
-          followButton
+#else
+        ToolbarItem(placement: .principal) { toolbarTitle }
+#endif
+        ToolbarItem(placement: .primaryAction) {
+          FollowTopicButton(topic: TopicFollow(streaming: service), inToolbar: true)
         }
       }
-    }
-    .coordinateSpace(.named(ScrolledTitleBar.contentSpace))
   }
 
-  private var kind: some View {
-    Text("Service_Streaming")
-      .font(.subheadline)
-      .foregroundStyle(Color.Piratic.subtitle)
-  }
-
-  private var followButton: some View {
-    FollowTopicButton(topic: TopicFollow(streaming: service))
+  private var toolbarTitle: some View {
+    Text(verbatim: service.name)
+      .font(.headline)
+      .foregroundStyle(overPicture ? Color.white : Color.primary)
+      .lineLimit(1)
   }
 }
 
 #Preview("Streaming Service Header") {
-  if let service = StreamingService.all.first(where: { $0.id == "disneyplus" }) {
-    StreamingServiceHeader(service: service, layout: .constant(PictureHeaderLayout()))
+  if let service = StreamingService.all.first(where: { $0.id == "disneyplus" }),
+     let pictureURL = service.headerPictureURL {
+    NavigationStack {
+      ScrollView {
+        StreamingServiceHeader(pictureURL: pictureURL)
+      }
+      .modifier(StreamingServicePageChrome(service: service, showsBanner: true))
+    }
   }
 }
 #endif
