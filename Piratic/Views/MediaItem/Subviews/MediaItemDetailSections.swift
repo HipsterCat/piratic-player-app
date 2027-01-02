@@ -441,7 +441,7 @@ enum RatingSources {
   }
 
   private static func relayed(_ all: [ExternalRating], metadata: TitleMetadata = TitleMetadata(),
-                              title: TitleSearch? = nil) -> [Score] {
+                              title: TitleSearch? = nil, withLinks: Bool = true) -> [Score] {
     // Kinopoisk's world critics are Rotten Tomatoes' critics copied, sometimes behind (Sasha,
     // 2026-11-29): with Rotten Tomatoes' own score they are not a second source.
     let kept = all.filter { !isRejected($0, metadata) }
@@ -542,7 +542,7 @@ enum RatingSources {
         label = name
       }
       var tile = score(id: name, logo: logo, value: rating.score10, votes: rating.votes,
-                       url: relayedURL(rating) ?? serviceURL(rating.kind, metadata: metadata, title: title),
+                       url: withLinks ? relayedURL(rating) ?? serviceURL(rating.kind, metadata: metadata, title: title) : nil,
                        known: false)
       tile?.label = label
       tile?.reviews = rating.reviews
@@ -562,7 +562,7 @@ enum RatingSources {
     // synopsis line would read as Kinopoisk's own score.
     // Metacritic's users too: their mark is the Metascore's, and two of it read as one score twice.
     relayed(metadata.externalRatings.filter { ![.kinopoiskCritics, .kinopoiskCriticsRussia, .rogerEbert, .filmRuCritics, .metacriticUser].contains($0.kind) },
-            metadata: metadata)
+            metadata: metadata, withLinks: false)
       .compactMap { score in
         score.value.map { MediaScores.Extra(source: score.logo, score: $0, votes: score.votes) }
       }

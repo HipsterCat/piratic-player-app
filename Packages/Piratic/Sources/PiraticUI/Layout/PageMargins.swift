@@ -75,6 +75,7 @@ public extension EnvironmentValues {
   /// time left over between frames, and measures it only once it shows: laid out for a guess
   /// until then, every card built ahead was laid out again in the frame that showed them.
   @Entry var pageWidth: CGFloat? = nil
+  @Entry var pageArtworkTopInset: CGFloat = 0
 }
 
 private struct PageGeometry: Equatable {
