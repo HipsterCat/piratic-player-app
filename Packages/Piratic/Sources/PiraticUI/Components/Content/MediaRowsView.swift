@@ -585,6 +585,7 @@ public struct MediaRowsView: View {
             sideInset: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset,
             isCompact: heroIsCompact,
             logoBasis: heroLogoBasis,
+            stage: heroStage,
             connect: heroConnect,
             showsBookmarks: heroBookmarkEntries != nil
           )

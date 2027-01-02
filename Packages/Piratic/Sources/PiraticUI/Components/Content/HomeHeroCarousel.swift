@@ -1048,14 +1048,17 @@ struct HomeHeroSkeleton: View {
   let isCompact: Bool
   /// The window's shorter side (`HomeHeroCarousel.markBox`).
   var logoBasis: CGFloat? = nil
+  /// The banner's own on a screen wider than its picture, or the words jump as it comes.
+  var stage: WideHeroStage? = nil
   /// In Bookmarks' place while no source is connected: «Подключить источник».
   let connect: (label: String, action: () -> Void)?
   /// Signed in: the banner's second button is Bookmarks.
   let showsBookmarks: Bool
 
   var body: some View {
-    HeroWordsLayout(isCompact: isCompact, reservesDots: true, sideInset: sideInset) {
-      let box = HomeHeroCarousel.markBox(width: size.width, isCompact: isCompact, logoBasis: logoBasis)
+    HeroWordsLayout(isCompact: isCompact, reservesDots: true, sideInset: sideInset,
+                    footInset: stage?.footInset ?? 0) {
+      let box = stage?.logoBox ?? HomeHeroCarousel.markBox(width: size.width, isCompact: isCompact, logoBasis: logoBasis)
       // The logo's slot, its height held as the banner's is while a logo loads.
       Text(verbatim: "Placeholder title")
         .font(TypeScale.heroTitle)
