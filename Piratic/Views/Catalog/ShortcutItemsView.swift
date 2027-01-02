@@ -1152,8 +1152,10 @@ struct GuestListView: View {
 
   private var facts: [TVPageFact] {
     guard collection != nil else { return [] }
-    return CollectionCounts.facts(total: reachedEnd ? cards.count : counts?.itemCount,
-                                  watchers: counts?.watchers, views: counts?.views)
+    let known = CollectionCounts.facts(total: reachedEnd ? cards.count : counts?.itemCount,
+                                       watchers: counts?.watchers, views: counts?.views)
+    // On its way: the line is held, so the posters do not move when it comes.
+    return known.isEmpty && !reachedEnd && !loadFailed ? [TVPageFact(value: " ", spoken: "")] : known
   }
 
   private var tvStatus: TVPageStatus {
