@@ -471,6 +471,8 @@ enum DetailFixture: String, CaseIterable, Identifiable {
                sentiment: "NEGATIVE", date: "2026-07-22T09:12:40",
                postedAt: Date(timeIntervalSince1970: 1_784_800_000), helpfulVotes: 3, unhelpfulVotes: 9)
       ]
+      // Kinopoisk's ten and Trakt's one, as its source sends both counts.
+      meta.reviewTotals = [.kinopoisk: 10]
       meta.reviewsSummary = ReviewsSummary(total: 11, positive: 7, negative: 1, neutral: 3)
       meta.awards = [Award(name: "Золотая малина", nominationName: "Худший сиквел", year: 2027, won: false),
                      Award(name: "Сатурн", nominationName: "Лучший фильм о супергероях", year: 2027, won: true)]

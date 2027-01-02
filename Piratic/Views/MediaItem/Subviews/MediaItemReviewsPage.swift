@@ -783,7 +783,7 @@ final class ReviewFeed {
   }
 }
 
-private extension Review {
+extension Review {
   var isByCritic: Bool { source == .criticsLive || source == .rottenTomatoes || source == .plex }
 }
 
@@ -816,6 +816,7 @@ private extension Review {
            replyCount: 1,
            authorRating: 8)
   ]
+  metadata.reviewTotals = [.kinopoisk: 11]
   metadata.reviewsSummary = ReviewsSummary(total: 11, positive: 7, negative: 1, neutral: 3)
   metadata.tmdbRating = 6.3
   metadata.tmdbVotes = 1536
