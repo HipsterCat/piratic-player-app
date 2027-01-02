@@ -1970,8 +1970,10 @@ struct MediaItemHeroView: View {
 
   /// The poster beside the words on that screen (`WideHeroStyle.wholeWithPoster`).
   private var stagePoster: WideHeroPoster? {
-    guard FeatureFlags.wideHeroStyle == .wholeWithPoster, let stage, let url = heroPosterURL else { return nil }
-    return WideHeroPoster(url: url, size: stage.poster)
+    guard FeatureFlags.wideHeroStyle == .wholeWithPoster, let stage else { return nil }
+    // Its place is kept while the page loads: a late poster pushed the words aside.
+    guard heroPosterURL != nil || !externalMetadataLoaded else { return nil }
+    return WideHeroPoster(url: heroPosterURL, size: stage.poster)
   }
 
   /// Under the band's words. A phone on its side: the tab bar's and the home

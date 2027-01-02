@@ -92,6 +92,16 @@ public struct WideHeroStage: Equatable, Sendable {
     ], center: fadeCenter, startRadiusFraction: 0, endRadiusFraction: fadeCenter.x)
   }
   static let fadeCenter = UnitPoint(x: 0.8, y: 0.3)
+
+  /// An iPhone's picture leaves no room beside it: the words stand over its lower leading
+  /// part, which melts too. White facts were lost on the bright sand of «Дюна».
+  static let wordsCorner = EllipticalGradient(stops: [
+    .init(color: .black.opacity(0.05), location: 0),
+    .init(color: .black.opacity(0.12), location: 0.5),
+    .init(color: .black.opacity(0.33), location: 0.7),
+    .init(color: .black.opacity(0.7), location: 0.85),
+    .init(color: .black, location: 1)
+  ], center: .bottomLeading, startRadiusFraction: 0, endRadiusFraction: 1)
 }
 
 /// The picture's (or its trailer's) place on the stage, faded.
@@ -116,6 +126,9 @@ public struct WideHeroStageMask: ViewModifier {
             .init(color: .black, location: 0.75),
             .init(color: height > stage.picture.height + 1 ? .clear : .black, location: 1)
           ], startPoint: .top, endPoint: .bottom)
+        }
+        .mask {
+          if stage.isPhone { WideHeroStage.wordsCorner } else { Color.black }
         }
       }
       .frame(width: stage.band.width, height: height, alignment: .topTrailing)
@@ -227,6 +240,8 @@ public struct WideHeroPoster: View {
 
   public var body: some View {
     CachedRemoteImage(url: url, contentMode: .fill)
+      // The banner turns to another title: never the last one's poster while this one loads.
+      .id(url)
       .frame(width: size.width, height: size.height)
       .clipShape(RoundedRectangle(cornerRadius: WideHeroStage.posterCornerRadius, style: .continuous))
       .allowsHitTesting(false)
