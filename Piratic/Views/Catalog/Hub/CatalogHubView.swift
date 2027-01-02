@@ -35,6 +35,7 @@ struct CatalogHubView: View {
   @State private var plateBottom: CGFloat = 0
   /// The logo that would not load.
   @State private var missingLogo: URL?
+  @State private var editedArt: PageArtTarget?
 
   init(hub: CatalogHub, isGuest: Bool) {
     self.hub = hub
@@ -80,7 +81,7 @@ struct CatalogHubView: View {
     .modifier(ScrolledTitleBar(title: hub.name, showsTitle: headerScrolledAway))
     .toolbar {
       if !links.isEmpty {
-        ToolbarItem(placement: .primaryAction) { GoToMenu(links: links) }
+        ToolbarItem(placement: .primaryAction) { GoToMenu(links: links, onEditPictures: editPictures) }
       }
     }
     .catalogGridChrome()
@@ -96,6 +97,16 @@ struct CatalogHubView: View {
     }
     .task { await cardMenu.refreshFolders() }
     .mediaCardNewFolderAlert(cardMenu)
+    .pageArtEditor(item: $editedArt)
+  }
+
+  /// Nil for anyone without the admin token, and for a page with no logo.
+  private var editPictures: (() -> Void)? {
+    guard let subject = hub.artSubjects.first, PageArtStore.canEdit else { return nil }
+    return {
+      editedArt = PageArtTarget(subject: subject, title: hub.name, currentLogo: ownLogoURL,
+                                also: Array(hub.artSubjects.dropFirst()))
+    }
   }
 
   // MARK: - Header
@@ -103,17 +114,56 @@ struct CatalogHubView: View {
   @ViewBuilder
   private var header: some View {
     if hub.isCompany {
-      companyHeader
+      Group {
+        if let picture = hub.chosenPictureURL { pictureHeader(picture) } else { companyHeader }
+      }
+      .animation(.easeInOut(duration: 0.25), value: hub.chosenPictureURL)
     } else {
       tagHeader
     }
+  }
+
+  /// With a picture chosen for it a company opens as a tag does, its logo in white on the picture.
+  private func pictureHeader(_ picture: URL) -> some View {
+    PagePictureHeader(name: hub.name, pictureURL: picture, width: width, inset: inset, topInset: topInset,
+                      nameBottom: $textBottom) {
+      if let logoURL {
+        CompanyLogo(company: ProductionCompany(name: hub.name, logoURL: logoURL), ink: .white,
+                    namesMissing: false)
+          // Thin letters over a motley picture.
+          .shadow(color: .black.opacity(0.45), radius: 10)
+      }
+    } lines: {
+      if isWide && !typeSize.isAccessibilitySize {
+        HStack(alignment: .center, spacing: Self.spacing) {
+          VStack(alignment: .leading, spacing: 2) {
+            kindLine
+            placeLine
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          followButton
+        }
+      } else {
+        kindLine
+        placeLine
+        followButton
+          .padding(.top, 8)
+      }
+    }
+    .padding(.bottom, Self.sectionSpacing)
+  }
+
+  private var kindLine: some View {
+    Text(LocalizedStringKey(hub.kindTitleKey))
+      .font(.subheadline)
+      .foregroundStyle(Color.Piratic.subtitle)
   }
 
   private var companyHeader: some View {
     VStack(alignment: .leading, spacing: Self.spacing) {
       CompanyLogo(company: ProductionCompany(name: hub.name, logoURL: logoURL),
                   nameFont: .title.weight(.bold), namesWhileLoading: true,
-                  onMissing: { missingLogo = logoURL })
+                  onLoaded: { missingLogo = $0 ? nil : logoURL })
         .frame(maxWidth: width * (isWide ? 0.3 : 0.6))
         .padding(.vertical, isWide ? 28 : 20)
         .frame(maxWidth: .infinity)
@@ -162,12 +212,15 @@ struct CatalogHubView: View {
       .compactMap { link in link.url.map { (link.name, $0) } }
   }
 
-  private var logoURL: URL? { model.company?.logoURL ?? hub.logoURL }
+  private var logoURL: URL? { hub.chosenLogoURL ?? ownLogoURL }
+
+  /// TMDB's.
+  private var ownLogoURL: URL? { model.company?.logoURL ?? hub.logoURL }
 
   /// A company with no logo has its name on the plate, so the page does not say it twice
   /// (Sasha, 2026-12-30).
   private var plateNamesPage: Bool {
-    hub.isCompany && (logoURL == nil || missingLogo == logoURL)
+    hub.isCompany && hub.chosenPictureURL == nil && (logoURL == nil || missingLogo == logoURL)
   }
 
   @ViewBuilder
@@ -229,9 +282,7 @@ struct CatalogHubView: View {
           .accessibilityAddTraits(.isHeader)
           .transition(.opacity)
       }
-      Text(LocalizedStringKey(hub.kindTitleKey))
-        .font(.subheadline)
-        .foregroundStyle(Color.Piratic.subtitle)
+      kindLine
     }
   }
 
@@ -625,13 +676,13 @@ struct CatalogHubView: View {
   }
 
   private var masthead: TVPageMasthead {
-    let logo = model.company?.logoURL ?? hub.logoURL
     let about = [hub.kindTitleKey.localized, model.place].compactMap { $0 }.map { TVPageFact(value: $0) }
     return TVPageMasthead(style: .collection,
                           title: [hub.emoji, hub.name].compactMap { $0 }.joined(separator: " "),
                           actions: topic.map { [.follow(isFollowed: follows.contains($0))] } ?? [],
-                          companyLogoURL: logo,
-                          facts: about + CollectionCounts.facts(total: model.total))
+                          companyLogoURL: hub.chosenLogoURL ?? model.company?.logoURL ?? hub.logoURL,
+                          facts: about + CollectionCounts.facts(total: model.total),
+                          pictureURL: hub.chosenPictureURL)
   }
 
   private var status: TVPageStatus {

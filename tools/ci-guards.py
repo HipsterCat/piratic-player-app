@@ -327,6 +327,7 @@ PAGE_STATE_EXEMPT = (
     "Piratic/Views/MediaItem/",
     "Piratic/Views/Bookmarks/List/LibraryView.swift",
     "Piratic/Views/Catalog/Hub/CatalogHubView.swift",
+    "Piratic/Views/Catalog/Hub/PageArtEditor.swift",
 )
 
 

@@ -47,6 +47,51 @@ final class CatalogHubTests: XCTestCase {
     XCTAssertNotEqual(hbo, CatalogHub(kind: .network, key: "49", name: "HBO"))
   }
 
+  // MARK: Chosen logo and picture
+
+  private func artStore() throws -> PageArtStore {
+    let name = "tests.page-art.\(UUID().uuidString)"
+    addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: name) }
+    return PageArtStore(defaults: try XCTUnwrap(UserDefaults(suiteName: name)))
+  }
+
+  private func tmdb(_ file: String) -> PageArtFile { PageArtFile(url: "https://image.tmdb.org/t/p/original/\(file)") }
+
+  func testANetworkThatIsAStudioKeepsItsPicturesUnderBothNumbers() throws {
+    let store = try artStore()
+    let hbo = CatalogHub(kind: .network, key: "49", name: "HBO", studioKey: "3268")
+    XCTAssertEqual(hbo.artSubjects.map(\.key), ["network/49", "company/3268"])
+    XCTAssertTrue(CatalogHub(kind: .genre, key: "18", name: "Drama").artSubjects.isEmpty)
+    store.set(tmdb("a.png"), slot: .logo, for: hbo.artSubjects)
+    store.set(tmdb("b.jpg"), slot: .picture, for: hbo.artSubjects)
+    XCTAssertEqual(store.logo(for: PageArtSubject(kind: .company, id: "3268"))?.lastPathComponent, "a.png")
+    store.set(nil, slot: .logo, for: hbo.artSubjects)
+    XCTAssertNil(store.logo(for: hbo.artSubjects))
+    XCTAssertEqual(store.picture(for: hbo.artSubjects)?.lastPathComponent, "b.jpg")
+    store.set(nil, slot: .picture, for: hbo.artSubjects)
+    XCTAssertTrue(store.art.isEmpty)
+  }
+
+#if !os(tvOS)
+  func testTheEditorPutsThePagesOwnFirstAndGivesItBack() async throws {
+    let store = try artStore()
+    let target = PageArtTarget(subject: PageArtSubject(kind: .company, id: "1"), title: "Lucasfilm Ltd.",
+                               currentLogo: URL(string: "https://image.tmdb.org/t/p/w500/own.png"))
+    let model = PageArtEditorModel(target: target, catalog: PageArtCatalog(logo: [tmdb("new.png"), tmdb("own.png")],
+                                                                          picture: [tmdb("still.jpg")]), store: store)
+    // The same file under another width is one file.
+    XCTAssertEqual(model.files(.logo).map(\.fileKey), ["own", "new"])
+    XCTAssertFalse(model.isCurrent(tmdb("still.jpg"), .picture))
+    let chosen = await model.choose(tmdb("new.png"), for: .logo)
+    XCTAssertTrue(chosen)
+    XCTAssertEqual(model.files(.logo).map(\.fileKey), ["new", "own"])
+    XCTAssertTrue(model.isCurrent(tmdb("new.png"), .logo))
+    await model.choose(nil, for: .logo)
+    XCTAssertNil(model.chosen(.logo))
+    XCTAssertTrue(model.isCurrent(tmdb("own.png"), .logo))
+  }
+#endif
+
   func testWhichListsAreCollections() {
     XCTAssertEqual(CollectionSource(path: "v1/lists/kinopub/280"), CollectionSource(kinopub: 280))
     let starWars = CollectionSource(path: "v1/lists/collection/10")

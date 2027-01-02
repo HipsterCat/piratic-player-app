@@ -768,6 +768,39 @@ private struct WorkerImageAdminStatsEnvelope: Decodable {
   let waited: Int?
 }
 
+// MARK: - Pages that are not a title's
+
+extension WorkerImageAdminClient {
+  public func pageArtCatalog(_ subject: PageArtSubject) async throws -> PageArtCatalog {
+    try JSONDecoder().decode(PageArtCatalog.self, from: try await postData(path: "admin/page/\(subject.key)/images"))
+  }
+
+  /// Makes `file` the page's own in `slot`; nil gives back what the page has without a choice.
+  /// A picture from anywhere but TMDB is copied by the worker: the answer has the copy's address.
+  /// `also`: the other numbers TMDB has the same company under.
+  public func pickPageArt(_ subject: PageArtSubject, slot: PageArtSlot, file: PageArtFile?,
+                          also: [PageArtSubject] = []) async throws -> PageArtFile? {
+    var body: [String: Any] = ["slot": slot.rawValue, "url": file.map { $0.url as Any } ?? NSNull(), "also": also.map(\.key)]
+    if let width = file?.width { body["width"] = width }
+    if let height = file?.height { body["height"] = height }
+    let data = try await postData(path: "admin/page/\(subject.key)/pick",
+                                  body: try JSONSerialization.data(withJSONObject: body))
+    return file == nil ? nil : try JSONDecoder().decode(PageArtFile.self, from: data)
+  }
+
+  /// PNG, JPEG or WebP, up to 20 MB.
+  public func uploadPageArt(_ subject: PageArtSubject, slot: PageArtSlot, data: Data, contentType: String,
+                            width: Int?, height: Int?, also: [PageArtSubject] = []) async throws -> PageArtFile {
+    var query = [URLQueryItem(name: "slot", value: slot.rawValue)]
+    if let width { query.append(URLQueryItem(name: "width", value: String(width))) }
+    if let height { query.append(URLQueryItem(name: "height", value: String(height))) }
+    query += also.map { URLQueryItem(name: "also", value: $0.key) }
+    let answer = try await postData(path: "admin/page/\(subject.key)/upload", query: query, body: data,
+                                    contentType: contentType)
+    return try JSONDecoder().decode(PageArtFile.self, from: answer)
+  }
+}
+
 public enum WorkerImageAdminError: Error, LocalizedError {
   case badURL
   case transport

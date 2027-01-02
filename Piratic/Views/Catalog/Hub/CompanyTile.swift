@@ -114,7 +114,7 @@ struct CompanyTile: View {
     VStack(spacing: Metrics.cardCaptionSpacing) {
       Color.clear
         .aspectRatio(Self.aspect, contentMode: .fit)
-        .overlay { CompanyLogo(company: company).padding(20) }
+        .overlay { CompanyLogo(company: company.withChosenLogo(isNetwork: isNetwork)).padding(20) }
         .modifier(CompanyCardBackground(isEngaged: isEngaged))
       VStack(spacing: 1) {
         Text(verbatim: company.name)
@@ -139,8 +139,12 @@ struct CompanyLogo: View {
   var nameFont: Font = TypeScale.actionLabel
   /// On the company's own page the name holds the logo's place; a tile has it underneath.
   var namesWhileLoading = false
-  /// The logo's file would not load, so the name stays in its place.
-  var onMissing: (() -> Void)?
+  /// White over a picture.
+  var ink = Color.Piratic.text
+  /// Over a picture with the name written under it the place of a missing logo stays empty.
+  var namesMissing = true
+  /// Whether the logo's file loaded; without it the name stays in its place.
+  var onLoaded: ((Bool) -> Void)?
   @State private var mark: CompanyMark?
   @State private var failed = false
 
@@ -151,10 +155,10 @@ struct CompanyLogo: View {
         if let mark = mark ?? PiraticUI.Artwork.cachedCompanyMark(for: url) {
           mark.image
             .scaledToFit()
-            .foregroundStyle(Color.Piratic.text)
+            .foregroundStyle(ink)
             .clipShape(RoundedRectangle(cornerRadius: mark.isStencil ? 0 : 6, style: .continuous))
             .transition(.opacity)
-        } else if namesWhileLoading || failed {
+        } else if namesWhileLoading || (failed && namesMissing) {
           name
             .transition(.opacity)
         }
@@ -162,13 +166,18 @@ struct CompanyLogo: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .accessibilityHidden(true)
       .task(id: url) {
-        let loaded = try? await PiraticUI.Artwork.companyMark(for: url)
-        guard !Task.isCancelled else { return }
-        withAnimation(.easeInOut(duration: 0.25)) {
-          mark = loaded
-          failed = loaded == nil
+        // A slow network drops a file now and then: asked for again while the logo is on screen.
+        for pause in [2, 6, 20, nil] as [Int?] {
+          let loaded = try? await PiraticUI.Artwork.companyMark(for: url)
+          guard !Task.isCancelled else { return }
+          withAnimation(.easeInOut(duration: 0.25)) {
+            mark = loaded
+            failed = loaded == nil
+          }
+          onLoaded?(loaded != nil)
+          guard loaded == nil, let pause else { return }
+          do { try await Task.sleep(for: .seconds(pause)) } catch { return }
         }
-        if loaded == nil { onMissing?() }
       }
     } else {
       name

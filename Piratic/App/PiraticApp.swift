@@ -468,6 +468,8 @@ struct PiraticApp: App {
           photoURL: parts.count > 2 ? URL(string: parts[2]) : nil,
           tmdbPersonId: tmdbID))]
       }
+      // Logos and pictures chosen for studios, networks and collections.
+      .task { PageArtStore.shared.start() }
       // `-PIRATICOpenHub "company|11461|Bad Robot"`: a studio's, a network's, a genre's, a
       // theme's or a country's page (`CatalogHub`), as a tag of a title page opens it. A network
       // that is a studio too: `"network|49|HBO|3268"`.
