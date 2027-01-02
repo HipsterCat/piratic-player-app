@@ -78,7 +78,8 @@ struct FollowedTopicsRails: View {
 
   var body: some View {
     let people = topics.filter { $0.kind == .person }
-    let companies = topics.filter { $0.kind != .person }
+    let companies = topics.filter { $0.hub != nil }
+    let streaming = topics.compactMap(\.streamingService)
     VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
       if !people.isEmpty {
         rail("Search_People", spacing: MediaItemCastSection.spacing) {
@@ -89,6 +90,18 @@ struct FollowedTopicsRails: View {
               }
               .buttonStyle(PortraitButtonStyle())
             }
+          }
+        }
+      }
+      if !streaming.isEmpty {
+        rail("Service_Streaming", spacing: MediaItemCastSection.spacing) {
+          ForEach(streaming) { service in
+            NavigationLink(value: Route.homePlace(.streaming(service))) {
+              CollectionTile(title: service.name, total: nil, posters: [],
+                             cover: .art(Image.piraticUI(service.artwork)))
+            }
+            .buttonStyle(CardPressStyle())
+            .frame(width: tileWidth)
           }
         }
       }

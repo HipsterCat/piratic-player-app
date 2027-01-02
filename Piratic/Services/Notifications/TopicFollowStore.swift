@@ -19,11 +19,12 @@ import PiraticMetadata
 /// One followed person, studio or network, with what its tile draws without a request.
 struct TopicFollow: Codable, Equatable, Identifiable, Sendable {
   enum Kind: String, Codable, Sendable {
-    case person, company, network
+    case person, company, network, streaming
   }
 
   var kind: Kind
   var tmdbID: Int
+  var streamingID: String?
   /// The company id of a network that is a studio too (`CatalogHub.studioKey`).
   var studioID: Int?
   var name: String
@@ -34,7 +35,7 @@ struct TopicFollow: Codable, Equatable, Identifiable, Sendable {
   var removed = false
 
   /// `person/31`, `company/11461`.
-  var id: String { "\(kind.rawValue)/\(tmdbID)" }
+  var id: String { "\(kind.rawValue)/\(streamingID ?? String(tmdbID))" }
 
   /// Its own and the studio's it is as well: a follow made on either page is this company's.
   var ids: Set<String> {
@@ -64,9 +65,19 @@ struct TopicFollow: Codable, Equatable, Identifiable, Sendable {
     self.init(kind: .person, tmdbID: id, name: person.name, pictureURL: person.photoURL ?? photoURL)
   }
 
+  init(streaming service: StreamingService) {
+    self.init(kind: .streaming, tmdbID: service.provider ?? 0, name: service.name)
+    streamingID = service.id
+  }
+
+  var streamingService: StreamingService? {
+    guard kind == .streaming, let streamingID else { return nil }
+    return StreamingService.all.first { $0.id == streamingID }
+  }
+
   var hub: CatalogHub? {
     switch kind {
-    case .person: nil
+    case .person, .streaming: nil
     case .company: CatalogHub(kind: .company, key: String(tmdbID), name: name, logoURL: pictureURL)
     case .network: CatalogHub(kind: .network, key: String(tmdbID), name: name,
                               studioKey: studioID.map(String.init), logoURL: pictureURL)
@@ -255,18 +266,21 @@ enum TopicFollowCheck {
   /// Nil when TMDB did not answer.
   private static func releases(of topic: TopicFollow) async -> [Release]? {
     let metadata = AppContext.shared.metadataService
-    guard let hub = topic.hub else {
+    if topic.kind == .person {
       var person = await metadata.person(id: topic.tmdbID)
       // A new anime is on MyAnimeList before TMDB files the voice under it.
       if let voiced = await metadata.addingVoiceRoles(to: person, id: topic.tmdbID) { person = voiced.person }
       return person.name == nil && person.credits.isEmpty ? nil : releases(in: person.credits)
     }
-    guard let client = metadata.catalogTitles else { return nil }
+    let paths = topic.kind == .streaming
+      ? topic.streamingService?.recentPaths(days: window)
+      : topic.hub?.recent(days: window).map(\.path)
+    guard let paths, let client = metadata.catalogTitles else { return nil }
     var out: [Release] = []
     // A series a network both made and showed is in two lists.
     var seen = Set<String>()
-    for list in hub.recent(days: window) {
-      guard let page = await client.tmdbListPage(list.path) else { return nil }
+    for path in paths {
+      guard let page = await client.tmdbListPage(path) else { return nil }
       out += page.titles.filter(\.hasPoster).compactMap { title in
         title.releaseDate.map { Release(key: title.key, title: title.title, day: $0) }
       }.filter { seen.insert($0.key).inserted }
